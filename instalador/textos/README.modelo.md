@@ -1,21 +1,37 @@
 <!-- Gerado de instalador/textos/README.modelo.md por instalador/gerar.py --textos. Edite o modelo, não este arquivo. -->
 # {NOME}
 
-**Converse por voz com o app do Claude no Windows: um atalho abre a conversa e um holograma no canto da tela mostra o que está acontecendo.**
+**Uma sessão do Claude Code que cuida das outras, e com quem você conversa por voz.** O {NOME} cria essa sessão, a sua Central, no app do Claude para Windows, e a chama com um atalho.
 
-![O holograma nas três cápsulas, passando por carregando, ouvindo, pensando, falando e repouso](docs/animacao.gif)
+![Demonstração, com app, sessões e conversa simulados: a Central conta como estão três sessões, traz a pergunta de uma delas e espera o sim antes de publicar](docs/central.png)
 
 **[Baixar o instalador](../../releases/latest)** · Windows 10 ou 11 de 64 bits · app do Claude em português · gratuito, licença MIT
 
 Projeto da comunidade, não oficial e sem vínculo com a Anthropic.
 
-## O que ele faz
+## O que a Central faz
 
-**Win+Alt+C** traz para a frente a sua Central, uma sessão fixa do Claude Code que conversa com você e alcança as suas outras sessões, ou a cria se ela não existir. No canto da tela, uma esfera de partículas acompanha a conversa: repouso, ouvindo, pensando e falando. Enquanto a Central abre, ela gira depressa.
+Você fala com uma sessão só, e ela cuida das outras:
+
+- **Andamento:** diz como está cada sessão e o que ela espera de você.
+- **Recados:** manda mensagens às sessões e traz a resposta.
+- **Sessões novas:** propõe o título e o pedido e, com o seu "sim", abre a sessão, já orientada a avisar a Central quando terminar ou precisar de uma decisão.
+- **Perguntas:** traz as das outras sessões uma por vez e devolve a sua resposta.
+- **O seu "sim":** pede confirmação antes de publicar, apagar ou arquivar.
+
+Isso vem das instruções que o {NOME} escreve para a Central. São orientações a uma sessão do Claude, não uma trava: ela pode errar, e as permissões do Claude Code continuam sendo a sua proteção.
+
+## O atalho e o holograma
+
+**Win+Alt+C** traz a Central para a frente, ou a cria se ela não existir. No canto da tela, uma esfera de partículas acompanha a conversa: repouso, ouvindo, pensando e falando. Enquanto a Central abre, ela gira depressa.
+
+![O holograma nas três cápsulas, passando por carregando, ouvindo, pensando, falando e repouso](docs/animacao.gif)
+
+## Do seu jeito
+
+Você escolhe como a Central chama você, o idioma, o jeito de falar e regras extras. No holograma, são três cápsulas (pílula, escotilha e casulo) e cinco cores, no ícone perto do relógio.
 
 ![Os cinco estados em cada cápsula: repouso, ouvindo, pensando, falando e carregando](docs/estados.png)
-
-São três cápsulas (pílula, escotilha e casulo) e cinco cores, à sua escolha no ícone perto do relógio.
 
 ![As cinco cores: azul, dourado, verde, violeta e branco](docs/cores.png)
 
