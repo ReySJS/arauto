@@ -23,7 +23,7 @@
 ;   SessionMenu(hwnd)                  "⋯" ao lado do título da sessão                   {x, y} ou false
 ;   Archived(hwnd)                     a sessão na tela está arquivada                   true ou false
 ;   DraftChips(hwnd, voice, labels)    botões embaixo do campo, no rascunho              Map texto → {x, y}
-;   EnvironmentChip(hwnd, voice, names) botão do ambiente, no rascunho                   {x, y, label}, false (mais de um) ou ""
+;   EnvironmentChip(hwnd, voice, names) botão do ambiente, no rascunho                   {x, y, label, full, loose}, false (mais de um) ou ""
 ;   Chosen(hwnd, chip, label)          este texto já é a escolha, na linha do botão      true ou false
 ;   NoRepository(hwnd, chip)           a linha prova que não há repositório escolhido    true ou false
 ;   RowButtons(hwnd, chip)             os outros botões que abrem lista, nessa linha     [{x, y}]
@@ -32,6 +32,7 @@
 ;   ListState(button)                  0 fechada, 1 aberta, "" não diz
 ;   Focused(hwnd)                      o elemento com o foco do teclado, nesta janela    {key, type} ou ""
 ;   FocusOn(button)                    põe o foco do teclado no botão                    true só com a certeza
+;   Visible(hwnd, button)              o texto escrito no botão, lido na tela            texto ou ""
 ;   SidebarEdge(hwnd)                  onde a barra lateral termina, em x
 
 ; ============================== CONFIGURAÇÃO ==============================
@@ -171,13 +172,21 @@ class CentralScreenFinder {
 
     SidebarEdge(hwnd) => 0
 
+    ; O texto escrito no botão, ou "".
+    Visible(hwnd, button) {
+        try for line in this.Read(hwnd, button.x - button.w // 2, button.y - button.h // 2, button.x + button.w // 2, button.y + button.h // 2)
+            if (text := CentralBare(line.text)) != ""
+                return text
+        return ""
+    }
+
     ; Só reconhece um dos nomes dados: sem a UI Automation não dá para saber qual texto é o do ambiente.
     EnvironmentChip(hwnd, voice, names) {
         found := []
         try for line in this.Read(hwnd, -99999, voice.y + CentralPx(CentralChipRowTop, hwnd), 99999, voice.y + CentralPx(CentralChipRowBottom, hwnd))
             for name in names
                 if CentralBare(line.text) = name
-                    chip := this.Center(line), chip.label := name, found.Push(chip)
+                    chip := this.Center(line), chip.label := name, chip.full := name, chip.loose := false, found.Push(chip)
         return found.Length ? (found.Length = 1 ? found[1] : false) : ""
     }
 

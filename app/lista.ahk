@@ -10,6 +10,7 @@
 
 global CentralListOpenTime := 2500   ; espera a lista aparecer depois de cada ação (ms)
 global CentralListNearPx   := 420    ; altura lida pelo OCR acima e abaixo do botão, quando nada indica onde a lista está
+global CentralHiddenName := ""       ; o ambiente do rascunho, para o diagnóstico o trocar por "(nome)"
 global CentralGridPx       := 8      ; a imagem da janela é comparada em quadrados deste tamanho
 
 ; Textos de interface que podem aparecer no diagnóstico; qualquer outro nome de item sai como [oculto].
@@ -158,7 +159,23 @@ class CentralList {
 
     ; O que a linha do ambiente diz dele além do nome: "Nuvem", "Local" ou "". A-CONFIRMAR-NO-APP: no seletor real a nuvem
     ; é um desenho ao lado do nome; não se sabe se ele tem nome na árvore. Sem nome, não há prova.
+    ; Um item dentro de "Outras máquinas" não é de nuvem. O marcado é o ambiente de agora, mesmo que o nome não bata: serve
+    ; para recusar; para provar a nuvem, precisa também ter o nome.
     Kind(name) {
+        marked := [], others := []
+        for e in this.fresh
+            if e.chosen
+                marked.Push(e)
+            else if e.type = 50026
+                for title in ["Outras máquinas", "Local", "SSH", "WSL"]
+                    if CentralBare(e.name) = title
+                        others.Push(e)
+        for e in marked.Length = 1 ? marked : CentralSpots(this.fresh, name, "começo")
+            for group in others
+                if Abs(e.x - group.x) * 2 <= group.w && Abs(e.y - group.y) * 2 <= group.h
+                    return CentralBare(group.name)
+        if marked.Length = 1 && CentralNameHolds(marked[1].name, name) != "" && RegExMatch(StrReplace(marked[1].name, name), "i)(*UCP)(?<!\w)Nuvem(?!\w)")
+            return "Nuvem"
         spots := CentralSpots(this.fresh, name, "começo")
         if spots.Length = 1
             for e in this.fresh
@@ -333,12 +350,21 @@ CentralListName(name) {
     for known in CentralKnownTexts
         if name = known
             return known
+    if StrLen(CentralHiddenName) > 2 && CentralNameHolds(name, CentralHiddenName) != "" && !InStr(name, CentralZeroLabel) {
+        rest := Trim(StrReplace(name, CentralHiddenName, " "))
+        if rest = "" || CentralIsInterfaceName(rest, [])
+            return StrReplace(name, CentralHiddenName, "(nome)")
+    }
     if at := InStr(name, CentralZeroLabel)
         return CentralZeroLabel " (+" (at - 1) " antes, +" (StrLen(name) - at + 1 - StrLen(CentralZeroLabel)) " depois)"
     for language, names in CentralNames
         if InStr(name, names.environment, true) = 1
             return names.environment "[oculto " (StrLen(name) - StrLen(names.environment)) "]"
-    return "[oculto " StrLen(name) "]"
+    words := ""   ; common words say what the item is without saying its name
+    for word in ["ambiente", "nuvem", "local", "editar", "configurar", "adicionar", "pasta", "repositório", "computador", "rede", "acesso", "modelo"]
+        if RegExMatch(name, "i)(*UCP)(?<!\w)" word "(?!\w)")
+            words .= (words = "" ? ": " : ", ") word
+    return "[oculto " StrLen(name) words "]"
 }
 
 CentralInside(e, others) {

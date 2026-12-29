@@ -32,6 +32,11 @@ for name in screen
 listed := ""
 for name in ["Pastas, repositórios, ambientes", "Recentes", "✎ Começar do zero", "Começar do zero em Quintal", "Girassol Azul", "zuleica/orçamento", "Ambiente: Horta Nova", "Nuvem"]
     listed .= CentralDescribe({type: 50011, name: name, invoke: true, expand: false, select: false, toggle: false, chosen: false}) "; "
+; Com o ambiente do rascunho conhecido, o nome dele some e só as palavras de interface em volta ficam
+CentralHiddenName := "Horta Nova"
+for name in ["Onde executar: Horta Nova", "Horta Nova Quintal", "Editar Horta Nova", "Horta Nova, ambiente de nuvem com Girassol"]
+    listed .= CentralListName(name) "; "
+CentralHiddenName := ""
 WritePairs(CentralNamesFile, Map("lista_teste", listed))
 ; A segunda rede: mesmo o que entrou por engano é riscado
 WritePairs(CentralNamesFile, Map("tela", names, "engano", "Girassol Azul, zuzu, env_segredo9 e https://claude.ai/code/session_Abc123, Nunca marque nada na sexta."))
@@ -41,7 +46,7 @@ for private in ["Zuleica", "Prado", "Zuzu", "pirata", "Girassol", "Horta", "segr
     if InStr(text, private)
         problems .= "vazou: " private "`n"
 for expected in ["Falar com o Claude", "Voice mode", "Mais opções para (título)", "Ambiente: (nome)", "Ambiente: Nuvem", "2 · conferir o ambiente", "Windows ", "escala", "item de menu [Invoke] Começar do zero;",
-    "Começar do zero (+0 antes, +11 depois)", "[oculto 13]", "Ambiente: [oculto 10]", "Pastas, repositórios, ambientes"]
+    "Começar do zero (+0 antes, +11 depois)", "[oculto 13]", "Ambiente: [oculto 10]", "Pastas, repositórios, ambientes", "Onde executar: (nome)", "Editar (nome)", "[oculto 42: ambiente, nuvem]"]
     if !InStr(text, expected)
         problems .= "faltou: " expected "`n"
 DirDelete(EnvGet("LOCALAPPDATA"), true)

@@ -67,6 +67,10 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
                 if !found.Has(label) && button.usable && Abs(button.y - voice.y) < CentralPx(CentralChipRowBottom, hwnd)
                     && (InStr(button.name, CentralZeroLabel) && label = CentralZeroLabel || this.IsEnvironment(button.name, label))
                     found[label] := button
+        if beside := this.BesideZero(hwnd)
+            for label in labels
+                if label != CentralZeroLabel && CentralNameHolds(beside.name, label) = "certo"
+                    found[label] := beside
         for label, chip in found {
             point := chip   ; a loop variable cannot be read inside the function below
             button := this.One(hwnd, "ambiente", (b, n) => b.expand && InStr(b.name, n.environment, true) = 1
@@ -212,15 +216,48 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
         return edge
     }
 
+    ; Com uma pasta ou um repositório, o rascunho tem um botão só, "Ambiente: <nome>", que abre a lista de tudo. Com "Começar do
+    ; zero" escolhido são dois: um que termina em "Começar do zero" e, logo à direita, outro que não começa por "Ambiente: "
+    ; (visto no app 20.3155.2.0; o texto inteiro dele ainda não é conhecido). Devolve esse outro, ou false.
+    BesideZero(hwnd) {
+        zeros := [], edge := this.SidebarEdge(hwnd)
+        for b in this.Buttons(hwnd)
+            if b.usable && b.expand && !b.top && b.x > edge && RegExMatch(CentralBare(b.name), "\Q" CentralZeroLabel "\E$")
+                zeros.Push(b)
+        if zeros.Length != 1
+            return false
+        zero := zeros[1], best := false
+        for b in this.Row(hwnd, zero)
+            if b.expand && b.name != "" && b.x > zero.x + 6 && (!best || b.x < best.x)
+                best := b
+        gap := best ? best.x - best.w / 2 - zero.x - zero.w / 2 : 0
+        if !best || gap > CentralPx(40, hwnd) || CentralListName(best.name) = "Adicionar" || RegExMatch(best.name, "i)\b(opus|sonnet|haiku|fable)\b")
+            return false
+        return best
+    }
+
     ; "Ambiente: Nuvem" foi visto numa sessão aberta e "Ambiente: <nome do ambiente>" no rascunho; label traz o que vier depois de "Ambiente: ", e quem chama decide.
+    ; full é o nome inteiro do botão. loose: não dá para ter certeza de que label é o nome do ambiente, e quem confirma é a pessoa.
     EnvironmentChip(hwnd, voice, names) {
         prefix := ""
         button := this.One(hwnd, "ambiente do rascunho", (b, n) => b.expand && InStr(b.name, n.environment, true) = 1 && (prefix := n.environment) != "")
-        if button == ""
-            return super.EnvironmentChip(hwnd, voice, names)
-        if button
-            button.label := Trim(SubStr(button.name, StrLen(prefix) + 1))
-        return button
+        if button {
+            button.label := Trim(SubStr(button.name, StrLen(prefix) + 1)), button.full := button.name, button.loose := false
+            return button
+        }
+        if button == false
+            return false
+        if button := this.BesideZero(hwnd) {
+            button.full := button.name, button.loose := true, button.label := CentralBare(RegExReplace(button.name, "^.*:\s+"))
+            for sure in ["certo", "talvez"]
+                for name in names
+                    if button.loose && CentralNameHolds(button.name, name) = sure {
+                        button.label := name, button.loose := sure != "certo"
+                        return button
+                    }
+            return button
+        }
+        return super.EnvironmentChip(hwnd, voice, names)
     }
 
     ; Aciona pelo próprio botão. Sem elemento (achado por imagem ou OCR), clica.
@@ -407,6 +444,8 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
             if !this.ReadyFor(hwnd) && !this.foreign
                 return
             elements := this.Read_(hwnd, [50000, 50031, 50011, 50007]), titles := [CentralSessionName(WinGetTitle(hwnd))], edge := 0
+            if titles[1] = "Claude"   ; a draft: that is the app, not a session, and it would hide "Falar com o Claude"
+                titles := []
             for b in elements
                 for language, names in CentralNames
                     if InStr(b.name, names.more, true) = 1 {
@@ -419,6 +458,8 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
                 for language, names in CentralNames
                     if b.usable && b.expand && InStr(b.name, names.environment, true) = 1
                         chip := b
+            if !chip
+                chip := this.BesideZero(hwnd) || ""
             for b in elements   ; beside the environment there may be a repository: there only the texts known one by one
                 if b.usable && !(b.x < edge && !b.top) && (name := chip && Abs(b.y - chip.y) <= CentralPx(14, hwnd) ? CentralListName(b.name) : CentralInterfaceName(b.name, titles)) != "" && !seen.Has(name "|" b.type) {
                     seen[name "|" b.type] := 1
@@ -428,6 +469,17 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
         } catch as err
             CentralLog("Nomes não guardados: " this.Short(err))
     }
+}
+
+; O nome do ambiente dentro do nome de um botão: "certo" quando é tudo ou está separado do resto por pontuação, "talvez" quando só
+; um espaço os separa (pode ser o fim ou o começo de outro nome, maior) e "" quando não está.
+CentralNameHolds(full, name) {
+    full := CentralBare(full), quoted := "\Q" name "\E"
+    if name = "" || InStr(name, "\E")
+        return ""
+    if full == name || RegExMatch(full, "(*UCP)[:;,(\[\x{2013}\x{2014}\x{B7}]\s*" quoted "$") || RegExMatch(full, "(*UCP)^" quoted "\s*[:;,(\x{2013}\x{2014}\x{B7}]")
+        return "certo"
+    return RegExMatch(full, "(*UCP)(?<![\w-])" quoted "$") || RegExMatch(full, "(*UCP)^" quoted "(?![\w-])") ? "talvez" : ""
 }
 
 ; O nome que pode ser guardado, ou "". Do ambiente e das sessões fica só o começo, que é da interface.
@@ -447,7 +499,7 @@ CentralIsInterfaceName(name, titles) {
         . "|abrir|fechar|enviar|nova|novo|sessão|conversa|mais|opções|voz|usar|modo|mensagem|barra|lateral|copiar|parar|adicionar|configurações|buscar|procurar|voltar|avançar|"
         . "|minimizar|maximizar|restaurar|iniciar|começar|zero|encerrar|terminar|sair|chamada|ligar|desligar|microfone|mudo|botão|menu|janela|aba|painel|página|lista|ações|opção|"
         . "|ativar|desativar|silenciar|reativar|som|áudio|falar|ouvir|ditar|ditado|conversar|pausar|continuar|retomar|cancelar|confirmar|salvar|editar|excluir|apagar|remover|renomear|"
-        . "|mudar|nome|fixar|desafixar|arquivar|desarquivar|compartilhar|link|anexar|arquivo|arquivos|mostrar|ocultar|exibir|expandir|recolher|tudo|interromper|resposta|"
+        . "|pasta|executar|executando|onde|atual|trocar|selecionado|selecionada|remoto|mudar|nome|fixar|desafixar|arquivar|desarquivar|compartilhar|link|anexar|arquivo|arquivos|mostrar|ocultar|exibir|expandir|recolher|tudo|interromper|resposta|"
         . "|selecionar|escolher|alterar|modelo|esforço|ambiente|ambientes|nuvem|local|repositório|"
         . "|open|close|send|new|session|conversation|chat|more|options|for|voice|use|mode|message|sidebar|copy|stop|add|settings|search|back|forward|minimize|maximize|restore|"
         . "|start|scratch|from|end|exit|leave|call|microphone|mute|unmute|button|window|tab|panel|page|list|actions|turn|on|off|sound|audio|talk|speak|listen|dictate|dictation|"

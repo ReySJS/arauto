@@ -398,7 +398,7 @@ CentralPrepareByName(hwnd, voice, name) {
                 : "Não achei o ambiente `"" name "`" no app. Confira o nome em Configurar.")
         }
         ; Ou o botão passa a mostrar o nome, ou mostra só "Nuvem"
-        if !list.Choose(items[1], name, () => !list.Strong() && (now := CentralFinder.EnvironmentChip(hwnd, voice, [CentralCloudLabel, name])) && (now.label = name || now.label = CentralCloudLabel)) {
+        if !list.Choose(items[1], name, () => !list.Strong() && (now := CentralFinder.EnvironmentChip(hwnd, voice, [CentralCloudLabel, name])) && (now.loose || now.label = name || now.label = CentralCloudLabel)) {
             list.Close()
             throw Error("Escolhi `"" name "`" no app, mas não consegui confirmar a troca.")
         }
@@ -406,7 +406,8 @@ CentralPrepareByName(hwnd, voice, name) {
     }
 
     CentralSetStep("2 · confirmar que é na nuvem")
-    label := chip.label, ask := false
+    global CentralHiddenName := chip.label   ; in the diagnosis it shows as "(nome)"
+    label := chip.label, ask := false, guessed := chip.loose
     if label != CentralCloudLabel {
         group := CentralKindOf(hwnd, chip, label)
         if group != CentralCloudLabel && group != ""
@@ -418,14 +419,35 @@ CentralPrepareByName(hwnd, voice, name) {
     CentralSetStep("2 · escolher `"" CentralZeroLabel "`"")
     ChipNow() => CentralFinder.EnvironmentChip(hwnd, voice, [label])
     CentralChooseZero(hwnd, ChipNow)
+    ; Com "Começar do zero" o app troca o botão do ambiente por outro, com outro nome. Se ele não mostrar com certeza o mesmo
+    ; ambiente de antes, a pessoa compara com a tela; daqui até o envio, o botão tem de continuar exatamente o mesmo.
+    CentralSetStep("2 · confirmar `"" CentralZeroLabel "`" e o ambiente")
+    Settled() {   ; the two buttons may change one after the other: the same answer twice
+        if !(one := ChipNow()) || !CentralWithoutRepository(hwnd, one)
+            return ""
+        Sleep(400)
+        return (two := ChipNow()) && two.full == one.full ? two : ""
+    }
+    chip := CentralWaitFor(Settled, CentralPickerTimeout, 300)
+    CentralFinder.NoteNames(hwnd, "sem_pasta")
+    if !chip
+        throw Error("Depois de `"" CentralZeroLabel "`", não consegui ver o ambiente ao lado dele na tela.")
+    visual := guessed || chip.loose || chip.label != label
+    if visual
+        CentralNote("o botão do ambiente não prova o nome")
     Confirm()
 
     ; Quando a tela não mostra tudo (o nome e a nuvem no mesmo botão), quem confirma é a pessoa.
     static confirmed := ""   ; one answer is enough, also when the person asks to try again
     shown := name = "" ? label : name
-    if (ask || name != "" && label != name) && confirmed != shown {
+    if guessed && name = ""
+        shown := CentralFinder.Visible(hwnd, chip) || label   ; the text the person sees, without the rest of the button's name
+    if visual
+        ask := "sem prova"
+    if (ask || visual || name != "" && label != name) && confirmed != shown "|" chip.full {
         question := ask = "sem prova"
-            ? "Falta só uma confirmação sua. A Central vai nascer no ambiente `"" shown "`".`n`n"
+            ? "Falta só uma confirmação sua. A Central vai nascer no ambiente `"" shown "`"."
+                . (visual ? " Confira se é esse o que aparece na janela do Claude, embaixo do campo de mensagem, ao lado de `"" CentralZeroLabel "`"." : "") "`n`n"
                 . "Ele é de nuvem? Na lista de ambientes do app do Claude, os de nuvem têm o desenho de uma nuvem ao lado do nome.`n`n"
                 . "Sim: crio a Central agora.`nNão: não crio nada."
             : "Vou criar a Central no ambiente `"" shown "`", de nuvem.`n`nÉ esse o que aparece na janela do Claude, embaixo do campo de mensagem?"
@@ -433,16 +455,16 @@ CentralPrepareByName(hwnd, voice, name) {
         answer := CentralAsk(question, "YesNo Icon?" (ask = "sem prova" ? " Default2" : ""))
         if answer != "Yes"
             throw Error("Você não confirmou o ambiente.")
-        confirmed := shown
+        confirmed := shown "|" chip.full
         CentralBanner(true)
         CentralFocus(hwnd)
         Confirm()
     }
-    return label
+    return chip
 
     ; "Começar do zero" só existe num rascunho: aqui também fica provado que não é uma sessão antiga.
     Confirm() {
-        if !CentralWaitFor(() => CentralSameEnvironmentShown(hwnd, voice, label) && CentralWithoutRepository(hwnd, ChipNow()), CentralPickerTimeout, 300)
+        if !CentralWaitFor(() => CentralSameEnvironmentShown(hwnd, voice, chip) && CentralWithoutRepository(hwnd, ChipNow()), CentralPickerTimeout, 300)
             throw Error("Não consegui confirmar `"" CentralZeroLabel "`" e o ambiente de nuvem juntos na tela.")
     }
 }
@@ -454,7 +476,8 @@ CentralEnvironmentNow(hwnd, voice, name) {
     throw Error("Não consegui ver em qual ambiente a sessão nova vai nascer.")
 }
 
-CentralSameEnvironmentShown(hwnd, voice, label) => (chip := CentralFinder.EnvironmentChip(hwnd, voice, [label])) && chip.label = label
+; O mesmo botão de ambiente de antes, com o mesmo nome inteiro.
+CentralSameEnvironmentShown(hwnd, voice, chip) => (now := CentralFinder.EnvironmentChip(hwnd, voice, [chip.label])) && now.label == chip.label && (now.full == chip.full || !now.loose && !chip.loose)
 
 ; "Nuvem", outro grupo ou "" (sem prova). O seletor do app abre com "Recentes", sem dizer o tipo; os grupos podem estar
 ; em "Ambientes >". A-CONFIRMAR-NO-APP: o que há lá dentro.
@@ -466,7 +489,8 @@ CentralKindOf(hwnd, chip, name) {
     }
     ; "?" may be the list still appearing: a second look before settling for it
     kind := list.Open(() => (seen := Look(list)) = "?" && !looks++ ? "" : seen)
-    if (kind = "?" || kind = "") && list.Strong() && (more := list.Exact("Ambientes")).Length = 1 {
+    if (kind = "?" || kind = "") && list.Strong() && (more := list.Exact("Ambientes")).Length = 1
+        && !(more[1].HasOwnProp("type") && more[1].type = 50009) {   ; 50009: that menu itself, already open
         CentralNote("procurar a nuvem em Ambientes")
         inner := CentralList(hwnd, more[1], "ambientes"), looks := 0
         kind := inner.Open(() => (seen := Look(inner)) = "?" && !looks++ ? "" : seen)
