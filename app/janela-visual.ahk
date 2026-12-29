@@ -1,0 +1,358 @@
+﻿#Requires AutoHotkey v2.0 64-bit
+
+; janela-visual: a aparência de todas as janelas do programa, num lugar só: cores, cantos redondos, botões, caixas de marcar
+; e campos. Os controles são os comuns do Windows, só pintados: teclado e leitor de tela os tratam como tais.
+; Com o alto contraste do Windows ligado nada é pintado, e ficam as cores e os controles do sistema.
+; A janela em si é um retângulo sem barra de título. Os cantos redondos, a borda e a sombra são de outra janela, logo atrás e
+; um pouco maior, com transparência em cada ponto: por isso são lisos também no Windows 10, que não arredonda janelas.
+
+class AppWindow extends Gui {
+    ; Contraste do texto sobre o fundo: 4,5:1 ou mais em todos os pares. Azul só no botão principal, no foco e em detalhes.
+    static Colors := {back: 0xFFFFFF, soft: 0xF7F5F2, softHot: 0xEBE7E1, text: 0x1E1919, main: 0x0061FF, mainHot: 0x004FD1,
+        mainText: 0xFFFFFF, rim: 0xD5D0C9, field: 0x8A837C, trouble: 0x8F4A00}
+    static Open := Map()   ; by window handle
+    static Rim := 5, Shadow := 14, Radius := 14   ; at 100% scale; the square corners of the window stay inside the round ones
+    static Token := 0
+
+    ; settings, todos opcionais: owner (janela dona), topmost, passive (o clique passa e ela não recebe o foco), hidden (fora das
+    ; capturas de tela)
+    __New(title, settings := {}) {
+        this.plain := AppWindow.HighContrast(), this.marks := [], this.fields := [], this.behind := 0
+        this.passive := settings.HasOwnProp("passive"), this.hidden := settings.HasOwnProp("hidden")
+        super.__New("-Caption -MinimizeBox +0x2000000" (this.plain ? " +Border" : "")   ; 0x2000000: never paints over its controls
+            . (settings.HasOwnProp("topmost") ? " +AlwaysOnTop" : "") (this.passive ? " +ToolWindow +E0x08080020" : "")
+            . (settings.HasOwnProp("owner") && settings.owner ? " +Owner" settings.owner.Hwnd : ""), title)
+        this.MarginX := 26, this.MarginY := 22
+        if !this.plain
+            this.BackColor := AppWindow.Hex("back")
+        AppWindow.Open[this.Hwnd] := this
+        if !AppWindow.Token {
+            input := Buffer(24, 0), NumPut("uint", 1, input), DllCall("LoadLibrary", "str", "gdiplus")
+            DllCall("gdiplus\GdiplusStartup", "ptr*", &token := 0, "ptr", input, "ptr", 0), AppWindow.Token := token
+            for message, action in Map(0x14, "Erase", 0x201, "Press", 0x47, "Moved", 0x02, "Gone")
+                OnMessage(message, ObjBindMethod(AppWindow, "On" action), 20)
+        }
+        this.Font()
+    }
+
+    Font(options := "s10 w400", color := "text") => this.SetFont(options (this.plain ? "" : " c" AppWindow.Hex(color)), "Segoe UI")
+
+    ; O nome da janela, com o desenho do programa ao lado. trouble: no lugar dele, uma exclamação.
+    Heading(title, wide, trouble := false) {
+        icon := trouble ? 0 : AppWindow.Icon()
+        if trouble && !this.plain {
+            this.SetFont("s15 w700 c" AppWindow.Hex("trouble"))
+            this.AddText("xm+3 ym+3 w26 h26 Center 0x200 Background" AppWindow.Hex("soft"), "!")
+            this.marks.Push({at: [this.MarginX - 4, this.MarginY - 4, 40, 40], radius: 20, fill: "soft", line: "rim"})
+        } else if icon && !this.plain   ; painted, not a control: a screen reader would say the path of the file
+            this.marks.Push({at: [this.MarginX, this.MarginY, 32, 32], icon: icon})
+        beside := !this.plain && (trouble || icon)
+        this.Font("s14 w600")
+        this.AddText(beside ? "xm+46 ym+2 w" wide - 46 : "xm ym w" wide, AppWindow.Literal(title))
+        this.Font()
+    }
+
+    ; width: 110, ou a do ButtonWidth para um texto maior.
+    Button(place, text, action, main := false, width := 110) {
+        this.Font("s10 w600")
+        control := this.AddButton(place " h36 w" width, text)
+        this.Font()
+        control.OnEvent("Click", action)
+        if !this.plain
+            control.OnNotify(-12, ObjBindMethod(AppWindow, "PaintButton", main))   ; NM_CUSTOMDRAW
+        return control
+    }
+
+    ; Antes de pôr outros controles: o texto usado na conta muda o lugar do próximo.
+    ButtonWidth(text) {
+        this.Font("s10 w600"), this.AddText("Hidden xm ym", text).GetPos(, , &width), this.Font()
+        return Max(110, width + 36)
+    }
+
+    ; type: Checkbox ou Radio. on: a cor em volta.
+    Mark(type, options, text, on := "back") {
+        control := this.Add%type%(options " h24", text)
+        if !this.plain
+            control.OnNotify(-12, ObjBindMethod(AppWindow, "PaintMark", type = "Radio", on))
+        return control
+    }
+
+    ; Um campo de uma linha, ou de várias com rows; com choices, uma lista em que também se escreve. below: onde a moldura acaba.
+    Field(x, gap, wide, text, rows := 1, choices := 0) {
+        if this.plain {
+            control := choices ? this.AddComboBox(x " y+" gap " w" wide, choices) : this.AddEdit(x " y+" gap " w" wide " r" rows (rows > 1 ? " Multi WantReturn VScroll" : ""), text)
+            control.GetPos(, &cy, , &ch), this.below := cy + ch
+        } else {
+            this.SetFont("s10")
+            look := " Background" AppWindow.Hex("back")
+            if choices
+                control := this.AddComboBox(x "+7 y+" gap + 5 " w" wide - 14 look, choices)
+            else
+                control := this.AddEdit(x "+11 y+" gap + 7 " w" wide - (rows > 1 ? 16 : 22) (rows > 1 ? " r" rows : " h20") " -E0x200 -Border" look (rows > 1 ? " Multi WantReturn VScroll" : ""), text)
+            control.GetPos(&cx, &cy, , &ch)
+            if choices   ; its height is up to Windows: centered in the 34 of the frame
+                control.Move(, cy += 12 - ch / 2)
+            high := choices ? 34 : ch + 14, left := cx - (choices ? 7 : 11)
+            field := {control: control, at: [left, choices ? cy + ch / 2 - 17 : cy - 7, wide, high], choices: choices}
+            this.fields.Push(field), this.below := field.at[2] + high
+            if choices
+                AppWindow.CropList(control)
+            for event in ["Focus", "LoseFocus"]
+                control.OnEvent(event, (*) => this.Refresh(field))
+        }
+        if choices
+            control.Text := text
+        return control
+    }
+
+    ; Uma área de apoio atrás de controles.
+    Panel(x, y, w, h) {
+        this.marks.Push(panel := {at: [x, y, w, h], radius: 10, fill: "soft", line: "soft"})
+        return panel
+    }
+
+    ; Liga ou desliga um campo, com a cor de campo desligado.
+    Enable(control, on) {
+        control.Enabled := on
+        if this.plain
+            return
+        control.Opt("Background" AppWindow.Hex(on ? "back" : "soft"))
+        for field in this.fields
+            if field.control = control
+                this.Refresh(field)
+    }
+
+    Refresh(field) {
+        b := this.Box(field.at, 1), area := Buffer(16), NumPut("int", b[1], "int", b[2], "int", b[1] + b[3], "int", b[2] + b[4], area)
+        DllCall("InvalidateRect", "ptr", this.Hwnd, "ptr", area, "int", 1)
+    }
+
+    Show(options := "") {
+        if !this.plain && !DllCall("IsWindowVisible", "ptr", this.Hwnd)
+            super.Show("Hide " options), this.Surround()   ; the one behind comes first, or the square corners would show for an instant
+        hwnd := this.Hwnd
+        super.Show(options)   ; a quick answer may close the window in here
+        DllCall("InvalidateRect", "ptr", hwnd, "ptr", 0, "int", 1)   ; with a new size, everything is painted again
+        if AppWindow.Open.Has(hwnd) && this.behind
+            this.Follow()
+    }
+
+    Destroy() {
+        AppWindow.OnGone(0, 0, 0, this.Hwnd)
+        super.Destroy()
+    }
+
+    ; ---------- desenho ----------
+
+    static Icon() {
+        static icon := DllCall("LoadImage", "ptr", 0, "str", A_ScriptDir "\holograma.ico", "uint", 1, "int", AppWindow.Px(32), "int", AppWindow.Px(32), "uint", 0x10, "ptr")
+        return icon
+    }
+
+    static Hex(name) => Format("{:06X}", AppWindow.Colors.%name%)
+    static Px(n) => Round(n * A_ScreenDPI / 96)
+    static Literal(text) => StrReplace(text, "&", "&&")   ; a lone "&" would turn the next letter, or the space bar, into a shortcut
+
+    static HighContrast() {
+        info := Buffer(16, 0), NumPut("uint", 16, info)   ; HIGHCONTRAST
+        return DllCall("SystemParametersInfo", "uint", 0x42, "uint", 16, "ptr", info, "uint", 0) && NumGet(info, 4, "uint") & 1
+    }
+
+    Box(at, grow := 0) => [AppWindow.Px(at[1]) - grow, AppWindow.Px(at[2]) - grow, AppWindow.Px(at[3]) + 2 * grow, AppWindow.Px(at[4]) + 2 * grow]
+
+    ; Um retângulo de cantos redondos e lisos. graphics: do GDI+; cores 0xAARRGGBB; line = 0: sem borda.
+    static Round(graphics, box, radius, fill, line := 0, thick := 1) {
+        x := box[1] + thick / 2, y := box[2] + thick / 2, w := box[3] - thick, h := box[4] - thick, d := Min(2 * radius, w, h)
+        DllCall("gdiplus\GdipCreatePath", "int", 0, "ptr*", &path := 0)
+        for corner in [[x, y, 180], [x + w - d, y, 270], [x + w - d, y + h - d, 0], [x, y + h - d, 90]]
+            DllCall("gdiplus\GdipAddPathArc", "ptr", path, "float", corner[1], "float", corner[2], "float", d, "float", d, "float", corner[3], "float", 90)
+        DllCall("gdiplus\GdipClosePathFigure", "ptr", path)
+        DllCall("gdiplus\GdipCreateSolidFill", "uint", fill, "ptr*", &brush := 0)
+        DllCall("gdiplus\GdipFillPath", "ptr", graphics, "ptr", brush, "ptr", path), DllCall("gdiplus\GdipDeleteBrush", "ptr", brush)
+        if line {
+            DllCall("gdiplus\GdipCreatePen1", "uint", line, "float", thick, "int", 2, "ptr*", &pen := 0)
+            DllCall("gdiplus\GdipDrawPath", "ptr", graphics, "ptr", pen, "ptr", path), DllCall("gdiplus\GdipDeletePen", "ptr", pen)
+        }
+        DllCall("gdiplus\GdipDeletePath", "ptr", path)
+    }
+
+    static Lines(graphics, points, color, thick) {
+        list := Buffer(8 * points.Length)
+        for point in points
+            NumPut("float", point[1], "float", point[2], list, 8 * (A_Index - 1))
+        DllCall("gdiplus\GdipCreatePen1", "uint", color, "float", thick, "int", 2, "ptr*", &pen := 0)
+        DllCall("gdiplus\GdipSetPenStartCap", "ptr", pen, "int", 2), DllCall("gdiplus\GdipSetPenEndCap", "ptr", pen, "int", 2)
+        DllCall("gdiplus\GdipDrawLines", "ptr", graphics, "ptr", pen, "ptr", list, "int", points.Length), DllCall("gdiplus\GdipDeletePen", "ptr", pen)
+    }
+
+    ; Desenha com o GDI+ num contexto do Windows. draw recebe o graphics.
+    static Paint(hdc, draw) {
+        DllCall("gdiplus\GdipCreateFromHDC", "ptr", hdc, "ptr*", &graphics := 0)
+        DllCall("gdiplus\GdipSetSmoothingMode", "ptr", graphics, "int", 4), DllCall("gdiplus\GdipSetPixelOffsetMode", "ptr", graphics, "int", 4)
+        draw(graphics)
+        DllCall("gdiplus\GdipDeleteGraphics", "ptr", graphics)
+    }
+
+    static Fill(hdc, box, color) {
+        brush := DllCall("CreateSolidBrush", "uint", AppWindow.Bgr(color), "ptr")
+        DllCall("FillRect", "ptr", hdc, "ptr", box, "ptr", brush), DllCall("DeleteObject", "ptr", brush)
+    }
+
+    static Bgr(rgb) => (rgb & 0xFF) << 16 | rgb & 0xFF00 | rgb >> 16
+
+    ; O fundo: branco, as áreas de apoio e as molduras dos campos. A do campo em uso é azul e mais grossa.
+    static OnErase(hdc, lParam, message, hwnd) {
+        if !(window := AppWindow.Open.Get(hwnd, 0)) || window.plain
+            return
+        box := Buffer(16), DllCall("GetClientRect", "ptr", hwnd, "ptr", box), colors := AppWindow.Colors, solid := 0xFF000000
+        AppWindow.Fill(hdc, box, colors.back), focused := DllCall("GetFocus", "ptr"), px := A_ScreenDPI / 96
+        AppWindow.Paint(hdc, Draw)
+        for mark in window.marks
+            if mark.HasOwnProp("icon")
+                b := window.Box(mark.at), DllCall("DrawIconEx", "ptr", hdc, "int", b[1], "int", b[2], "ptr", mark.icon, "int", b[3], "int", b[4], "uint", 0, "ptr", 0, "uint", 3)
+        return 1
+
+        Draw(graphics) {
+            for mark in window.marks
+                if !mark.HasOwnProp("icon") && !mark.HasOwnProp("off")
+                    b := window.Box(mark.at), AppWindow.Round(graphics, b, mark.radius * px, solid | colors.%mark.fill%, solid | colors.%mark.line%, px)
+            for field in window.fields {
+                if !DllCall("IsWindowVisible", "ptr", field.control.Hwnd)
+                    continue
+                on := focused && (focused = field.control.Hwnd || DllCall("GetParent", "ptr", focused, "ptr") = field.control.Hwnd)
+                b := window.Box(field.at)
+                AppWindow.Round(graphics, b, 8 * px, solid | (field.control.Enabled ? colors.back : colors.soft)
+                    , solid | (on ? colors.main : field.control.Enabled ? colors.field : colors.rim), (on ? 2 : 1) * px)
+                if field.choices   ; the arrow
+                    x := b[1] + b[3] - 20 * px, y := b[2] + b[4] / 2 - 2 * px, AppWindow.Lines(graphics, [[x, y], [x + 5 * px, y + 5 * px], [x + 10 * px, y]], solid | colors.text, 1.6 * px)
+            }
+        }
+    }
+
+    ; Sem barra de título, a janela é arrastada por qualquer parte vazia. Na seta de um campo, o clique abre a lista.
+    static OnPress(wParam, lParam, message, hwnd) {
+        if !(window := AppWindow.Open.Get(hwnd, 0))
+            return
+        x := lParam & 0xFFFF, y := lParam >> 16 & 0xFFFF
+        for field in window.fields
+            if field.choices && (b := window.Box(field.at)) && x >= b[1] && x < b[1] + b[3] && y >= b[2] && y < b[2] + b[4] {
+                field.control.Focus()
+                return (PostMessage(0x14F, 1, 0, field.control), 0)   ; CB_SHOWDROPDOWN
+            }
+        PostMessage(0xA1, 2, 0, , "ahk_id " hwnd)
+        return 0
+    }
+
+    ; Da lista fica à mostra só a parte em que se escreve: a moldura e a seta são as daqui.
+    static CropList(control) {
+        info := Buffer(64, 0), NumPut("uint", 64, info)   ; COMBOBOXINFO
+        if DllCall("GetComboBoxInfo", "ptr", control.Hwnd, "ptr", info)
+            DllCall("SetWindowRgn", "ptr", control.Hwnd, "ptr", DllCall("CreateRectRgnIndirect", "ptr", info.Ptr + 4, "ptr"), "int", 1)
+    }
+
+    ; O Windows avisa antes de desenhar cada parte do botão; aqui ele é desenhado inteiro.
+    static PaintButton(main, control, lParam) {
+        if NumGet(lParam, 24, "uint") != 1   ; CDDS_PREPAINT
+            return 0
+        state := NumGet(lParam, 64, "uint"), hdc := NumGet(lParam, 32, "ptr"), box := lParam + 40, colors := AppWindow.Colors
+        hot := state & 0x41, focus := state & 0x10, solid := 0xFF000000, px := A_ScreenDPI / 96
+        AppWindow.Fill(hdc, box, colors.back)
+        x := NumGet(box, 0, "int"), y := NumGet(box, 4, "int"), w := NumGet(box, 8, "int") - x, h := NumGet(box, 12, "int") - y
+        AppWindow.Paint(hdc, Draw)
+        AppWindow.Write(hdc, box, control, main ? colors.mainText : colors.text, 0x825)   ; centered, one line, "&" as it is
+        return 4   ; CDRF_SKIPDEFAULT
+
+        Draw(graphics) {
+            fill := solid | (main ? hot ? colors.mainHot : colors.main : hot ? colors.softHot : colors.soft)
+            AppWindow.Round(graphics, [x, y, w, h], 8 * px, fill, main ? fill : solid | (focus ? colors.main : colors.rim), (focus ? 2 : 1) * px)
+            if main && focus
+                AppWindow.Round(graphics, [x + 2 * px, y + 2 * px, w - 4 * px, h - 4 * px], 6 * px, fill, solid | colors.mainText, 2 * px)
+        }
+    }
+
+    static PaintMark(dot, on, control, lParam) {
+        if NumGet(lParam, 24, "uint") != 1
+            return 0
+        state := NumGet(lParam, 64, "uint"), hdc := NumGet(lParam, 32, "ptr"), box := lParam + 40, colors := AppWindow.Colors
+        solid := 0xFF000000, px := A_ScreenDPI / 96, checked := SendMessage(0xF0, 0, 0, control) = 1   ; BM_GETCHECK
+        AppWindow.Fill(hdc, box, colors.%on%)
+        x := NumGet(box, 0, "int") + 2 * px, side := 18 * px, y := (NumGet(box, 4, "int") + NumGet(box, 12, "int") - side) / 2
+        AppWindow.Paint(hdc, Draw)
+        AppWindow.Write(hdc, box, control, colors.text, 0x824, Round(30 * px))
+        return 4
+
+        Draw(graphics) {
+            if state & 0x10   ; the focus: a ring around the mark
+                AppWindow.Round(graphics, [x - 2 * px, y - 2 * px, side + 4 * px, side + 4 * px], (dot ? 11 : 7) * px, solid | colors.%on%, solid | colors.main, 1.5 * px)
+            inset := state & 0x10 ? 1.5 * px : 0
+            AppWindow.Round(graphics, [x + inset, y + inset, side - 2 * inset, side - 2 * inset], (dot ? 9 : 5) * px
+                , solid | (checked ? colors.main : colors.back), solid | (checked ? colors.main : colors.field), px)
+            if checked && dot
+                AppWindow.Round(graphics, [x + 6 * px, y + 6 * px, 6 * px, 6 * px], 3 * px, solid | colors.mainText)
+            else if checked
+                AppWindow.Lines(graphics, [[x + 5 * px, y + 9.3 * px], [x + 8 * px, y + 12.2 * px], [x + 13 * px, y + 6.3 * px]], solid | colors.mainText, 2 * px)
+        }
+    }
+
+    static Write(hdc, box, control, color, format, indent := 0) {
+        place := Buffer(16), DllCall("CopyRect", "ptr", place, "ptr", box), NumPut("int", NumGet(place, 0, "int") + indent, place)
+        font := SendMessage(0x31, 0, 0, control), oldFont := DllCall("SelectObject", "ptr", hdc, "ptr", font, "ptr")
+        DllCall("SetBkMode", "ptr", hdc, "int", 1), DllCall("SetTextColor", "ptr", hdc, "uint", AppWindow.Bgr(color))
+        DllCall("DrawText", "ptr", hdc, "str", control.Text, "int", -1, "ptr", place, "uint", format)
+        DllCall("SelectObject", "ptr", hdc, "ptr", oldFont)
+    }
+
+    ; ---------- a janela de trás: cantos, borda e sombra ----------
+
+    Surround() {
+        if !this.behind {
+            this.behind := Gui("-Caption +ToolWindow -DPIScale +E0x08080020" (WinGetExStyle(this) & 8 ? " +AlwaysOnTop" : ""))   ; the click goes through it
+            if this.hidden
+                DllCall("SetWindowDisplayAffinity", "ptr", this.behind.Hwnd, "uint", 0x11)   ; WDA_EXCLUDEFROMCAPTURE
+            this.behindSize := ""
+        }
+        this.Follow()
+    }
+
+    Follow() {
+        box := Buffer(16), DllCall("GetWindowRect", "ptr", this.Hwnd, "ptr", box), more := AppWindow.Px(AppWindow.Rim) + AppWindow.Px(AppWindow.Shadow)
+        x := NumGet(box, 0, "int"), y := NumGet(box, 4, "int"), w := NumGet(box, 8, "int") - x + 2 * more, h := NumGet(box, 12, "int") - y + 2 * more
+        if this.behindSize != w "x" h
+            this.behindSize := w "x" h, AppWindow.Backdrop(this.behind.Hwnd, x - more, y - more, w, h)
+        DllCall("SetWindowPos", "ptr", this.behind.Hwnd, "ptr", this.Hwnd, "int", x - more, "int", y - more, "int", 0, "int", 0, "uint", 0x51)   ; right behind it, no activation
+    }
+
+    static Backdrop(hwnd, x, y, w, h) {
+        info := Buffer(40, 0), NumPut("uint", 40, "int", w, "int", -h, "ushort", 1, "ushort", 32, info), px := A_ScreenDPI / 96
+        screen := DllCall("GetDC", "ptr", 0, "ptr"), hdc := DllCall("CreateCompatibleDC", "ptr", screen, "ptr")
+        bitmap := DllCall("CreateDIBSection", "ptr", screen, "ptr", info, "uint", 0, "ptr*", &bits := 0, "ptr", 0, "uint", 0, "ptr")
+        old := DllCall("SelectObject", "ptr", hdc, "ptr", bitmap, "ptr")
+        DllCall("gdiplus\GdipCreateBitmapFromScan0", "int", w, "int", h, "int", 4 * w, "int", 0xE200B, "ptr", bits, "ptr*", &image := 0)   ; premultiplied ARGB
+        DllCall("gdiplus\GdipGetImageGraphicsContext", "ptr", image, "ptr*", &graphics := 0)
+        DllCall("gdiplus\GdipSetSmoothingMode", "ptr", graphics, "int", 4), DllCall("gdiplus\GdipSetPixelOffsetMode", "ptr", graphics, "int", 4)
+        edge := AppWindow.Px(AppWindow.Shadow), down := 3 * px
+        loop 11 {
+            grow := (12 - A_Index) * px
+            AppWindow.Round(graphics, [edge - grow, edge - grow + down, w - 2 * edge + 2 * grow, h - 2 * edge + 2 * grow], AppWindow.Radius * px + grow, 0x05000000)
+        }
+        AppWindow.Round(graphics, [edge, edge, w - 2 * edge, h - 2 * edge], AppWindow.Radius * px, 0xFF000000 | AppWindow.Colors.back, 0xFF000000 | AppWindow.Colors.rim, px)
+        DllCall("gdiplus\GdipDeleteGraphics", "ptr", graphics), DllCall("gdiplus\GdipDisposeImage", "ptr", image)
+        place := Buffer(8), NumPut("int", x, "int", y, place), size := Buffer(8), NumPut("int", w, "int", h, size), zero := Buffer(8, 0)
+        DllCall("UpdateLayeredWindow", "ptr", hwnd, "ptr", screen, "ptr", place, "ptr", size, "ptr", hdc, "ptr", zero, "uint", 0, "uint*", 0x01FF0000, "uint", 2)
+        DllCall("SelectObject", "ptr", hdc, "ptr", old), DllCall("DeleteObject", "ptr", bitmap)
+        DllCall("DeleteDC", "ptr", hdc), DllCall("ReleaseDC", "ptr", 0, "ptr", screen)
+    }
+
+    static OnMoved(wParam, lParam, message, hwnd) {
+        if (window := AppWindow.Open.Get(hwnd, 0)) && window.behind
+            window.Follow()
+    }
+
+    static OnGone(wParam, lParam, message, hwnd) {
+        if !window := AppWindow.Open.Get(hwnd, 0)
+            return
+        AppWindow.Open.Delete(hwnd)
+        if window.behind
+            window.behind.Destroy(), window.behind := 0
+    }
+}

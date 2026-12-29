@@ -21,7 +21,7 @@ APP = ROOT / "app"
 AHK_SOURCE = "https://github.com/AutoHotkey/AutoHotkey/tree/v"
 AHK_SOURCE_ZIP = "AutoHotkey-{}-codigo-fonte.zip"
 SCRIPTS = ["principal.ahk", "auxiliar.ahk", "produto.ahk", "configuracao.ahk", "janela-configuracao.ahk", "diagnostico.ahk",
-           "holograma.ahk", "medidor.ahk", "atalho.ahk", "botoes.ahk", "acessibilidade.ahk", "lista.ahk", "janela-pergunta.ahk", "passos.ahk"]
+           "holograma.ahk", "medidor.ahk", "atalho.ahk", "botoes.ahk", "acessibilidade.ahk", "lista.ahk", "janela-pergunta.ahk", "janela-visual.ahk", "passos.ahk"]
 DATA = ["holograma.html", "holograma.ico", "WebView2Loader.dll", "WebView2Loader-LICENCA.txt", "prompt-modelo.txt", "prompt-modelo-antigo.txt",
         "ocr.ps1", "imagens/voz.png", "imagens/menu.png", "imagens/barra.png"]
 

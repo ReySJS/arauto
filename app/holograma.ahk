@@ -312,10 +312,12 @@ ToggleDiagnostics(*) {
         Diag.Destroy(), Diag := 0
         return A_TrayMenu.Uncheck("Medidores de som")
     }
-    Diag := Gui("+AlwaysOnTop", "Holograma: diagnóstico")
+    Diag := AppWindow("Holograma: diagnóstico", {topmost: true})
+    Diag.Heading("Medidores de som", 660)
     Diag.SetFont("s10", "Consolas")
-    DiagText := Diag.AddText("w660 r19")
-    Diag.OnEvent("Close", ToggleDiagnostics)
+    DiagText := Diag.AddText("xm y+16 w660 r19")
+    Diag.Button("xm y+16", "Fechar", ToggleDiagnostics, true).Opt("+Default")
+    Diag.OnEvent("Close", ToggleDiagnostics), Diag.OnEvent("Escape", ToggleDiagnostics)
     A_TrayMenu.Check("Medidores de som")
     ShowDiagnostics()
     Diag.Show()
@@ -705,7 +707,7 @@ Fail(text) {
     if Win
         Win.Hide()
     RefreshTray()
-    MsgBox("O holograma não vai aparecer. O resto do programa continua funcionando.`n`n" text "`n`nDetalhes em:`n" LogFile, ProductName, "Iconx")
+    TellTrouble("O holograma não vai aparecer", "O resto do programa continua funcionando.`n`n" text "`n`nDetalhes em:`n" LogFile)
     Exit()
 }
 
@@ -714,7 +716,7 @@ Stop(text) {
     Log("ERRO: " StrReplace(text, "`n", " "))
     if Win
         Win.Hide()
-    MsgBox(text "`n`nDetalhes em:`n" LogFile, ProductName, "Iconx")
+    TellTrouble("O " ProductName " precisa fechar", text "`n`nDetalhes em:`n" LogFile)
     ExitApp(1)
 }
 

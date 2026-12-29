@@ -97,14 +97,14 @@ CentralBanner(on) {
         window.Destroy(), window := 0
     if !on
         return
-    window := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x08080020")
-    window.BackColor := "1F2430", window.MarginX := 24, window.MarginY := 12
-    window.SetFont("s12 cFFFFFF", "Segoe UI")
+    window := AppWindow("", {topmost: true, passive: true, hidden: true})
+    window.MarginX := 22, window.MarginY := 10
+    window.Font("s12 w400")
     window.AddText(, "Criando a sua Central. Não mexa no mouse nem no teclado até o aviso.")
     DllCall("SetWindowDisplayAffinity", "ptr", window.Hwnd, "uint", 0x11)   ; WDA_EXCLUDEFROMCAPTURE
-    WinSetTransparent(235, window)   ; a layered window, so the click goes through
+    WinSetTransparent(255, window)   ; a layered window, so the click goes through
     MonitorGetWorkArea(, , , , &bottom)
-    window.Show("NoActivate xCenter y" bottom - 70)
+    window.Show("NoActivate xCenter y" bottom - AppWindow.Px(76))
 }
 
 HelperCopyPrompt() {
@@ -134,7 +134,7 @@ HelperUnexpected(err, mode) {
     CentralLog("ERRO inesperado: " err.Message " (linha " err.Line ")")
     CentralTrail("Erro inesperado", err.Line)
     CentralTellHologram("parou")
-    MsgBox("Algo inesperado aconteceu e parei antes de terminar.`n`nPara mandar a quem puder ajudar, clique com o botão direito no ícone do "
-        . ProductName " e escolha Copiar diagnóstico.", ProductName, "Iconx")
+    TellTrouble("Parei antes de terminar", "Algo inesperado aconteceu.`n`nPara mandar a quem puder ajudar, clique com o botão direito no ícone do "
+        . ProductName " e escolha Copiar diagnóstico.")
     ExitApp(1)
 }

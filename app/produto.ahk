@@ -2,6 +2,8 @@
 
 ; produto: nome do produto e pastas, lidos do produto.ini (ao lado do programa ou, no repositório, na pasta de cima).
 
+#Include "janela-pergunta.ahk"   ; to say what is missing
+
 global ProductName := "", ProductExe := "", ProductData := ""
 LoadProduct()
 
@@ -17,7 +19,7 @@ LoadProduct() {
                 return
             }
         }
-    MsgBox("Falta o arquivo produto.ini na pasta do programa:`n" A_ScriptDir "`n`nDeixe todos os arquivos juntos.", "Programa incompleto", "Iconx")
+    TellTrouble("Programa incompleto", "Falta o arquivo produto.ini na pasta do programa:`n" A_ScriptDir "`n`nDeixe todos os arquivos juntos.")
     ExitApp(1)
 }
 
