@@ -40,7 +40,7 @@ HelperRun(task, voice) {
     try {
         switch task {
             case "abrir":
-                hwnd := CentralShow(), ready := CentralCreated
+                hwnd := CentralShow(HelperInCall), ready := CentralCreated
                 if hwnd && voice
                     CentralLog("Voz: " CentralStartVoice(hwnd, HelperInCall))
                 CentralTrail(hwnd ? "Pronto" : "A pessoa não quis criar")

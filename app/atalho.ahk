@@ -40,6 +40,7 @@ global CentralRenameTimeout   := 10000  ; título virar "Central"
 global CentralTitleStableMs   := 4000   ; o título tem de continuar "Central" por este tempo
 global CentralVoiceTimeout    := 20000  ; botão de voz aparecer
 global CentralLinkOpenTimeout := 30000  ; link salvo abrir a Central
+global CentralHangUpTimeout   := 10000  ; chamada de voz terminar depois do clique
 global CentralCallTimeout     := 15000  ; chamada de voz começar depois do clique
 
 ; ==========================================================================
@@ -55,7 +56,8 @@ global CentralPath := ""        ; passos e reservas usados, para o diagnóstico
 global CentralPendingFile := ProductData "\pendente.txt"   ; existe do envio até a sessão ganhar o nome
 
 ; Devolve a janela da Central, ou 0 se a pessoa não quis criar. Erro: algum passo não deu certo.
-CentralShow() {
+; inCall() é a mesma do CentralStartVoice.
+CentralShow(inCall := () => false) {
     global CentralSessionSent := false, CentralCreating := false, CentralCreated := "", CentralPath := ""
     global CentralSettings, CentralCreating, CentralCreated
     CentralSetStep("0 · ler a configuração")
@@ -102,6 +104,8 @@ CentralShow() {
                 throw Error("Ainda não achei uma sessão chamada Central. Deixe-a aberta na janela do app e tente de novo.")
             }
         } else if !(CentralAgreed && state = "none") && !CentralAskCreate(state)
+            return 0
+        if !CentralEndCall(inCall)
             return 0
         CentralCreating := true
         CentralPreflight()
@@ -235,6 +239,35 @@ CentralAskCreate(state) {
 
 ; ---------- criar ----------
 
+; Durante uma chamada de voz o app esconde o botão de voz, que serve de referência para achar o resto do rascunho, e o texto
+; colado poderia ir para a conversa em andamento. Então a chamada termina antes, se a pessoa deixar. False: não deixou.
+CentralEndCall(inCall) {
+    HangUp() {
+        for hwnd in WinGetList(CentralAppWin)
+            if button := CentralFinder.HangUp(hwnd)
+                return button
+        return false
+    }
+    Talking() {
+        if HangUp()
+            return true
+        try return inCall()
+        return false   ; the meters did not answer: the button is what counts
+    }
+    if !Talking()
+        return true
+    CentralSetStep("1 · há uma conversa por voz em andamento")
+    if CentralAsk("Há uma conversa por voz em andamento no app do Claude. Para criar a Central nova, preciso encerrar essa conversa.`n`nEncerrar e continuar?", "YesNo Icon?") != "Yes"
+        return false
+    if button := HangUp()
+        CentralFinder.Press(button)
+    else if Talking()
+        throw Error("Não achei o botão de encerrar a conversa por voz. Encerre você no app do Claude e aperte Win+Alt+C de novo.")
+    if !CentralWaitFor(() => !Talking(), CentralHangUpTimeout)
+        throw Error("A conversa por voz não terminou. Encerre você no app do Claude e aperte Win+Alt+C de novo.")
+    return true
+}
+
 CentralPreflight() {
     CentralSetStep("0 · conferir os arquivos")
     if (missing := CentralFinder.Missing()).Length {
@@ -270,7 +303,7 @@ CentralCreate() {
             voice := CentralWaitFor(Draft, CentralDraftFirstWait)
         }
         if !voice
-            throw Error("A tela de sessão nova não apareceu no app do Claude.")
+            throw Error(CentralFinder.HangUp(hwnd) ? "Há uma conversa por voz em andamento no app do Claude. Encerre-a e tente de novo." : "A tela de sessão nova não apareceu no app do Claude.")
     }
 
     if byCode

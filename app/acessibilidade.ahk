@@ -13,11 +13,12 @@
 ; Nomes por idioma do app. Só entram nomes vistos no app real; outro idioma é mais uma linha igual a esta.
 ; Português: conferido no app 20.3155.2.0. Inglês: ainda sem fonte, então o app em inglês usa imagem e OCR.
 ;   voice       botão de voz                dictate   fica logo à esquerda dele
+;   hangUp      no lugar do de voz durante uma chamada, também no rascunho de uma sessão nova
 ;   more        antes do título: "⋯" da sessão, no topo e em cada linha da barra lateral
 ;   hideSidebar só existe com a barra aberta (o nome com ela fechada não é conhecido)
 ;   environment antes do nome do ambiente, embaixo do campo de mensagem
 global CentralNames := Map(
-    "português", {voice: "Falar com o Claude", dictate: "Ditar", more: "Mais opções para ", hideSidebar: "Ocultar barra lateral", environment: "Ambiente: "}
+    "português", {voice: "Falar com o Claude", hangUp: "Encerrar chamada", dictate: "Ditar", more: "Mais opções para ", hideSidebar: "Ocultar barra lateral", environment: "Ambiente: "}
 )
 
 global CentralPageTimeout := 4000    ; espera a página aparecer na primeira consulta (ms)
@@ -35,6 +36,8 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
         button := this.One(hwnd, "voz", (b, n) => b.invoke && b.name == n.voice)
         return button == "" ? super.Voice(hwnd) : button
     }
+
+    HangUp(hwnd) => this.One(hwnd, "encerrar chamada", (b, n) => b.invoke && b.name == n.hangUp) || false
 
     SessionMenu(hwnd) {
         button := this.One(hwnd, "menu da sessão", (b, n) => b.expand && b.top && InStr(b.name, n.more, true) = 1)

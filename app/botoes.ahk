@@ -15,6 +15,7 @@
 ;   SidebarOpen(hwnd)                  a barra lateral está aberta? false também quando não sabe
 ;   Missing()                          arquivos que faltam para funcionar
 ;   Voice(hwnd)                        botão de voz do campo de mensagem vazio          {x, y} ou false
+;   HangUp(hwnd)                       botão de encerrar a chamada de voz                {x, y} ou false
 ;   Send(hwnd, voice)                  botão de enviar, ativo                            {x, y} ou false
 ;   Composer(hwnd, voice)              um ponto dentro do campo de mensagem              {x, y}
 ;   SidebarToggle(hwnd)                botão que abre e fecha a barra lateral            {x, y} ou false
@@ -102,6 +103,8 @@ class CentralScreenFinder {
     SidebarOpen(hwnd) => false
 
     Voice(hwnd) => this.Image(CentralImgVoz, hwnd, "all")
+
+    HangUp(hwnd) => false
 
     ; Na coluna do botão de voz, em qualquer altura: o campo cresce com o texto colado.
     Send(hwnd, voice) {
