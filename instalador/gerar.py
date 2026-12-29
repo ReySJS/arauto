@@ -90,7 +90,8 @@ def papers(folder, version, ahk_version, how):
                        ("LICENCA.txt", fill(HERE / "textos/LICENSE.modelo"))):
         (folder / name).write_text(text, "utf-8-sig", newline="\r\n")
     if ahk_version:
-        shutil.copy(HERE / "textos/AutoHotkey-LICENCA.txt", folder)
+        for name in ("AutoHotkey-LICENCA.txt", "PCRE-LICENCA.txt"):
+            shutil.copy(HERE / "textos" / name, folder)
 
 
 def zip_folder(folder, target):
