@@ -118,6 +118,12 @@ jobs:
           $fim = $p.WaitForExit(30000)
           Get-Content "$pasta\saida.txt" -Encoding utf8
           if (-not $fim -or $p.ExitCode) { throw 'O teste do diagnóstico falhou' }
+          # A versão nova leva as regras novas às instruções da Central, sem trocar as feitas à mão
+          Copy-Item instalador/teste/instrucoes-atualizadas.ahk $pasta
+          $p = Start-Process _ahk2/AutoHotkey64.exe "/ErrorStdOut=UTF-8 `"$pasta\instrucoes-atualizadas.ahk`"" -PassThru -RedirectStandardOutput "$pasta\instrucoes.txt"
+          $fim = $p.WaitForExit(30000)
+          Get-Content "$pasta\instrucoes.txt" -Encoding utf8
+          if (-not $fim -or $p.ExitCode) { throw 'O teste das instruções da Central falhou' }
 
       - name: Testar instalar, atualizar com ele aberto, desinstalar e reinstalar
         env:
