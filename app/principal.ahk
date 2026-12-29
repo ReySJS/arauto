@@ -8,22 +8,18 @@ Persistent
 
 global VoiceItem := "Ligar a voz ao abrir a Central", StartItem := "Iniciar com o Windows"
 global ShortcutItem := "Abrir a Central`tWin+Alt+C"
-global OldShortcutOpen := false
 global HelperHandle := 0       ; process handle while the helper works
 global StartKey := "HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
 
 #Include "produto.ahk"
 #Include "configuracao.ahk"
-if imported := ImportOldFiles()   ; before the hologram reads its choices
-    SetTimer(() => Log("Aproveitado do Holograma de teste: " imported), -1)
 #Include "diagnostico.ahk"
 #Include "medidor.ahk"
 #Include "holograma.ahk"
 #Include "janela-configuracao.ahk"
 
-Hotkey("#!c", OpenCentral, "Off")
-WatchOldShortcut()
-SetTimer(WatchOldShortcut, 5000)
+Hotkey("#!c", OpenCentral)
+Log("Atalho Win+Alt+C ligado")
 if problem := CentralConfigProblem() {
     Log("Falta configurar: " problem)
     ShowSettings()
@@ -124,26 +120,4 @@ WatchHelper() {
     Log("Auxiliar terminou, código " code)
     if code < 0 || code > 2
         TrayTip("A parte que abre a Central parou sozinha. Tente o atalho de novo.", ProductName, 2)
-}
-
-; An old test version of the shortcut answers to the same keys: with it open, ours stays off.
-WatchOldShortcut() {
-    global OldShortcutOpen
-    static first := true
-    hidden := DetectHiddenWindows(true), matching := SetTitleMatchMode(2)
-    open := !!WinExist("\central-voz.ahk ahk_class AutoHotkey")
-    DetectHiddenWindows(hidden), SetTitleMatchMode(matching)
-    if open = OldShortcutOpen && !first
-        return
-    first := false, OldShortcutOpen := open
-    Hotkey("#!c", open ? "Off" : "On")
-    Log("Atalho Win+Alt+C " (open ? "desligado: um atalho de teste antigo está aberto" : "ligado"))
-    if open
-        SetTimer(WarnOldShortcut, -1)
-}
-
-WarnOldShortcut() {
-    MsgBox("Um atalho de teste antigo está aberto e usa as mesmas teclas, Win+Alt+C.`n`n"
-        . "Para usar o do " ProductName ", clique com o botão direito no ícone verde com um H, perto do relógio, e escolha Exit. "
-        . "O atalho daqui liga sozinho em alguns segundos.", ProductName, "Icon!")
 }

@@ -46,7 +46,6 @@ Filename: "{app}\{#Exe}.exe"; Description: "Abrir o {#Nome} agora"; Flags: nowai
 [Code]
 const
   WM_CLOSE = $0010;
-  TestHologram = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{CC59ABE0-BF57-4150-AD2C-FD739EDB5E80}_is1';
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
 
 function DataFolder(): String;
@@ -91,48 +90,6 @@ begin
   Result := '';
   if not CloseProgram() then
     Result := 'O {#Nome} está aberto e não fechou. Feche pelo ícone perto do relógio, em "Sair", e tente de novo.';
-end;
-
-{ The Holograma of the tests erases its own folder when removed, so its choices are copied first.
-  Existing choices are never replaced. True when there is nothing left to lose. }
-function KeepHologramChoices(): Boolean;
-var
-  Old, New: String;
-begin
-  Old := ExpandConstant('{localappdata}\Holograma\holograma.ini');
-  New := DataFolder() + '\holograma.ini';
-  Result := (not FileExists(Old)) or FileExists(New);
-  if not Result then
-  begin
-    ForceDirectories(DataFolder());
-    Result := FileCopy(Old, New, True);
-    if Result then Log('Escolhas do holograma copiadas') else Log('Escolhas do holograma não copiadas');
-  end;
-end;
-
-procedure ReplaceTestHologram();
-var
-  Command: String;
-  Code: Integer;
-begin
-  if not KeepHologramChoices() then
-    exit;
-  if not RegQueryStringValue(HKCU, TestHologram, 'UninstallString', Command) then
-    exit;
-  if not WizardSilent() then
-    if MsgBox('O Holograma de teste ainda está instalado. O {#Nome} já traz o holograma, com as suas escolhas de cor e forma.' + #13#10#13#10
-        + 'Remover o Holograma de teste?', mbConfirmation, MB_YESNO) <> IDYES then
-      exit;
-  if Exec(RemoveQuotes(Command), '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, Code) then
-    Log('Holograma de teste removido, código ' + IntToStr(Code))
-  else
-    Log('Holograma de teste não removido: ' + SysErrorMessage(Code));
-end;
-
-procedure CurStepChanged(CurStep: TSetupStep);
-begin
-  if CurStep = ssPostInstall then
-    ReplaceTestHologram();
 end;
 
 { Drawing cache and logs always go. The person's settings only go if they say so; silent mode keeps them. }

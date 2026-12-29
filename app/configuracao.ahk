@@ -111,16 +111,3 @@ CentralWritePrompt(text, keepCopy) {
 CentralOption(name) => ReadPairs(CentralConfigFile).Get(name, "0") = "1"
 
 CentralSetOption(name, on) => WritePairs(CentralConfigFile, Map(name, on ? 1 : 0))
-
-; Aproveita as escolhas do Holograma de teste. Só copia, só para o que ainda não existe, e não mexe nos originais.
-; Devolve os nomes copiados.
-ImportOldFiles() {
-    copied := "", base := EnvGet("LOCALAPPDATA")
-    Bring(base "\Holograma\holograma.ini", "holograma.ini")
-    return copied
-
-    Bring(from, name) {
-        if FileExist(from) && !FileExist(ProductData "\" name)
-            try FileCopy(from, ProductData "\" name), copied .= (copied = "" ? "" : ", ") name
-    }
-}

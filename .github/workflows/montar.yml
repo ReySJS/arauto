@@ -29,11 +29,21 @@ jobs:
         with:
           persist-credentials: false
 
-      # A primeira versão, para testar a atualização por cima dela
+      # A primeira versão e as duas publicadas antes desta, para testar a atualização por cima delas
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: f13974b36ce37d4239f39e9c2b2b1459d66cefbb
-          path: _primeira
+          path: _antes/0.0.1
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: c7107e4540ddfaf57036b0eb1c65390b60319cd8
+          path: _antes/0.1.0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ac1e774e503505a1b4ee8c63bfd7b8a278a21ab6
+          path: _antes/0.1.1
           persist-credentials: false
 
       # Compilador oficial de .ahk para .exe, em código-fonte, preso a um commit conferido
@@ -92,8 +102,10 @@ jobs:
           $ferramentas = '--ahk2', '_ahk2/AutoHotkey64.exe', '--ahk1', '_ahk1/AutoHotkeyU64.exe', '--ahk2exe', '_ahk2exe/Ahk2Exe.ahk', '--iscc', $iscc
           python instalador/gerar.py --versao $env:VERSAO --saida saida --ahk-fonte _ahk2-fonte.zip @ferramentas
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python _primeira/instalador/gerar.py --versao 0.0.1 --saida _primeira/saida @ferramentas
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($v in '0.0.1', '0.1.0', '0.1.1') {
+            python "_antes/$v/instalador/gerar.py" --versao $v --saida "_antes/$v/saida" @ferramentas
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
 
       - name: Testar que o diagnóstico não leva dados da pessoa
         env:
@@ -115,7 +127,6 @@ jobs:
           PASTA: ${{ steps.produto.outputs.pastadados }}
         run: |
           $setup = (Resolve-Path "saida/$env:VERSAO/$env:EXE-$env:VERSAO-instalador.exe").Path
-          $primeira = (Resolve-Path "_primeira/saida/0.0.1/$env:EXE-0.0.1-instalador.exe").Path
           $app = "$env:LOCALAPPDATA\Programs\$env:EXE"
           $dados = "$env:LOCALAPPDATA\$env:PASTA"
           $atalho = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\$env:NOME.lnk"
@@ -151,20 +162,17 @@ jobs:
             Start-Sleep 5   # o desinstalador termina a limpeza por uma cópia temporária dele
           }
 
-          # Um Holograma de teste já instalado, com escolhas gravadas
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/O$env:RUNNER_TEMP" instalador/teste/holograma-de-teste.iss
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Rodar "$env:RUNNER_TEMP\holograma-de-teste.exe" teste-antigo
-          New-Item "$env:LOCALAPPDATA\Holograma" -ItemType Directory -Force | Out-Null
-          "[Holograma]`r`nCapsula=pod`r`nCor=green" | Set-Content "$env:LOCALAPPDATA\Holograma\holograma.ini" -Encoding ascii
+          # Escolhas do holograma que ficaram de um uso anterior
+          New-Item $dados -ItemType Directory -Force | Out-Null
+          "[Holograma]`r`nCapsula=pod`r`nCor=green" | Set-Content "$dados\holograma.ini" -Encoding ascii
+          $escolhas = (Get-FileHash "$dados\holograma.ini").Hash
 
           Rodar $setup instalar
           Start-Sleep 5
           Conferir (Test-Path "$app\$env:EXE.exe") 'programa instalado para o usuário'
           Conferir (Test-Path "$app\$env:EXE-auxiliar.exe") 'auxiliar instalado'
           Conferir (Test-Path $atalho) 'atalho no Menu Iniciar'
-          Conferir ((Get-Content "$dados\holograma.ini" -Raw) -match 'Capsula=pod') 'escolhas do Holograma de teste copiadas'
-          Conferir (-not (Test-Path "$env:LOCALAPPDATA\Programs\Holograma")) 'Holograma de teste removido'
+          Conferir ((Get-FileHash "$dados\holograma.ini").Hash -eq $escolhas) 'a instalação manteve as escolhas do holograma'
           # Numa conta nova a chave Run e a pasta Startup podem não existir: aí nada inicia por elas
           $pasta = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup"
           $run = if (Test-Path $chave) { Get-ItemProperty $chave | Out-String } else { '' }
@@ -203,27 +211,33 @@ jobs:
           Desinstalar desinstalar-de-novo
           Conferir ($p.WaitForExit(5000)) 'fechou no fim'
 
-          # A primeira versão, configurada como se usava nela: com o código do ambiente. A nova entra por cima, com ela aberta
-          Remove-Item $dados -Recurse -Force
-          New-Item $dados -ItemType Directory | Out-Null
-          Rodar $primeira instalar-primeira
-          Start-Sleep 5
-          Conferir ((Get-Item "$app\$env:EXE.exe").VersionInfo.FileVersion -match '^0\.0\.1') 'primeira versão instalada'
-          Set-Content "$dados\config.ini" "Nome = Pessoa de Teste`r`nTratamento = você`r`nEnvironmentId = env_teste123`r`nEnvironmentName = Ambiente de Teste`r`nLigarVoz = 0" -Encoding utf8
-          Set-Content "$dados\prompt.txt" 'Instruções de teste, feitas à mão.' -Encoding utf8
-          Set-Content "$dados\link.txt" 'https://claude.ai/code/session_teste' -Encoding ascii
-          $antes = Somas
-          $p = Abrir 'Configuração conferida'
-          Rodar $setup instalar
-          Conferir ($p.WaitForExit(5000)) 'a versão nova fechou a primeira'
-          Conferir ((Somas) -eq $antes) 'a configuração da primeira versão ficou igual, com o código do ambiente'
-          Conferir ((Get-Item "$app\$env:EXE.exe").VersionInfo.FileVersion -match "^$([regex]::Escape($env:VERSAO))") 'versão nova instalada'
-          $a = Start-Process "$app\$env:EXE-auxiliar.exe" conferir -PassThru
-          Conferir ($a.WaitForExit(30000) -and $a.ExitCode -eq 0) 'a versão nova aceita a configuração da primeira'
-          Desinstalar desinstalar-no-fim
+          # Uma versão anterior já configurada, com o código do ambiente e as escolhas do holograma. A nova entra por cima, com ela aberta
+          foreach ($v in '0.0.1', '0.1.0', '0.1.1') {
+            Remove-Item $dados -Recurse -Force
+            New-Item $dados -ItemType Directory | Out-Null
+            Rodar (Resolve-Path "_antes/$v/saida/$v/$env:EXE-$v-instalador.exe").Path "instalar-$v"
+            Start-Sleep 5
+            Conferir ((Get-Item "$app\$env:EXE.exe").VersionInfo.FileVersion -match "^$([regex]::Escape($v))") "versão $v instalada"
+            Set-Content "$dados\config.ini" "Nome = Pessoa de Teste`r`nTratamento = você`r`nEnvironmentId = env_teste123`r`nEnvironmentName = Ambiente de Teste`r`nLigarVoz = 0" -Encoding utf8
+            Set-Content "$dados\prompt.txt" 'Instruções de teste, feitas à mão.' -Encoding utf8
+            Set-Content "$dados\regras.txt" "Primeira regra.`r`nSegunda: ação." -Encoding utf8
+            Set-Content "$dados\link.txt" 'https://claude.ai/code/session_teste' -Encoding ascii
+            "[Holograma]`r`nCapsula=pod`r`nCor=green" | Set-Content "$dados\holograma.ini" -Encoding ascii
+            $antes = Somas
+            $p = Abrir 'Configuração conferida'
+            Rodar $setup "atualizar-de-$v"
+            Conferir ($p.WaitForExit(5000)) "a versão nova fechou a $v"
+            Conferir ((Somas) -eq $antes) "a configuração, o link e as escolhas da $v ficaram iguais"
+            Conferir ((Get-Item "$app\$env:EXE.exe").VersionInfo.FileVersion -match "^$([regex]::Escape($env:VERSAO))") 'versão nova instalada'
+            $a = Start-Process "$app\$env:EXE-auxiliar.exe" conferir -PassThru
+            Conferir ($a.WaitForExit(30000) -and $a.ExitCode -eq 0) "a versão nova aceita a configuração da $v"
+            $p = Abrir 'Configuração conferida'
+            Conferir ((Registro) -match 'pod') "a cápsula escolhida na $v continua"
+            Desinstalar "desinstalar-depois-da-$v"
+            Conferir ($p.WaitForExit(5000)) 'fechou no fim'
+          }
 
           # Quem nunca usou nada disso: nenhuma pasta de dados antes de abrir
-          Conferir (-not (Test-Path "$env:LOCALAPPDATA\Holograma")) 'nada sobrou do Holograma de teste'
           Remove-Item $dados -Recurse -Force
           Rodar $setup instalar-do-zero
           $p = Abrir 'Janela de configuração aberta'

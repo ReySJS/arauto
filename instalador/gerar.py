@@ -24,8 +24,6 @@ SCRIPTS = ["principal.ahk", "auxiliar.ahk", "produto.ahk", "configuracao.ahk", "
            "holograma.ahk", "medidor.ahk", "atalho.ahk", "botoes.ahk", "acessibilidade.ahk", "lista.ahk"]
 DATA = ["holograma.html", "holograma.ico", "WebView2Loader.dll", "WebView2Loader-LICENCA.txt", "prompt-modelo.txt",
         "ocr.ps1", "imagens/voz.png", "imagens/menu.png", "imagens/barra.png"]
-# Folder of the test hologram: sharing it would mix, or erase, settings
-TAKEN = {"holograma"}
 
 
 def product(path):
@@ -35,8 +33,8 @@ def product(path):
     if not re.fullmatch(r"[^\W_](?:[\w .-]*[^\W_])?", name):
         sys.exit("produto.ini: Nome só pode ter letras, números, espaço, ponto e hífen")
     for key, value in (("Exe", exe), ("PastaDados", data)):
-        if not re.fullmatch(r"[A-Za-z0-9]+", value) or value.lower() in TAKEN:
-            sys.exit(f"produto.ini: {key} só pode ter letras sem acento e números, e não pode ser {', '.join(sorted(TAKEN))}")
+        if not re.fullmatch(r"[A-Za-z0-9]+", value):
+            sys.exit(f"produto.ini: {key} só pode ter letras sem acento e números")
     return name, exe, data
 
 
