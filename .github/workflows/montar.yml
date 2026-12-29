@@ -273,4 +273,10 @@ jobs:
             echo
             echo "Para conferir o arquivo, a soma SHA-256 dele é \`$soma\`."
           } > ../notas.md
-          gh release create "$TAG" --verify-tag --title "$NOME $VERSAO" --notes-file ../notas.md "$instalador"
+          # A Release pode já existir, se a tag nasceu na página de versões do GitHub
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$instalador" --clobber
+            gh release edit "$TAG" --title "$NOME $VERSAO" --notes-file ../notas.md
+          else
+            gh release create "$TAG" --verify-tag --title "$NOME $VERSAO" --notes-file ../notas.md "$instalador"
+          fi
