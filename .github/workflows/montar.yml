@@ -181,7 +181,7 @@ jobs:
 
           # Primeira abertura, sem configuração; depois uma configuração inventada, sem ambiente
           $p = Abrir 'Janela de configuração aberta'
-          Conferir ((Registro) -match 'pod') 'holograma com a cápsula escolhida antes'
+          Conferir ((Registro) -match 'Janela: pod ') 'holograma com a cápsula escolhida antes'
           Set-Content "$dados\config.ini" "Nome = Pessoa de Teste`r`nTratamento = você`r`nLigarVoz = 0" -Encoding utf8
           Set-Content "$dados\prompt.txt" 'Instruções de teste, feitas à mão.' -Encoding utf8
           Set-Content "$dados\regras.txt" "Primeira regra.`r`nSegunda: ação." -Encoding utf8
@@ -232,7 +232,7 @@ jobs:
             $a = Start-Process "$app\$env:EXE-auxiliar.exe" conferir -PassThru
             Conferir ($a.WaitForExit(30000) -and $a.ExitCode -eq 0) "a versão nova aceita a configuração da $v"
             $p = Abrir 'Configuração conferida'
-            Conferir ((Registro) -match 'pod') "a cápsula escolhida na $v continua"
+            Conferir ((Registro) -match 'Janela: pod ') "a cápsula escolhida na $v continua"
             Desinstalar "desinstalar-depois-da-$v"
             Conferir ($p.WaitForExit(5000)) 'fechou no fim'
           }
