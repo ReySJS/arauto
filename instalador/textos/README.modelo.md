@@ -7,13 +7,19 @@ Projeto da comunidade, não oficial e sem vínculo com a Anthropic.
 
 ## Instalar
 
-Baixe o instalador na página de versões e siga a janela da primeira abertura, que pergunta seu nome, idioma, jeito de falar e ambiente de nuvem. Também há um zip completo, que não instala nada, e um portátil, para quem já tem o AutoHotkey v2 de 64 bits.
+1. Baixe o instalador na página de versões (Releases) e abra.
+2. Responda às perguntas: seu nome, o idioma e o jeito de falar. Só o nome é obrigatório.
+3. Aperte **Win+Alt+C** e converse. Na primeira vez a Central é criada: não mexa no mouse nem no teclado até aparecer o aviso.
 
-Precisa do Windows 10 ou 11 de 64 bits, do app do Claude em português e, para criar a Central, da tela na escala 100%.
+Precisa do Windows 10 ou 11 de 64 bits e do app do Claude instalado, com a sua conta e o Claude Code na nuvem. Para atualizar, instale por cima: a configuração fica.
 
 ## Usar
 
 Tudo fica no ícone perto do relógio: abrir a Central, configurar, a aparência do holograma e o diagnóstico. Duas opções vêm desligadas: **ligar a voz ao abrir a Central**, que só clica se não houver chamada em andamento, e **iniciar com o Windows**.
+
+Em "Configurar", **Regras extras** aceita o que mais a sua Central deve saber ou seguir, uma regra por linha. Mudar as respostas vale para a próxima Central criada; a que já existe continua com as instruções que recebeu.
+
+A Central nasce no ambiente de nuvem que o app do Claude já usa. Para escolher outro, abra "Opções avançadas" e escreva o nome dele, ou também o código, que começa com `env_`. Antes de criar, o programa confere na tela que o ambiente é de nuvem; na dúvida, pergunta antes ou avisa e não cria nada.
 
 ## Privacidade
 
@@ -23,18 +29,19 @@ Por padrão, a cápsula não aparece em prints nem em tela compartilhada. Para m
 
 ## Problemas
 
-- **Não acha os botões do app:** confira o idioma do app e a escala da tela. O passo em que parou fica em `auxiliar.log`, na pasta da configuração.
-- **O holograma não reage à conversa:** veja "Diagnóstico" no menu do ícone.
+- **Parou no meio:** o aviso diz como terminar pelo próprio app. "Copiar diagnóstico", no aviso e no menu do ícone, junta o que ajuda a entender o problema, sem o seu nome, as suas regras, o ambiente, links ou títulos de sessões.
+- **O app do Claude está em outro idioma:** por enquanto o programa só conhece os botões em português. Ele avisa e mostra como criar a Central pelo app; depois disso, Win+Alt+C a encontra em qualquer idioma.
+- **O holograma não reage à conversa:** veja "Medidores de som" no menu do ícone.
 - **Retângulo em volta da cápsula:** desmarque "Borda lisa" no mesmo menu.
 - **O Windows bloqueou:** o programa ainda não tem assinatura digital. Não desligue a proteção.
 
 ## Por dentro
 
-São dois processos. O principal (`app/principal.ahk`) tem o ícone, o holograma, a configuração e o atalho de teclado. O auxiliar (`app/auxiliar.ahk`) abre só para mexer no app do Claude e fecha em seguida: se ele falhar, o principal continua. Os botões do app são achados e acionados pelo nome, com a UI Automation (`app/acessibilidade.ahk`). Quando um não aparece por aí, vale a imagem, a cor ou a leitura de texto (`app/botoes.ahk`), que também cuidam dos itens de menu e do botão de enviar. A tabela de nomes por idioma está no topo do `acessibilidade.ahk`; hoje só tem português, conferido no app. Para ajudar com outro idioma, veja `nomes-da-interface.txt` na pasta da configuração: ele guarda só nomes de botões, sem títulos de sessões.
+São dois processos. O principal (`app/principal.ahk`) tem o ícone, o holograma, a configuração e o atalho de teclado. O auxiliar (`app/auxiliar.ahk`) abre só para mexer no app do Claude e fecha em seguida: se ele falhar, o principal continua. Os botões do app são achados e acionados pelo nome, com a UI Automation (`app/acessibilidade.ahk`). Quando um não aparece por aí, vale a imagem, a cor ou a leitura de texto (`app/botoes.ahk`), que também cuidam dos itens de menu e do botão de enviar. A tabela de nomes por idioma está no topo do `acessibilidade.ahk`; hoje só tem português, conferido no app. Para ajudar com outro idioma, use "Copiar diagnóstico": ele traz os nomes dos botões, sem títulos de sessões. O que ainda não foi conferido no app real está marcado no código com `A-CONFIRMAR-NO-APP`.
 
 O nome do produto está só em `produto.ini`. Para trocá-lo, edite esse arquivo e rode `python instalador/gerar.py --textos`.
 
-`instalador/gerar.py` monta os pacotes. O workflow em `.github/workflows/` faz isso no Windows, testa a instalação e, ao receber uma tag `v1.2.3`, publica a versão.
+`instalador/gerar.py` monta os pacotes: o instalador e dois zips para quem mexe no código, que ficam só na página da execução no Actions. O workflow em `.github/workflows/` faz isso no Windows, testa a instalação e a atualização e, ao receber uma tag `v1.2.3`, publica a versão só com o instalador.
 
 ### Ideias para depois
 

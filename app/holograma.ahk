@@ -111,7 +111,7 @@ BuildTray() {
     if SmoothEdge
         A_TrayMenu.Add("Borda lisa", ToggleOutline)
     A_TrayMenu.Add()
-    A_TrayMenu.Add("Diagnóstico", ToggleDiagnostics)
+    A_TrayMenu.Add("Medidores de som", ToggleDiagnostics)
     A_TrayMenu.Add("Sair", (*) => ExitApp())
     A_TrayMenu.Default := "Mostrar o holograma"
     RefreshTray()
@@ -267,13 +267,13 @@ ToggleDiagnostics(*) {
     if Diag {
         SetTimer(ShowDiagnostics, 0)
         Diag.Destroy(), Diag := 0
-        return A_TrayMenu.Uncheck("Diagnóstico")
+        return A_TrayMenu.Uncheck("Medidores de som")
     }
     Diag := Gui("+AlwaysOnTop", "Holograma: diagnóstico")
     Diag.SetFont("s10", "Consolas")
     DiagText := Diag.AddText("w660 r19")
     Diag.OnEvent("Close", ToggleDiagnostics)
-    A_TrayMenu.Check("Diagnóstico")
+    A_TrayMenu.Check("Medidores de som")
     ShowDiagnostics()
     Diag.Show()
     SetTimer(ShowDiagnostics, 150)

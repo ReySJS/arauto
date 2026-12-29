@@ -22,8 +22,6 @@ global CentralNames := Map(
 
 global CentralPageTimeout := 4000    ; espera a página aparecer na primeira consulta (ms)
 global CentralPageRetry   := 10000   ; se não apareceu, só tenta de novo depois disto (ms)
-; Nomes de interface ainda desconhecidos (menu aberto, durante a chamada...), para completar a tabela acima
-global CentralNamesFile   := ProductData "\nomes-da-interface.txt"
 
 ; ==========================================================================
 
@@ -61,6 +59,11 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
     ; O texto dos chips continua vindo do OCR. Onde houver um único botão de ambiente embaixo do texto, ele é o alvo.
     DraftChips(hwnd, voice, labels) {
         found := super.DraftChips(hwnd, voice, labels)
+        for button in this.Buttons(hwnd)   ; what the OCR did not read
+            for label in labels
+                if !found.Has(label) && button.usable && Abs(button.y - voice.y) < CentralPx(CentralChipRowBottom, hwnd)
+                    && (InStr(button.name, CentralZeroLabel) && label = CentralZeroLabel || this.IsEnvironment(button.name, label))
+                    found[label] := button
         for label, chip in found {
             point := chip   ; a loop variable cannot be read inside the function below
             button := this.One(hwnd, "ambiente", (b, n) => b.expand && InStr(b.name, n.environment, true) = 1
@@ -69,6 +72,52 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
                 found[label] := button
         }
         return found
+    }
+
+    IsEnvironment(name, label) {
+        for language, names in CentralNames
+            if name == names.environment label
+                return true
+        return false
+    }
+
+    ; Itens do menu "⋯" e do seletor. Se o primeiro texto pedido aparece pelo nome, a lista está legível e o OCR é dispensado.
+    MenuItems(hwnd, button, labels) => (items := this.Items(hwnd, labels)).Has(labels[1]) ? items : super.MenuItems(hwnd, button, labels)
+
+    PickerItems(hwnd, chip, labels) => (items := this.Items(hwnd, labels)).Has(labels[1]) ? items : super.PickerItems(hwnd, chip, labels)
+
+    Items(hwnd, labels) {
+        found := Map(), twice := Map()
+        try if this.ReadyFor(hwnd)
+            for b in this.Read_(hwnd, [50011, 50007])
+                for label in labels
+                    if b.usable && Trim(b.name) = label
+                        found.Has(label) ? twice[label] := 1 : found[label] := b.invoke ? b : {x: b.x, y: b.y, w: b.w}
+        for label in twice
+            found.Delete(label)
+        return found
+    }
+
+    ; A-CONFIRMAR-NO-APP: "Ambiente: Nuvem" foi visto numa sessão aberta. No rascunho o botão pode se chamar
+    ; "Ambiente: <nome do ambiente>"; label traz o que vier depois de "Ambiente: ", e quem chama decide.
+    EnvironmentChip(hwnd, voice, names) {
+        prefix := ""
+        button := this.One(hwnd, "ambiente do rascunho", (b, n) => b.expand && InStr(b.name, n.environment, true) = 1 && (prefix := n.environment) != "")
+        if button == ""
+            return super.EnvironmentChip(hwnd, voice, names)
+        if button
+            button.label := Trim(SubStr(button.name, StrLen(prefix) + 1))
+        return button
+    }
+
+    ; A-CONFIRMAR-NO-APP: o tipo e o nome dos itens do seletor. Se não vierem com o nome exato, vale o OCR.
+    PickerExact(hwnd, chip, name) {
+        found := []
+        try if this.ReadyFor(hwnd)
+            for b in this.Read_(hwnd, [50011, 50007])
+                if b.usable && Trim(b.name) = name && b.x > this.PickerLeft(hwnd, chip) && b.x < chip.x + CentralPx(CentralPickerRight, hwnd)
+                    found.Push(b.invoke ? b : {x: b.x, y: b.y})
+        return found.Length ? found : super.PickerExact(hwnd, chip, name)
     }
 
     ; Aciona pelo próprio botão. Sem elemento (achado por imagem ou OCR), clica.
@@ -138,16 +187,19 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
             return false
         deadline := A_TickCount + CentralPageTimeout
         loop {
+            unknown := 0
             try {
                 if !this.uia
                     this.uia := ComObject("{ff48dba4-60ef-4201-aa87-54103eef594e}", "{30cbe57d-d9d0-452a-ab13-7ac5ac4825ee}")
-                for b in this.Read_(hwnd, [50000])
+                for b in this.Read_(hwnd, [50000]) {
+                    unknown += b.usable && b.name != ""
                     for language, names in CentralNames
                         if b.name == names.hideSidebar || b.name == names.dictate || InStr(b.name, names.more, true) = 1 {
-                            this.ready := hwnd, this.lastNote := ""
+                            this.ready := hwnd, this.lastNote := "", this.foreign := false
                             CentralLog("Botões do app visíveis pelo nome")
                             return true
                         }
+                }
             } catch as err {
                 this.Note("UI Automation não respondeu: " this.Short(err))
                 break
@@ -157,6 +209,9 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
             Sleep(300)
         }
         this.waitUntil := A_TickCount + CentralPageRetry
+        ; Many buttons, none known: another language, or the interface changed. The frame has 3 or 4 of its own.
+        if unknown > 7 && !this.foreign
+            this.foreign := true, CentralNote("nenhum botão com nome conhecido")
         this.Note("Botões do app não apareceram pelo nome, vou pela imagem e pelo texto")
         return false
     }
@@ -185,7 +240,7 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
         list := ComValue(13, p)
         ComCall(3, list, "int*", &count := 0)                                      ; get_Length
         WinGetPos(&wx, &wy, &ww, &wh, hwnd)
-        strip := CentralTopStripPx * DllCall("GetDpiForWindow", "ptr", hwnd, "uint") / 96
+        strip := CentralPx(CentralTopStripPx, hwnd)
         loop count {
             ComCall(4, list, "int", A_Index - 1, "ptr*", element := ComValue(13, 0))   ; GetElement
             items.Push(this.Describe(element, wx, wy, ww, wh, strip))
@@ -217,11 +272,11 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
 
     ; ---------- nomes para completar a tabela ----------
 
-    ; Guarda os nomes de interface na tela neste momento (menu_da_sessao, em_chamada...). Só palavras comuns em
+    ; Vai para o diagnóstico que a pessoa pode copiar. Guarda os nomes de interface na tela neste momento (menu_da_sessao, em_chamada...). Só palavras comuns em
     ; interfaces, sem a barra lateral e sem nada que contenha o título de uma sessão.
     NoteNames(hwnd, moment) {
         try {
-            if !this.ReadyFor(hwnd)
+            if !this.ReadyFor(hwnd) && !this.foreign
                 return
             elements := this.Read_(hwnd, [50000, 50031, 50011, 50007]), titles := [CentralSessionName(WinGetTitle(hwnd))], edge := 0
             for b in elements
@@ -233,14 +288,25 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
                     }
             seen := Map(), text := ""
             for b in elements
-                if b.usable && !(b.x < edge && !b.top) && CentralIsInterfaceName(b.name, titles) && !seen.Has(b.name "|" b.type) {
-                    seen[b.name "|" b.type] := 1
-                    text .= (text = "" ? "" : "; ") b.name " (" CentralAccessibilityFinder.TYPES[b.type] (b.invoke ? ", Invoke" : "") (b.expand ? ", ExpandCollapse" : "") ")"
+                if b.usable && !(b.x < edge && !b.top) && (name := CentralInterfaceName(b.name, titles)) != "" && !seen.Has(name "|" b.type) {
+                    seen[name "|" b.type] := 1
+                    text .= (text = "" ? "" : "; ") name " (" CentralAccessibilityFinder.TYPES[b.type] (b.invoke ? ", Invoke" : "") (b.expand ? ", ExpandCollapse" : "") ")"
                 }
             WritePairs(CentralNamesFile, Map(moment, text))
         } catch as err
             CentralLog("Nomes não guardados: " this.Short(err))
     }
+}
+
+; O nome que pode ser guardado, ou "". Do ambiente e das sessões fica só o começo, que é da interface.
+CentralInterfaceName(name, titles) {
+    for language, names in CentralNames {
+        if InStr(name, names.more, true) = 1
+            return names.more "(título)"
+        if InStr(name, names.environment, true) = 1 && SubStr(name, StrLen(names.environment) + 1) != CentralCloudLabel
+            return names.environment "(nome)"
+    }
+    return CentralIsInterfaceName(name, titles) ? Trim(RegExReplace(name, "\s+", " ")) : ""
 }
 
 ; Todas as palavras são comuns em interfaces e o nome não contém nenhum dos títulos.
@@ -251,6 +317,10 @@ CentralIsInterfaceName(name, titles) {
         . "|ativar|desativar|silenciar|reativar|som|áudio|falar|ouvir|ditar|ditado|conversar|pausar|continuar|retomar|cancelar|confirmar|salvar|editar|excluir|apagar|remover|renomear|"
         . "|mudar|nome|fixar|desafixar|arquivar|desarquivar|compartilhar|link|anexar|arquivo|arquivos|mostrar|ocultar|exibir|expandir|recolher|tudo|interromper|resposta|"
         . "|selecionar|escolher|alterar|modelo|esforço|ambiente|ambientes|nuvem|local|repositório|"
+        . "|open|close|send|new|session|conversation|chat|more|options|for|voice|use|mode|message|sidebar|copy|stop|add|settings|search|back|forward|minimize|maximize|restore|"
+        . "|start|scratch|from|end|exit|leave|call|microphone|mute|unmute|button|window|tab|panel|page|list|actions|turn|on|off|sound|audio|talk|speak|listen|dictate|dictation|"
+        . "|pause|resume|cancel|confirm|save|edit|delete|remove|rename|name|pin|unpin|archive|unarchive|share|attach|file|files|show|hide|expand|collapse|all|response|select|"
+        . "|choose|change|model|effort|environment|environments|cloud|repository|to|the|with|your|"
     name := Trim(RegExReplace(name, "\s+", " "))
     if name = "" || StrLen(name) > 60 || RegExMatch(name, "[\d@/\\]")
         return false

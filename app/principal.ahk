@@ -15,7 +15,8 @@ global StartKey := "HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
 #Include "produto.ahk"
 #Include "configuracao.ahk"
 if imported := ImportOldFiles()   ; before the hologram reads its choices
-    SetTimer(() => Log("Aproveitado de versões de teste: " imported), -1)
+    SetTimer(() => Log("Aproveitado do Holograma de teste: " imported), -1)
+#Include "diagnostico.ahk"
 #Include "medidor.ahk"
 #Include "holograma.ahk"
 #Include "janela-configuracao.ahk"
@@ -31,6 +32,10 @@ if problem := CentralConfigProblem() {
 
 ; ============================== BANDEJA ==============================
 
+CopyDiagnosticFromTray(*) {
+    TrayTip(CopyDiagnostic() ? "Diagnóstico copiado. Cole onde quiser enviar." : "Não consegui copiar. Tente de novo.", ProductName, 1)
+}
+
 ; Called by BuildTray (holograma.ahk), above the hologram's own items.
 AddProgramItems() {
     A_TrayMenu.Add(ShortcutItem, OpenCentral)
@@ -38,6 +43,7 @@ AddProgramItems() {
     A_TrayMenu.Add()
     A_TrayMenu.Add("Configurar…", ShowSettings)
     A_TrayMenu.Add(StartItem, ToggleStart)
+    A_TrayMenu.Add("Copiar diagnóstico", CopyDiagnosticFromTray)
     A_TrayMenu.Add()
     MarkProgramItems()
 }
@@ -76,7 +82,8 @@ SetStartWithWindows(on) {
 
 ; ============================== ATALHO ==============================
 
-OpenCentral(*) {
+; agreed: the person just said yes to creating it, on the first-time window.
+OpenCentral(agreed := "", *) {
     global HelperHandle
     if HelperHandle
         return Log("Atalho ignorado: o anterior ainda está trabalhando")
@@ -86,7 +93,7 @@ OpenCentral(*) {
     }
     if !Visible && !Broken
         ToggleVisible()
-    try Run(HelperCommand() " abrir" (CentralOption("LigarVoz") ? " voz" : ""), A_ScriptDir, , &pid)
+    try Run(HelperCommand() " abrir" (CentralOption("LigarVoz") ? " voz" : "") (agreed == true ? " novo" : ""), A_ScriptDir, , &pid)
     catch as err {
         Log("Auxiliar não abriu: " err.Message)
         return MsgBox("Não consegui abrir a parte que cuida da Central.`n`n" err.Message, ProductName, "Icon!")
@@ -118,7 +125,7 @@ WatchHelper() {
         TrayTip("A parte que abre a Central parou sozinha. Tente o atalho de novo.", ProductName, 2)
 }
 
-; The test version of the shortcut (central-voz.ahk) answers to the same keys: with it open, ours stays off.
+; An old test version of the shortcut answers to the same keys: with it open, ours stays off.
 WatchOldShortcut() {
     global OldShortcutOpen
     static first := true
@@ -129,13 +136,13 @@ WatchOldShortcut() {
         return
     first := false, OldShortcutOpen := open
     Hotkey("#!c", open ? "Off" : "On")
-    Log("Atalho Win+Alt+C " (open ? "desligado: o central-voz.ahk antigo está aberto" : "ligado"))
+    Log("Atalho Win+Alt+C " (open ? "desligado: um atalho de teste antigo está aberto" : "ligado"))
     if open
         SetTimer(WarnOldShortcut, -1)
 }
 
 WarnOldShortcut() {
-    MsgBox("O atalho antigo (central-voz.ahk) está aberto e usa as mesmas teclas, Win+Alt+C.`n`n"
+    MsgBox("Um atalho de teste antigo está aberto e usa as mesmas teclas, Win+Alt+C.`n`n"
         . "Para usar o do " ProductName ", clique com o botão direito no ícone verde com um H, perto do relógio, e escolha Exit. "
         . "O atalho daqui liga sozinho em alguns segundos.", ProductName, "Icon!")
 }

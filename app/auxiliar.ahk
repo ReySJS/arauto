@@ -6,12 +6,14 @@
 ; Mexe no app do Claude (janela, cliques, área de transferência); se falhar ou travar, o principal continua.
 ;   auxiliar abrir         traz a Central para a frente, ou a cria
 ;   auxiliar abrir voz     idem, e liga a voz se não houver chamada em andamento
+;   auxiliar abrir ... novo   idem, sem perguntar se pode criar: a pessoa acabou de dizer que sim
 ;   auxiliar conferir      só confere os arquivos do programa e a configuração
 ; Saída: 0 pronto, 1 falhou (o aviso já foi mostrado), 2 a pessoa não quis criar a Central.
-; O registro de cada passo fica em auxiliar.log, na pasta de dados.
+; O registro de cada passo fica em auxiliar.log e ultimo-passo.ini, na pasta de dados.
 
 #Include "produto.ahk"
 #Include "configuracao.ahk"
+#Include "diagnostico.ahk"
 #Include "medidor.ahk"
 #Include "botoes.ahk"
 #Include "acessibilidade.ahk"
@@ -22,16 +24,26 @@ global CentralFinder := CentralAccessibilityFinder()
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")   ; real pixels on every monitor, as UI Automation reports
 OnError(HelperUnexpected)
 try FileDelete(CentralLogFile)
-ExitApp(HelperRun(A_Args.Length ? A_Args[1] : "", A_Args.Length > 1 && A_Args[2] = "voz"))
+options := " "
+for arg in A_Args
+    options .= arg " "
+CentralAgreed := !!InStr(options, " novo ")
+loop
+    exitCode := HelperRun(A_Args.Length ? A_Args[1] : "", !!InStr(options, " voz "))
+until exitCode >= 0   ; -1: the person asked to try again
+ExitApp(exitCode)
 
 HelperRun(task, voice) {
     try {
         switch task {
             case "abrir":
-                hwnd := CentralShow()
+                hwnd := CentralShow(), ready := CentralCreated
                 if hwnd && voice
                     CentralLog("Voz: " CentralStartVoice(hwnd, HelperInCall))
-                CentralLog(hwnd ? "Pronto" : "Nada foi criado")
+                CentralTrail(hwnd ? "Pronto" : "A pessoa não quis criar")
+                if ready != ""   ; closes by itself, so it never holds the shortcut
+                    MsgBox(ready "`n`n" (voice ? "A voz já está ligada: pode falar." : "Para falar com ela, clique no botão de voz, à direita do campo de mensagem.")
+                        . "`n`nDaqui em diante, Win+Alt+C abre essa mesma sessão.", ProductName, "Iconi T60")
                 return hwnd ? 0 : 2
             case "conferir":
                 CentralPreflight()
@@ -43,10 +55,59 @@ HelperRun(task, voice) {
         }
     } catch as err {
         CentralLog("ERRO: " StrReplace(err.Message, "`n", " "))
-        if task != "conferir"
-            MsgBox(CentralFailureText(err), ProductName, "Icon!")
-        return 1
+        if task = "conferir"
+            return 1
+        CentralTrail("Falhou", err.Line)
+        if claude := WinExist(CentralAppWin)
+            CentralFinder.NoteNames(claude, "na_falha")
+        return HelperNotice(CentralFailureText(err), CentralByHand()) ? -1 : 1
     }
+}
+
+; O aviso de falha. Os botões de copiar deixam a janela aberta. Devolve true para tentar de novo.
+HelperNotice(text, withInstructions) {
+    again := false
+    window := Gui("+AlwaysOnTop -MinimizeBox", ProductName)
+    window.SetFont("s10", "Segoe UI")
+    window.MarginX := 20, window.MarginY := 16
+    window.AddText("w470", text)
+    button := window.AddButton("xm y+18 h30 Default", "Tentar de novo")
+    button.OnEvent("Click", (*) => (again := true, window.Destroy()))
+    if withInstructions
+        window.AddButton("x+8 hp", "Copiar as instruções").OnEvent("Click", (b, *) => Copied(b, HelperCopyPrompt()))
+    window.AddButton("x+8 hp", "Copiar diagnóstico").OnEvent("Click", (b, *) => Copied(b, CopyDiagnostic()))
+    window.AddButton("x+8 hp", "Fechar").OnEvent("Click", (*) => window.Destroy())
+    window.OnEvent("Escape", (*) => window.Destroy())
+    window.Show(), hwnd := window.Hwnd
+    WinWaitClose(hwnd)
+    return again
+
+    Copied(b, ok) => b.Text := ok ? "Copiado" : "Não copiou"
+}
+
+; Faixa no pé da tela enquanto a Central é criada. O clique passa por ela e as leituras de tela não a veem.
+CentralBanner(on) {
+    static window := 0
+    if window
+        window.Destroy(), window := 0
+    if !on
+        return
+    window := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x08080020")
+    window.BackColor := "1F2430", window.MarginX := 24, window.MarginY := 12
+    window.SetFont("s12 cFFFFFF", "Segoe UI")
+    window.AddText(, "Criando a sua Central. Não mexa no mouse nem no teclado até o aviso.")
+    DllCall("SetWindowDisplayAffinity", "ptr", window.Hwnd, "uint", 0x11)   ; WDA_EXCLUDEFROMCAPTURE
+    WinSetTransparent(235, window)   ; a layered window, so the click goes through
+    MonitorGetWorkArea(, , , , &bottom)
+    window.Show("NoActivate xCenter y" bottom - 70)
+}
+
+HelperCopyPrompt() {
+    try {
+        CentralPutClipboard(CentralReadPrompt())
+        return true
+    }
+    return false
 }
 
 ; Alguma chamada em andamento no app do Claude? Se os medidores do Windows não responderem, erro.
@@ -66,6 +127,8 @@ CentralLog(text) {
 
 HelperUnexpected(err, mode) {
     CentralLog("ERRO inesperado: " err.Message " (linha " err.Line ")")
-    MsgBox("Erro inesperado: " err.Message " (linha " err.Line ")", ProductName, "Iconx")
+    CentralTrail("Erro inesperado", err.Line)
+    MsgBox("Algo inesperado aconteceu e parei antes de terminar.`n`nPara mandar a quem puder ajudar, clique com o botão direito no ícone do "
+        . ProductName " e escolha Copiar diagnóstico.", ProductName, "Iconx")
     ExitApp(1)
 }

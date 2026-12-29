@@ -8,10 +8,17 @@ COMO ABRIR
 Deixe todos os arquivos juntos, na mesma pasta.
 
 PRIMEIRA VEZ
-Uma janela pergunta seu nome, como quer ser chamado(a), o idioma, o jeito de
-falar e o seu ambiente de nuvem do Claude Code. Com isso ele monta as
-instruções da Central, a sessão com quem você conversa. Para mudar depois:
-ícone perto do relógio, botão direito, "Configurar".
+Uma janela pergunta seu nome, como quer ser chamado(a), o idioma e o jeito de
+falar. Só o nome é obrigatório. Em "Regras extras" cabe o que mais a Central
+deve saber ou seguir. Com isso ele monta as instruções da Central, a sessão com
+quem você conversa. Para mudar depois: ícone perto do relógio, botão direito,
+"Configurar"; as mudanças valem para a próxima Central criada.
+
+A Central nasce no ambiente de nuvem que o app do Claude já usa. Para usar
+outro, escreva o nome dele em "Opções avançadas". Se não der para confirmar que
+o ambiente é de nuvem, o programa pergunta antes ou avisa, sem criar nada.
+Na primeira vez, não mexa no mouse nem no teclado até aparecer o aviso de que a
+Central ficou pronta.
 
 COMO USAR
 Win+Alt+C traz a sua Central para a frente, ou a cria, e mostra o holograma.
@@ -19,14 +26,16 @@ No ícone perto do relógio também ficam:
 - Ligar a voz ao abrir a Central (desligado até você marcar). Ele só clica no
   botão de voz se não houver chamada em andamento.
 - Iniciar com o Windows (desligado até você marcar).
-- A cápsula, a cor, o tamanho e a posição do holograma, e o Diagnóstico.
+- Copiar diagnóstico, para pedir ajuda. Ele não leva o seu nome, as suas regras,
+  o ambiente, links nem títulos de sessões.
+- A cápsula, a cor, o tamanho e a posição do holograma, e os medidores de som.
 
 PRECISA DE
 - Windows 10 ou 11 de 64 bits, com o Microsoft Edge WebView2 Runtime (já vem
   no Windows 11).
-- App do Claude para computador, em português, com o Claude Code na nuvem.
-- Tela na escala 100% para criar a Central: parte dos botões do app é achada
-  pela imagem. Em outra escala, o resto funciona, mas a criação pode parar.
+- App do Claude instalado, com a sua conta e o Claude Code na nuvem. Se ele
+  estiver em outro idioma, o programa avisa e mostra como criar a Central pelo
+  próprio app.
 
 PRIVACIDADE
 O programa não envia nada pela internet por conta própria: quem conversa é o

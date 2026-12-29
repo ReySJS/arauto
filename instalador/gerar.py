@@ -18,12 +18,12 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 APP = ROOT / "app"
 AHK_SOURCE = "https://github.com/AutoHotkey/AutoHotkey/tree/v"
-SCRIPTS = ["principal.ahk", "auxiliar.ahk", "produto.ahk", "configuracao.ahk", "janela-configuracao.ahk",
+SCRIPTS = ["principal.ahk", "auxiliar.ahk", "produto.ahk", "configuracao.ahk", "janela-configuracao.ahk", "diagnostico.ahk",
            "holograma.ahk", "medidor.ahk", "atalho.ahk", "botoes.ahk", "acessibilidade.ahk"]
 DATA = ["holograma.html", "holograma.ico", "WebView2Loader.dll", "WebView2Loader-LICENCA.txt", "prompt-modelo.txt",
         "ocr.ps1", "imagens/voz.png", "imagens/menu.png", "imagens/barra.png"]
-# Folders of the test versions: sharing one would mix, or erase, settings
-TAKEN = {"holograma", "centralclaude"}
+# Folder of the test hologram: sharing it would mix, or erase, settings
+TAKEN = {"holograma"}
 
 
 def product(path):

@@ -1,7 +1,7 @@
 name: Montar
 
 # Main, branch claude/... ou pull request: monta, testa e deixa os pacotes para baixar na página da execução.
-# Tag v1.2.3: faz o mesmo e publica a Release.
+# Tag v1.2.3: faz o mesmo e publica a Release, só com o instalador.
 on:
   pull_request:
   push:
@@ -23,9 +23,17 @@ jobs:
     outputs:
       versao: ${{ steps.versao.outputs.versao }}
       nome: ${{ steps.produto.outputs.nome }}
+      exe: ${{ steps.produto.outputs.exe }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+
+      # A primeira versão, para testar a atualização por cima dela
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: f13974b36ce37d4239f39e9c2b2b1459d66cefbb
+          path: _primeira
           persist-credentials: false
 
       # Compilador oficial de .ahk para .exe, em código-fonte, preso a um commit conferido
@@ -75,9 +83,23 @@ jobs:
           # O Inno Setup já vem na máquina do GitHub
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           "Inno Setup: $((Get-Item $iscc).VersionInfo.ProductVersion)"
-          python instalador/gerar.py --versao $env:VERSAO --saida saida `
-            --ahk2 _ahk2/AutoHotkey64.exe --ahk1 _ahk1/AutoHotkeyU64.exe --ahk2exe _ahk2exe/Ahk2Exe.ahk --iscc $iscc
+          $ferramentas = '--ahk2', '_ahk2/AutoHotkey64.exe', '--ahk1', '_ahk1/AutoHotkeyU64.exe', '--ahk2exe', '_ahk2exe/Ahk2Exe.ahk', '--iscc', $iscc
+          python instalador/gerar.py --versao $env:VERSAO --saida saida @ferramentas
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python _primeira/instalador/gerar.py --versao 0.0.1 --saida _primeira/saida @ferramentas
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Testar que o diagnóstico não leva dados da pessoa
+        env:
+          VERSAO: ${{ steps.versao.outputs.versao }}
+        run: |
+          $pasta = "$env:RUNNER_TEMP\diagnostico"
+          Copy-Item "saida/$env:VERSAO/_montagem/portatil" $pasta -Recurse
+          Copy-Item instalador/teste/diagnostico-sem-dados.ahk $pasta
+          $p = Start-Process _ahk2/AutoHotkey64.exe "/ErrorStdOut=UTF-8 `"$pasta\diagnostico-sem-dados.ahk`"" -PassThru -RedirectStandardOutput "$pasta\saida.txt"
+          $fim = $p.WaitForExit(30000)
+          Get-Content "$pasta\saida.txt" -Encoding utf8
+          if (-not $fim -or $p.ExitCode) { throw 'O teste do diagnóstico falhou' }
 
       - name: Testar instalar, atualizar com ele aberto, desinstalar e reinstalar
         env:
@@ -87,11 +109,12 @@ jobs:
           PASTA: ${{ steps.produto.outputs.pastadados }}
         run: |
           $setup = (Resolve-Path "saida/$env:VERSAO/$env:EXE-$env:VERSAO-instalador.exe").Path
+          $primeira = (Resolve-Path "_primeira/saida/0.0.1/$env:EXE-0.0.1-instalador.exe").Path
           $app = "$env:LOCALAPPDATA\Programs\$env:EXE"
           $dados = "$env:LOCALAPPDATA\$env:PASTA"
           $atalho = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\$env:NOME.lnk"
           $chave = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-          $minhas = 'config.ini', 'prompt.txt', 'link.txt', 'holograma.ini'
+          $minhas = 'config.ini', 'prompt.txt', 'regras.txt', 'link.txt', 'holograma.ini'
           function Rodar($exe, $nome) {
             $p = Start-Process $exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$env:RUNNER_TEMP\$nome.log`"" -PassThru
             if (-not $p.WaitForExit(120000)) { throw "$nome não terminou" }
@@ -142,11 +165,12 @@ jobs:
           $inicio = if (Test-Path $pasta) { Get-ChildItem $pasta -Filter "*$env:EXE*" }
           Conferir ($run -notmatch $env:EXE -and -not $inicio) 'não inicia com o Windows'
 
-          # Primeira abertura, sem configuração; depois uma configuração inventada
+          # Primeira abertura, sem configuração; depois uma configuração inventada, sem ambiente
           $p = Abrir 'Janela de configuração aberta'
           Conferir ((Registro) -match 'pod') 'holograma com a cápsula escolhida antes'
-          Set-Content "$dados\config.ini" "Nome = Pessoa de Teste`r`nTratamento = você`r`nEnvironmentId = env_teste123`r`nEnvironmentName = Ambiente de Teste`r`nLigarVoz = 0" -Encoding utf8
+          Set-Content "$dados\config.ini" "Nome = Pessoa de Teste`r`nTratamento = você`r`nLigarVoz = 0" -Encoding utf8
           Set-Content "$dados\prompt.txt" 'Instruções de teste, feitas à mão.' -Encoding utf8
+          Set-Content "$dados\regras.txt" "Primeira regra.`r`nSegunda: ação." -Encoding utf8
           Set-Content "$dados\link.txt" 'https://claude.ai/code/session_teste' -Encoding ascii
           $antes = Somas
 
@@ -172,6 +196,24 @@ jobs:
           $p = Abrir 'Configuração conferida'
           Desinstalar desinstalar-de-novo
           Conferir ($p.WaitForExit(5000)) 'fechou no fim'
+
+          # A primeira versão, configurada como se usava nela: com o código do ambiente. A nova entra por cima, com ela aberta
+          Remove-Item $dados -Recurse -Force
+          Rodar $primeira instalar-primeira
+          Start-Sleep 5
+          Conferir ((Get-Item "$app\$env:EXE.exe").VersionInfo.FileVersion -match '^0\.0\.1') 'primeira versão instalada'
+          Set-Content "$dados\config.ini" "Nome = Pessoa de Teste`r`nTratamento = você`r`nEnvironmentId = env_teste123`r`nEnvironmentName = Ambiente de Teste`r`nLigarVoz = 0" -Encoding utf8
+          Set-Content "$dados\prompt.txt" 'Instruções de teste, feitas à mão.' -Encoding utf8
+          Set-Content "$dados\link.txt" 'https://claude.ai/code/session_teste' -Encoding ascii
+          $antes = Somas
+          $p = Abrir 'Configuração conferida'
+          Rodar $setup instalar
+          Conferir ($p.WaitForExit(5000)) 'a versão nova fechou a primeira'
+          Conferir ((Somas) -eq $antes) 'a configuração da primeira versão ficou igual, com o código do ambiente'
+          Conferir ((Get-Item "$app\$env:EXE.exe").VersionInfo.FileVersion -match "^$([regex]::Escape($env:VERSAO))") 'versão nova instalada'
+          $a = Start-Process "$app\$env:EXE-auxiliar.exe" conferir -PassThru
+          Conferir ($a.WaitForExit(30000) -and $a.ExitCode -eq 0) 'a versão nova aceita a configuração da primeira'
+          Desinstalar desinstalar-no-fim
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -205,18 +247,21 @@ jobs:
           TAG: ${{ github.ref_name }}
           VERSAO: ${{ needs.montar.outputs.versao }}
           NOME: ${{ needs.montar.outputs.nome }}
+          EXE: ${{ needs.montar.outputs.exe }}
         run: |
           cd "pacotes/$VERSAO"
           sha256sum --check SHA256SUMS.txt
+          instalador="$EXE-$VERSAO-instalador.exe"
+          soma=$(sha256sum "$instalador" | cut -d ' ' -f 1)
           {
-            echo "Qual baixar:"
-            echo "- **instalador**: o mais simples. Ainda sem assinatura digital, então o Windows pode avisar ou bloquear."
-            echo "- **completo**: extraia e abra o AutoHotkey64.exe. Não instala nada."
-            echo "- **portatil**: para quem já tem o AutoHotkey v2."
+            echo "1. Baixe o **$instalador** e abra."
+            echo "2. Responda às perguntas da janela. Só o seu nome é obrigatório."
+            echo "3. Aperte **Win+Alt+C** e converse."
             echo
-            echo "Se o Windows bloquear, não desligue a proteção. SHA-256:"
-            echo '```'
-            cat SHA256SUMS.txt
-            echo '```'
+            echo "Precisa do Windows 10 ou 11 e do app do Claude instalado, com a sua conta. Já tem uma versão anterior? Instale por cima: a sua configuração fica."
+            echo
+            echo "O programa ainda não tem assinatura digital, então o Windows pode avisar ou bloquear. Se bloquear, não desligue a proteção."
+            echo
+            echo "Para conferir o arquivo, a soma SHA-256 dele é \`$soma\`."
           } > ../notas.md
-          gh release create "$TAG" --verify-tag --title "$NOME $VERSAO" --notes-file ../notas.md ./*
+          gh release create "$TAG" --verify-tag --title "$NOME $VERSAO" --notes-file ../notas.md "$instalador"

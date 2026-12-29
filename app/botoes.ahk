@@ -4,8 +4,8 @@
 ; pede por finalidade ("botão de voz", "menu da sessão") e não sabe como cada coisa foi achada.
 ;
 ; CentralFinder é quem atende: primeiro pelo nome do botão (acessibilidade.ahk); se não achar, por este arquivo:
-; ícones por imagem (ImageSearch), botão de enviar pela cor e textos pelo OCR do Windows (ocr.ps1). O botão de enviar,
-; os itens do menu "⋯" e os do seletor de ambiente são sempre por aqui: os nomes deles no app ainda não são conhecidos.
+; ícones por imagem (ImageSearch), botão de enviar pela cor e textos pelo OCR do Windows (ocr.ps1). O botão de enviar
+; é sempre por aqui: o nome dele no app ainda não é conhecido.
 ; O OCR é usado porque o texto do app tem antisserrilhado colorido que muda com a fração de pixel em que cai, então
 ; um recorte de texto deixa de bater quando o layout muda.
 ;
@@ -16,12 +16,15 @@
 ;   Missing()                          arquivos que faltam para funcionar
 ;   Voice(hwnd)                        botão de voz do campo de mensagem vazio          {x, y} ou false
 ;   Send(hwnd, voice)                  botão de enviar, ativo                            {x, y} ou false
-;   Composer(voice)                    um ponto dentro do campo de mensagem              {x, y}
+;   Composer(hwnd, voice)              um ponto dentro do campo de mensagem              {x, y}
 ;   SidebarToggle(hwnd)                botão que abre e fecha a barra lateral            {x, y} ou false
 ;   SidebarRow(hwnd, title)            linha da barra lateral com exatamente este título {x, y} ou false
 ;   SessionMenu(hwnd)                  "⋯" ao lado do título da sessão                   {x, y} ou false
 ;   Archived(hwnd)                     a sessão na tela está arquivada                   true ou false
 ;   DraftChips(hwnd, voice, labels)    botões embaixo do campo, no rascunho              Map texto → {x, y}
+;   EnvironmentChip(hwnd, voice, names) botão do ambiente, no rascunho                   {x, y, label}, false (mais de um) ou ""
+;   PickerExact(hwnd, chip, name)      itens da lista com exatamente este nome           [{x, y}]
+;   PickerGroup(hwnd, chip, name)      grupo da lista em que está este nome              texto, "?" (li o nome, não o grupo) ou ""
 ;   PickerItems(hwnd, chip, labels)    itens da lista aberta por um desses botões        Map texto → {x, y}
 ;   MenuItems(hwnd, button, labels)    itens do menu "⋯" aberto                          Map texto → {x, y}
 
@@ -30,6 +33,10 @@
 ; Textos da interface (como aparecem no app em português). O OCR procura cada um como trecho,
 ; menos os de CentralWholeLabels, que têm de ser a linha inteira.
 global CentralZeroLabel     := "Começar do zero"    ; item do seletor e chip de "sem repositório"
+global CentralCloudLabel    := "Nuvem"              ; ambiente de nuvem, em "Ambiente: Nuvem" e no grupo do seletor
+; A-CONFIRMAR-NO-APP: os títulos dos grupos do seletor. A documentação em inglês fala em "Cloud" e "Local" e cita SSH,
+; WSL e "Other machines"; os textos em português ainda não foram vistos. Um título errado aqui faz parar, não criar.
+global CentralGroupLabels   := [CentralCloudLabel, "Local", "SSH", "WSL", "Outras máquinas"]
 global CentralRenameLabel   := "Mudar o nome"       ; item do menu ⋯ da sessão
 global CentralCopyLinkLabel := "Copiar link"        ; item do menu ⋯ da sessão
 global CentralPinLabel      := "Fixar"              ; item do menu ⋯ da sessão (linha inteira, para não casar "Desafixar")
@@ -39,7 +46,7 @@ global CentralWholeLabels   := [CentralPinLabel]
 global CentralOcrScript  := A_ScriptDir "\ocr.ps1"     ; leitor de texto da tela (OCR do Windows)
 global CentralImgDir     := A_ScriptDir "\imagens"     ; recortes de tela dos ícones
 
-; Recortes de ícones (PNG na escala de tela em uso, hoje 100%).
+; Recortes de ícones, tirados na escala 100%; em outra, a procura estica o recorte (acerta menos, é só reserva).
 global CentralImgVoz    := "voz.png"     ; botão de voz (ondas) do campo de mensagem vazio
 global CentralImgMenu   := "menu.png"    ; "⋯" ao lado do título da sessão, no topo
 global CentralImgBarra  := "barra.png"   ; ícone que abre/fecha a barra lateral (2º no canto superior esquerdo)
@@ -55,7 +62,8 @@ global CentralImgVariation := 40   ; tolerância de cor do ImageSearch (0 = exat
 global CentralTopStripPx   := 70   ; faixa, a partir do topo da janela, onde fica o título com o "⋯" (~22 px)
 global CentralSidebarPx    := 450  ; largura, a partir da esquerda da janela, onde a barra lateral é lida no OCR
 
-; Regiões lidas pelo OCR, em px de tela a partir do centro do botão de voz (vx, vy)
+; As medidas em px deste arquivo são da escala 100%; CentralPx converte para a da janela.
+; Regiões lidas pelo OCR, a partir do centro do botão de voz (vx, vy)
 ; ou do item clicado.
 global CentralChipRowTop := 15, CentralChipRowBottom := 75    ; linha dos chips: de vy+15 a vy+75 (chips em ~vy+40)
 global CentralPickerLeft := -60, CentralPickerRight := 450    ; seletor de ambiente: em x, do chip -60 a +450
@@ -70,7 +78,12 @@ global CentralComposerOffsetY := -55
 
 ; ==========================================================================
 
+CentralPx(n, hwnd) => Round(n * DllCall("GetDpiForWindow", "ptr", hwnd, "uint") / 96)
+
 class CentralScreenFinder {
+    foreign := false    ; o app parece estar em outro idioma
+    ocrFailed := false
+
     Missing() {
         missing := []
         for path in [CentralImgDir "\" CentralImgVoz, CentralImgDir "\" CentralImgMenu, CentralOcrScript]
@@ -91,12 +104,12 @@ class CentralScreenFinder {
     Send(hwnd, voice) {
         WinGetPos(&wx, &wy, &ww, &wh, hwnd)
         CoordMode("Pixel", "Screen")
-        if PixelSearch(&px, &py, voice.x - CentralSendColumnHalf, wy, voice.x + CentralSendColumnHalf, wy + wh - 1, CentralSendColor, CentralSendColorVariation)
-            return {x: px + 6, y: py + 10}  ; primeiro pixel da borda de cima; o botão tem ~28 px
+        if PixelSearch(&px, &py, voice.x - (half := CentralPx(CentralSendColumnHalf, hwnd)), wy, voice.x + half, wy + wh - 1, CentralSendColor, CentralSendColorVariation)
+            return {x: px + CentralPx(6, hwnd), y: py + CentralPx(10, hwnd)}  ; primeiro pixel da borda de cima; o botão tem ~28 px
         return false
     }
 
-    Composer(voice) => {x: voice.x + CentralComposerOffsetX, y: voice.y + CentralComposerOffsetY}
+    Composer(hwnd, voice) => {x: voice.x + CentralPx(CentralComposerOffsetX, hwnd), y: voice.y + CentralPx(CentralComposerOffsetY, hwnd)}
 
     SidebarToggle(hwnd) => FileExist(CentralImgDir "\" CentralImgBarra) ? this.Image(CentralImgBarra, hwnd, "top") : false
 
@@ -104,7 +117,7 @@ class CentralScreenFinder {
     SidebarRow(hwnd, title) {
         WinGetPos(&wx, &wy, &ww, &wh, hwnd)
         found := []
-        try for line in this.Read(hwnd, wx, wy + CentralTopStripPx, wx + CentralSidebarPx, wy + wh)
+        try for line in this.Read(hwnd, wx, wy + CentralPx(CentralTopStripPx, hwnd), wx + CentralPx(CentralSidebarPx, hwnd), wy + wh)
             if Trim(line.text) == title
                 found.Push(this.Center(line))
         return found.Length = 1 ? found[1] : false   ; duas sessões com o mesmo título: não escolhe nenhuma
@@ -115,7 +128,7 @@ class CentralScreenFinder {
         if found := this.Image(CentralImgMenu, hwnd, "top")
             return found
         WinGetPos(&wx, &wy, &ww, , hwnd)
-        for line in this.Read(hwnd, wx, wy, wx + ww // 2, wy + CentralTopStripPx)
+        for line in this.Read(hwnd, wx, wy, wx + ww // 2, wy + CentralPx(CentralTopStripPx, hwnd))
             if RegExMatch(line.text, "(•••|···|\.\.\.)\s*$")
                 return {x: line.x + line.w - 6, y: line.y + line.h // 2}
         return false
@@ -127,11 +140,57 @@ class CentralScreenFinder {
         return false
     }
 
-    DraftChips(hwnd, voice, labels) => this.Labels(labels, hwnd, -99999, voice.y + CentralChipRowTop, 99999, voice.y + CentralChipRowBottom)
+    DraftChips(hwnd, voice, labels) => this.Labels(labels, hwnd, -99999, voice.y + CentralPx(CentralChipRowTop, hwnd), 99999, voice.y + CentralPx(CentralChipRowBottom, hwnd))
 
-    PickerItems(hwnd, chip, labels) => this.Labels(labels, hwnd, chip.x + CentralPickerLeft, chip.y + CentralPickerTop, chip.x + CentralPickerRight, chip.y + CentralPickerBottom)
+    PickerItems(hwnd, chip, labels) => this.Labels(labels, hwnd, this.PickerLeft(hwnd, chip), chip.y + CentralPx(CentralPickerTop, hwnd), chip.x + CentralPx(CentralPickerRight, hwnd), chip.y + CentralPx(CentralPickerBottom, hwnd))
 
-    MenuItems(hwnd, button, labels) => this.Labels(labels, hwnd, button.x + CentralMenuLeft, button.y + CentralMenuTop, button.x + CentralMenuRight, button.y + CentralMenuBottom)
+    ; Só reconhece um dos nomes dados: sem a UI Automation não dá para saber qual texto é o do ambiente.
+    EnvironmentChip(hwnd, voice, names) {
+        found := []
+        try for line in this.Read(hwnd, -99999, voice.y + CentralPx(CentralChipRowTop, hwnd), 99999, voice.y + CentralPx(CentralChipRowBottom, hwnd))
+            for name in names
+                if Trim(line.text) = name
+                    chip := this.Center(line), chip.label := name, found.Push(chip)
+        return found.Length ? (found.Length = 1 ? found[1] : false) : ""
+    }
+
+    PickerExact(hwnd, chip, name) {
+        found := []
+        for line in this.ReadPicker(hwnd, chip)
+            if Trim(line.text) = name
+                found.Push(this.Center(line))
+        return found
+    }
+
+    ; O título de grupo logo acima do nome. Só o diz com os grupos "Nuvem" e "Local" à vista, uma vez cada, e o nome uma
+    ; vez só: sem isso a leitura pode estar incompleta e a resposta é "?".
+    PickerGroup(hwnd, chip, name) {
+        seen := Map(), at := [], groups := []
+        for line in this.ReadPicker(hwnd, chip) {
+            text := Trim(line.text)
+            if text = name
+                at.Push(line.y)
+            for label in CentralGroupLabels
+                if text = label
+                    groups.Push({label: label, y: line.y}), seen[label] := seen.Get(label, 0) + 1
+        }
+        if !at.Length
+            return ""
+        if at.Length > 1 || seen.Get(CentralCloudLabel, 0) != 1 || seen.Get("Local", 0) != 1
+            return "?"
+        above := {label: "", y: -99999}
+        for group in groups
+            if group.y < at[1] && group.y > above.y
+                above := group
+        return above.label = "" ? "?" : above.label
+    }
+
+    ReadPicker(hwnd, chip) => this.Read(hwnd, this.PickerLeft(hwnd, chip), chip.y + CentralPx(CentralPickerTop, hwnd), chip.x + CentralPx(CentralPickerRight, hwnd), chip.y + CentralPx(CentralPickerBottom, hwnd))
+
+    ; A lista começa junto da ponta esquerda do botão, que num nome comprido fica longe do centro.
+    PickerLeft(hwnd, chip) => chip.x + Min(CentralPx(CentralPickerLeft, hwnd), -chip.w // 2 - CentralPx(20, hwnd))
+
+    MenuItems(hwnd, button, labels) => this.Labels(labels, hwnd, button.x + CentralPx(CentralMenuLeft, hwnd), button.y + CentralPx(CentralMenuTop, hwnd), button.x + CentralPx(CentralMenuRight, hwnd), button.y + CentralPx(CentralMenuBottom, hwnd))
 
     ; ---------- como a tela é lida ----------
 
@@ -149,7 +208,7 @@ class CentralScreenFinder {
         return found
     }
 
-    Center(line) => {x: line.x + line.w // 2, y: line.y + line.h // 2}
+    Center(line) => {x: line.x + line.w // 2, y: line.y + line.h // 2, w: line.w}
 
     ; OCR do Windows num retângulo de tela, recortado aos limites da janela: [{x, y, w, h, text}] por linha.
     Read(hwnd, x1, y1, x2, y2) {
@@ -163,8 +222,12 @@ class CentralScreenFinder {
         code := RunWait('powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' CentralOcrScript '"'
             . " -X " x1 " -Y " y1 " -Width " (x2 - x1) " -Height " (y2 - y1)
             . ' -Out "' out '"', , "Hide")
-        if code != 0 || !FileExist(out)
-            throw Error("O OCR do Windows falhou (ocr.ps1, código " code ").")
+        if code != 0 || !FileExist(out) {   ; no OCR for this Windows language, for one: the names of the buttons may be enough
+            if !this.ocrFailed
+                CentralNote("leitura de texto do Windows falhou (" code ")")
+            this.ocrFailed := true
+            return []
+        }
         text := FileRead(out, "UTF-8")
         try FileDelete(out)   ; é texto da tela da pessoa: não fica guardado
         lines := []
@@ -180,14 +243,15 @@ class CentralScreenFinder {
         if !WinExist(hwnd)
             return false
         WinGetPos(&wx, &wy, &ww, &wh, hwnd)
-        y2 := region = "top" ? wy + CentralTopStripPx : wy + wh - 1
+        y2 := region = "top" ? wy + CentralPx(CentralTopStripPx, hwnd) : wy + wh - 1
         CoordMode("Pixel", "Screen")
-        try found := ImageSearch(&fx, &fy, wx, wy, wx + ww - 1, y2, "*" CentralImgVariation " " path)
+        this.ImageSize(path, &iw, &ih)
+        iw := CentralPx(iw, hwnd), ih := CentralPx(ih, hwnd)
+        try found := ImageSearch(&fx, &fy, wx, wy, wx + ww - 1, y2, "*w" iw " *h" ih " *" CentralImgVariation " " path)
         catch as err
             throw Error("Não consegui usar o recorte " path ": " err.Message)
         if !found
             return false
-        this.ImageSize(path, &iw, &ih)
         return {x: fx + iw // 2, y: fy + ih // 2}
     }
 
