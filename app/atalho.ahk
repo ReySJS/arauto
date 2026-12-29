@@ -47,6 +47,7 @@ global CentralCallTimeout     := 15000  ; chamada de voz começar depois do cliq
 global CentralSettings := ""    ; o que o CentralLoadConfig devolveu
 global CentralCurrentStep := ""
 global CentralSessionSent := false
+global CentralSessionSeen := false  ; the session page was seen after sending
 global CentralCreating := false
 global CentralCreated := ""     ; com a Central recém-criada, o que dizer à pessoa no fim
 global CentralAgreed := false   ; a pessoa acabou de concordar com a criação, na janela da primeira vez
@@ -246,7 +247,7 @@ CentralPreflight() {
 
 ; Devolve "" ou um aviso que não impede o uso da Central.
 CentralCreate() {
-    global CentralSessionSent
+    global CentralSessionSent, CentralSessionSeen := false
     prompt := CentralSettings.prompt, byCode := CentralSettings.environmentId != ""
 
     CentralSetStep("2 · abrir uma sessão nova na nuvem")
@@ -308,7 +309,8 @@ CentralCreate() {
         Send("{Enter}")
     }
     if !CentralWaitFor(() => CentralFinder.SessionMenu(hwnd), CentralSessionTimeout)
-        throw Error("Enviei as instruções, mas não vi a sessão abrir.")
+        throw Error("Tentei enviar as instruções, mas não vi a sessão abrir.")
+    CentralSessionSeen := true
 
     CentralSetStep("4 · renomear para `"" CentralTitle "`"")
     CentralRenameSession(hwnd)
@@ -603,7 +605,10 @@ CentralFailureText(e) {
             . "2. Clique em `"Copiar as instruções`" aqui embaixo, cole no campo de mensagem e envie.`n"
             . "3. Clique nos três pontos ao lado do título, escolha `"" CentralRenameLabel "`" e escreva Central.`n`n"
             . "Depois disso, Win+Alt+C sempre abre essa sessão."
-    } else if CentralCreating
+    } else if CentralCreating && !CentralSessionSeen
+        text .= "`n`nNão sei se a sessão foi criada. Olhe no app do Claude: se o texto ainda estiver no campo de mensagem, ela não foi. "
+            . "Se foi, clique nos três pontos ao lado do título dela, escolha `"" CentralRenameLabel "`" e escreva Central. Depois, use Win+Alt+C de novo."
+    else if CentralCreating
         text .= "`n`nA sessão já foi criada: não precisa criar outra. No app do Claude, clique nos três pontos ao lado do título dela, escolha `""
             . CentralRenameLabel "`" e escreva Central. Depois, Win+Alt+C sempre abre essa sessão."
     if CentralFinder.foreign
