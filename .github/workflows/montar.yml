@@ -1,0 +1,222 @@
+name: Montar
+
+# Main, branch claude/... ou pull request: monta, testa e deixa os pacotes para baixar na página da execução.
+# Tag v1.2.3: faz o mesmo e publica a Release.
+on:
+  pull_request:
+  push:
+    branches: ["main", "claude/**"]
+    tags: ["v*"]
+
+permissions: {}
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  montar:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      versao: ${{ steps.versao.outputs.versao }}
+      nome: ${{ steps.produto.outputs.nome }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Compilador oficial de .ahk para .exe, em código-fonte, preso a um commit conferido
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: AutoHotkey/Ahk2Exe
+          ref: e47ddab81e4fbe2868b2a30a9f319deb4b590e12
+          path: _ahk2exe
+          persist-credentials: false
+
+      - name: Nome do produto
+        id: produto
+        run: |
+          python instalador/gerar.py --conferir
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($linha in Get-Content produto.ini -Encoding utf8) {
+            if ($linha -match '^\s*(Nome|Exe|PastaDados)\s*=\s*(.*?)\s*$') { "$($Matches[1].ToLower())=$($Matches[2])" >> $env:GITHUB_OUTPUT }
+          }
+
+      - name: Versão
+        id: versao
+        env:
+          TAG: ${{ github.ref_name }}
+          TIPO: ${{ github.ref_type }}
+          NUMERO: ${{ github.run_number }}
+        run: |
+          $v = if ($env:TIPO -eq 'tag') { $env:TAG -replace '^v', '' } else { "0.0.$env:NUMERO" }
+          if ($v -notmatch '^\d{1,5}(\.\d{1,5}){2}$') { throw "Versão inválida: $v" }
+          "versao=$v" >> $env:GITHUB_OUTPUT
+
+      - name: AutoHotkey oficial, com soma conferida
+        run: |
+          function Baixar($url, $sha, $pasta) {
+            Invoke-WebRequest $url -OutFile "$pasta.zip"
+            $lido = (Get-FileHash "$pasta.zip" -Algorithm SHA256).Hash
+            if ($lido -ne $sha) { throw "SHA-256 diferente em ${url}: $lido" }
+            Expand-Archive "$pasta.zip" $pasta
+          }
+          $base = 'https://github.com/AutoHotkey/AutoHotkey/releases/download'
+          Baixar "$base/v2.0.35/AutoHotkey_2.0.35.zip" 'd7f5b40cfadcdab20cf3f1534d0a27bc7cc1a269731e4c4dad8525ca018f1e45' _ahk2
+          Baixar "$base/v1.1.37.02/AutoHotkey_1.1.37.02.zip" '6f3663f7cdd25063c8c8728f5d9b07813ced8780522fd1f124ba539e2854215f' _ahk1
+
+      - name: Montar
+        env:
+          VERSAO: ${{ steps.versao.outputs.versao }}
+        run: |
+          # O Inno Setup já vem na máquina do GitHub
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          "Inno Setup: $((Get-Item $iscc).VersionInfo.ProductVersion)"
+          python instalador/gerar.py --versao $env:VERSAO --saida saida `
+            --ahk2 _ahk2/AutoHotkey64.exe --ahk1 _ahk1/AutoHotkeyU64.exe --ahk2exe _ahk2exe/Ahk2Exe.ahk --iscc $iscc
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Testar instalar, atualizar com ele aberto, desinstalar e reinstalar
+        env:
+          VERSAO: ${{ steps.versao.outputs.versao }}
+          NOME: ${{ steps.produto.outputs.nome }}
+          EXE: ${{ steps.produto.outputs.exe }}
+          PASTA: ${{ steps.produto.outputs.pastadados }}
+        run: |
+          $setup = (Resolve-Path "saida/$env:VERSAO/$env:EXE-$env:VERSAO-instalador.exe").Path
+          $app = "$env:LOCALAPPDATA\Programs\$env:EXE"
+          $dados = "$env:LOCALAPPDATA\$env:PASTA"
+          $atalho = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\$env:NOME.lnk"
+          $chave = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          $minhas = 'config.ini', 'prompt.txt', 'link.txt', 'holograma.ini'
+          function Rodar($exe, $nome) {
+            $p = Start-Process $exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$env:RUNNER_TEMP\$nome.log`"" -PassThru
+            if (-not $p.WaitForExit(120000)) { throw "$nome não terminou" }
+            if ($p.ExitCode) { Get-Content "$env:RUNNER_TEMP\$nome.log" -Tail 40; throw "$nome falhou: $($p.ExitCode)" }
+          }
+          function Registro { if (Test-Path "$dados\registro.log") { Get-Content "$dados\registro.log" -Raw -Encoding utf8 } else { '' } }
+          function Abrir($esperado) {
+            Remove-Item "$dados\registro.log" -ErrorAction Ignore   # só vale o registro desta abertura
+            $p = Start-Process "$app\$env:EXE.exe" -PassThru
+            # O holograma desiste sozinho em 30 s; a primeira abertura do WebView2 na máquina é lenta
+            $inicio = Get-Date
+            do { Start-Sleep 1; $registro = Registro } until ($registro -match 'Desenho aberto' -or $p.HasExited -or ((Get-Date) - $inicio).TotalSeconds -gt 35)
+            Start-Sleep 5   # tempo para uma falha logo depois de abrir
+            $registro = Registro
+            Write-Host $registro
+            if ($registro -notmatch 'Desenho aberto') {
+              Get-Process $env:EXE, msedgewebview2 -ErrorAction Ignore | Format-Table Name, Id, StartTime, CPU | Out-String | Write-Host
+              throw 'O desenho não abriu'
+            }
+            if ($registro -notmatch $esperado) { throw "Não achei no registro: $esperado" }
+            if ($p.HasExited) { throw 'O programa fechou sozinho' }
+            $p
+          }
+          function Conferir($ok, $texto) { if ($ok) { "ok: $texto" } else { throw "falhou: $texto" } }
+          function Somas { ($minhas | ForEach-Object { if (Test-Path "$dados\$_") { (Get-FileHash "$dados\$_").Hash } else { "sem $_" } }) -join ' ' }
+          function Desinstalar($nome) {
+            Rodar (Get-ChildItem "$app\unins*.exe")[0].FullName $nome
+            Start-Sleep 5   # o desinstalador termina a limpeza por uma cópia temporária dele
+          }
+
+          # Um Holograma de teste já instalado, com escolhas gravadas
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/O$env:RUNNER_TEMP" instalador/teste/holograma-de-teste.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Rodar "$env:RUNNER_TEMP\holograma-de-teste.exe" teste-antigo
+          New-Item "$env:LOCALAPPDATA\Holograma" -ItemType Directory -Force | Out-Null
+          "[Holograma]`r`nCapsula=pod`r`nCor=green" | Set-Content "$env:LOCALAPPDATA\Holograma\holograma.ini" -Encoding ascii
+
+          Rodar $setup instalar
+          Start-Sleep 5
+          Conferir (Test-Path "$app\$env:EXE.exe") 'programa instalado para o usuário'
+          Conferir (Test-Path "$app\$env:EXE-auxiliar.exe") 'auxiliar instalado'
+          Conferir (Test-Path $atalho) 'atalho no Menu Iniciar'
+          Conferir ((Get-Content "$dados\holograma.ini" -Raw) -match 'Capsula=pod') 'escolhas do Holograma de teste copiadas'
+          Conferir (-not (Test-Path "$env:LOCALAPPDATA\Programs\Holograma")) 'Holograma de teste removido'
+          # Numa conta nova a chave Run e a pasta Startup podem não existir: aí nada inicia por elas
+          $pasta = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup"
+          $run = if (Test-Path $chave) { Get-ItemProperty $chave | Out-String } else { '' }
+          $inicio = if (Test-Path $pasta) { Get-ChildItem $pasta -Filter "*$env:EXE*" }
+          Conferir ($run -notmatch $env:EXE -and -not $inicio) 'não inicia com o Windows'
+
+          # Primeira abertura, sem configuração; depois uma configuração inventada
+          $p = Abrir 'Janela de configuração aberta'
+          Conferir ((Registro) -match 'pod') 'holograma com a cápsula escolhida antes'
+          Set-Content "$dados\config.ini" "Nome = Pessoa de Teste`r`nTratamento = você`r`nEnvironmentId = env_teste123`r`nEnvironmentName = Ambiente de Teste`r`nLigarVoz = 0" -Encoding utf8
+          Set-Content "$dados\prompt.txt" 'Instruções de teste, feitas à mão.' -Encoding utf8
+          Set-Content "$dados\link.txt" 'https://claude.ai/code/session_teste' -Encoding ascii
+          $antes = Somas
+
+          Rodar $setup atualizar
+          Conferir ($p.WaitForExit(5000)) 'a atualização fechou o que estava aberto'
+          Conferir ((Somas) -eq $antes) 'a atualização manteve a configuração'
+          $a = Start-Process "$app\$env:EXE-auxiliar.exe" conferir -PassThru
+          Conferir ($a.WaitForExit(30000) -and $a.ExitCode -eq 0) 'o auxiliar abre e acha os seus arquivos'
+          $p = Abrir 'Configuração conferida'
+          if (-not (Test-Path $chave)) { New-Item $chave | Out-Null }
+          Set-ItemProperty $chave $env:EXE "`"$app\$env:EXE.exe`""   # como se a opção estivesse marcada
+
+          Desinstalar desinstalar
+          Conferir ($p.WaitForExit(5000)) 'a desinstalação fechou o que estava aberto'
+          Conferir (-not (Test-Path $app)) 'pasta do programa removida'
+          Conferir (-not (Test-Path $atalho)) 'atalho removido'
+          Conferir ((Get-Item $chave).GetValueNames() -notcontains $env:EXE) 'não ficou iniciando com o Windows'
+          Conferir ((Somas) -eq $antes) 'a desinstalação silenciosa manteve a configuração'
+          Conferir (-not (Test-Path "$dados\WebView2") -and -not (Test-Path "$dados\registro.log")) 'dados temporários e registro removidos'
+
+          Rodar $setup reinstalar
+          Conferir ((Somas) -eq $antes) 'a reinstalação manteve a configuração'
+          $p = Abrir 'Configuração conferida'
+          Desinstalar desinstalar-de-novo
+          Conferir ($p.WaitForExit(5000)) 'fechou no fim'
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pacotes
+          path: |
+            saida/*/*.zip
+            saida/*/*-instalador.exe
+            saida/*/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  publicar:
+    if: github.ref_type == 'tag'
+    needs: montar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pacotes
+          path: pacotes
+      - name: Publicar a Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSAO: ${{ needs.montar.outputs.versao }}
+          NOME: ${{ needs.montar.outputs.nome }}
+        run: |
+          cd "pacotes/$VERSAO"
+          sha256sum --check SHA256SUMS.txt
+          {
+            echo "Qual baixar:"
+            echo "- **instalador**: o mais simples. Ainda sem assinatura digital, então o Windows pode avisar ou bloquear."
+            echo "- **completo**: extraia e abra o AutoHotkey64.exe. Não instala nada."
+            echo "- **portatil**: para quem já tem o AutoHotkey v2."
+            echo
+            echo "Se o Windows bloquear, não desligue a proteção. SHA-256:"
+            echo '```'
+            cat SHA256SUMS.txt
+            echo '```'
+          } > ../notas.md
+          gh release create "$TAG" --verify-tag --title "$NOME $VERSAO" --notes-file ../notas.md ./*

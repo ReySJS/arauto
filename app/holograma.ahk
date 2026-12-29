@@ -1,0 +1,684 @@
+﻿#Requires AutoHotkey v2.0 64-bit
+
+; holograma: a esfera dentro de uma cápsula, no canto da tela, em janela própria (WebView2). Incluído pelo principal.ahk.
+; Não recebe clique nem foco e não aparece na barra de tarefas.
+; Em "Automático" ela reage à conversa pelos medidores de volume do Windows (medidor.ahk):
+; não abre o microfone e não grava som. Os outros estados da bandeja são só para teste.
+; A cápsula, a cor, o tamanho e a posição são escolhidos na bandeja e lembrados em holograma.ini, na pasta de dados.
+
+; ============================== CONFIGURAÇÃO ==============================
+
+global EdgeMargin := 16    ; distância da borda da tela e da barra de tarefas, em px na escala 100%
+
+; Deixa o holograma fora de capturas de tela. Assim ele não esconde o botão de voz do Claude de
+; programas que procuram o botão por imagem. Efeito colateral: não sai em prints
+; nem em tela compartilhada. Exige Windows 10 versão 2004 ou mais novo.
+global HideFromCapture := true
+
+; Borda lisa: o Windows mistura a borda desenhada com o que está atrás. Se aparecer um retângulo em volta da
+; cápsula, desmarque "Borda lisa" na bandeja, ou ponha false aqui para usar sempre a janela recortada.
+global SmoothEdge := true
+
+; Intervalos de consulta em milissegundos
+global PollActiveMs := 30      ; alguém falando
+global PollCallMs   := 60      ; em chamada, em silêncio
+global PollIdleMs   := 250     ; fora de chamada, com o Claude aberto
+global ScanMs       := 1500    ; procura chamada, dispositivo novo ou o Claude reaberto
+
+; =========================================================================
+
+global PageFile   := A_ScriptDir "\holograma.html"
+global IconFile   := A_ScriptDir "\holograma.ico"
+global LoaderFile := A_ScriptDir "\WebView2Loader.dll"
+global LogFile    := ProductData "\registro.log"
+global DataDir    := ProductData "\WebView2"
+global ChoiceFile := ProductData "\holograma.ini"
+
+global States := [["idle", "Repouso"], ["listening", "Ouvindo"], ["thinking", "Pensando"], ["speaking", "Falando"]]
+; key, name in the menu, size in px at 100% scale (the page draws the same sizes)
+global Capsules := [["pill", "Pílula", 164, 56], ["porthole", "Escotilha", 128, 128], ["pod", "Casulo", 88, 144]]
+; names known to the page; no orange, too close to the send button of the Claude app
+global Colors := [["blue", "Azul"], ["gold", "Dourado"], ["green", "Verde"], ["violet", "Violeta"], ["white", "Branco"]]
+global Sizes := [["normal", "Normal"], ["large", "Grande"]]
+global LargeFactor := 1.5
+global Outlines := [["smooth", "Borda lisa"], ["cut", "Borda recortada"]]
+global EdgePad := 2            ; free strip around the capsule, in real px: the window never touches the outline
+global Corners := [["bottom-right", "Inferior direito"], ["bottom-left", "Inferior esquerdo"], ["top-right", "Superior direito"], ["top-left", "Superior esquerdo"]]
+global CapsuleMenu := Menu(), ColorMenu := Menu(), SizeMenu := Menu(), CornerMenu := Menu()
+global Capsule := ReadChoice("Capsula", Capsules), Size := ReadChoice("Tamanho", Sizes), Corner := ReadChoice("Posicao", Corners)
+global Color := ReadChoice("Cor", Colors)
+global Smooth := SmoothEdge && ReadChoice("Borda", Outlines) = "smooth"
+global OutlineSeen := 0        ; 1 once CheckOutline saw it working on the screen
+global EdgeNote := ""          ; result of CheckOutline, for the diagnostics
+global Layout := "", LayoutId := 0   ; what the page was last asked to draw
+global CurrentState := "idle"
+global Mode := "auto"          ; "auto" or one of the states, chosen in the tray
+global Voice := VoiceState(), Meters := VoiceMeters()
+global OutPeak := 0.0, MicPeak := 0.0
+global Diag := 0, DiagText := 0, PollInterval := 0
+global Visible := true
+global Ready := false
+global Closing := false
+global Broken := false         ; the drawing failed; the rest of the program goes on without it
+global Win := 0
+global Env := 0, Controller := 0, View := 0   ; WebView2 COM interfaces
+global Handlers := []                          ; keeps the callback objects alive
+
+; Real pixels on every monitor, so the size follows the screen scale.
+if !DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
+    DllCall("SetThreadDpiAwarenessContext", "ptr", -3, "ptr")
+
+OnError(LogUnexpected)
+OnExit(Cleanup)
+try FileDelete(LogFile)
+Log("Início. Windows " A_OSVersion ", AutoHotkey " A_AhkVersion)
+
+for needed in [PageFile, LoaderFile]
+    if !FileExist(needed)
+        Stop("Falta um arquivo na pasta do programa:`n" needed "`n`nDeixe todos os arquivos juntos na mesma pasta.")
+
+BuildTray()
+BuildWindow()
+SetTimer(StartWebView, -1)
+SetTimer(CheckStarted, -30000)
+SetTimer(ScanAudio, ScanMs)
+
+; ============================== BANDEJA ==============================
+
+BuildTray() {
+    A_IconTip := ProductName
+    try TraySetIcon(IconFile)
+    A_TrayMenu.Delete()
+    AddProgramItems()   ; principal.ahk
+    A_TrayMenu.Add("Mostrar o holograma", ToggleVisible)
+    A_TrayMenu.Add()
+    A_TrayMenu.Add("Automático", ChooseState, "Radio")
+    for s in States
+        A_TrayMenu.Add(s[2], ChooseState, "Radio")
+    A_TrayMenu.Add()
+    for c in Capsules
+        CapsuleMenu.Add(c[2], ChooseCapsule, "Radio")
+    for c in Colors
+        ColorMenu.Add(c[2], ChooseColor, "Radio")
+    for s in Sizes
+        SizeMenu.Add(s[2], ChooseSize, "Radio")
+    for c in Corners
+        CornerMenu.Add(c[2], ChooseCorner, "Radio")
+    A_TrayMenu.Add("Cápsula", CapsuleMenu)
+    A_TrayMenu.Add("Cor", ColorMenu)
+    A_TrayMenu.Add("Tamanho", SizeMenu)
+    A_TrayMenu.Add("Posição", CornerMenu)
+    if SmoothEdge
+        A_TrayMenu.Add("Borda lisa", ToggleOutline)
+    A_TrayMenu.Add()
+    A_TrayMenu.Add("Diagnóstico", ToggleDiagnostics)
+    A_TrayMenu.Add("Sair", (*) => ExitApp())
+    A_TrayMenu.Default := "Mostrar o holograma"
+    RefreshTray()
+}
+
+RefreshTray() {
+    if Visible
+        A_TrayMenu.Check("Mostrar o holograma")
+    else
+        A_TrayMenu.Uncheck("Mostrar o holograma")
+    MarkOnly(A_TrayMenu, [["auto", "Automático"], States*], Mode)
+    MarkOnly(CapsuleMenu, Capsules, Capsule)
+    MarkOnly(ColorMenu, Colors, Color)
+    MarkOnly(SizeMenu, Sizes, Size)
+    MarkOnly(CornerMenu, Corners, Corner)
+    if SmoothEdge
+        A_TrayMenu.%Smooth ? "Check" : "Uncheck"%("Borda lisa")
+}
+
+MarkOnly(target, items, key) {
+    for item in items
+        if item[1] = key
+            target.Check(item[2])
+        else
+            target.Uncheck(item[2])
+}
+
+ChooseCapsule(name, *) {
+    global Capsule := SaveChoice("Capsula", Capsules, name)
+    RefreshTray()
+    Place()
+}
+
+ChooseColor(name, *) {
+    global Color := SaveChoice("Cor", Colors, name)
+    RefreshTray()
+    SendColor()
+}
+
+; The page repaints at once, hidden or not; the window does not change.
+SendColor() {
+    if Ready
+        ComCall(32, View, "wstr", '{"color":"' Color '"}')   ; PostWebMessageAsJson
+}
+
+ChooseSize(name, *) {
+    global Size := SaveChoice("Tamanho", Sizes, name)
+    RefreshTray()
+    Place()
+}
+
+ToggleOutline(*) {
+    SaveChoice("Borda", Outlines, Smooth ? "Borda recortada" : "Borda lisa")
+    SetOutline(!Smooth, "escolhida na bandeja")
+}
+
+ChooseCorner(name, *) {
+    global Corner := SaveChoice("Posicao", Corners, name)
+    RefreshTray()
+    Place()
+}
+
+; Missing or unknown value: the first item is the default.
+ReadChoice(name, items) {
+    saved := ""
+    try saved := IniRead(ChoiceFile, "Holograma", name, "")
+    for item in items
+        if item[1] = saved
+            return saved
+    return items[1][1]
+}
+
+SaveChoice(name, items, label) {
+    for item in items
+        if item[2] = label
+            key := item[1]
+    try {
+        DirCreate(DataDir)
+        IniWrite(key, ChoiceFile, "Holograma", name)
+    } catch as err
+        Log("Escolha não gravada: " err.Message)
+    return key
+}
+
+ToggleVisible(*) {
+    if Broken
+        return MsgBox("O holograma parou. Para voltar com ele, clique em Sair e abra o programa de novo.", ProductName, "Icon!")
+    global Visible := !Visible
+    RefreshTray()
+    if !Ready
+        return
+    ComCall(4, Controller, "int", Visible)   ; put_IsVisible: hidden page stops drawing
+    if Visible
+        Place(), ShowWithoutFocus()
+    else
+        Win.Hide()
+}
+
+ChooseState(name, *) {
+    global CurrentState, Mode := "auto", Voice := VoiceState()
+    CurrentState := "idle"
+    for s in States
+        if s[2] = name
+            CurrentState := Mode := s[1]
+    RefreshTray()
+    SendState()
+}
+
+SendState(level := 0) {
+    static lastSent := ""
+    if !Ready
+        return
+    message := '{"state":"' CurrentState '","level":' Format("{:.2f}", level) (Mode = "auto" ? "" : ',"simulate":true') "}"
+    if message != lastSent
+        ComCall(32, View, "wstr", lastSent := message)   ; PostWebMessageAsJson
+}
+
+; ============================== CONVERSA ==============================
+
+Watching() => Ready && (Diag || (Visible && Mode = "auto"))
+
+ScanAudio() {
+    if !Watching()
+        return Repoll(0)
+    Meters.Scan()
+    if !PollInterval && (Meters.outputs.Length || Meters.InCall || Voice.state != "idle")
+        Repoll(PollCallMs)
+}
+
+PollAudio() {
+    global OutPeak, MicPeak, CurrentState
+    OutPeak := Meters.Peak(Meters.outputs), MicPeak := Meters.Peak(Meters.microphones)
+    level := Voice.Update(A_TickCount, Meters.InCall, OutPeak, MicPeak)
+    if Mode = "auto" {
+        CurrentState := Voice.state
+        SendState(level)
+    }
+    if !Watching() || (Voice.state = "idle" && !Meters.outputs.Length && !Meters.InCall)
+        Repoll(0)   ; no conversation: only ScanAudio keeps running
+    else
+        Repoll(Voice.Hearing || Voice.state = "speaking" || Voice.state = "listening" ? PollActiveMs
+            : Meters.InCall ? PollCallMs : PollIdleMs)
+}
+
+Repoll(ms) {
+    global PollInterval
+    if ms != PollInterval
+        SetTimer(PollAudio, PollInterval := ms)
+}
+
+ToggleDiagnostics(*) {
+    global Diag, DiagText
+    if Diag {
+        SetTimer(ShowDiagnostics, 0)
+        Diag.Destroy(), Diag := 0
+        return A_TrayMenu.Uncheck("Diagnóstico")
+    }
+    Diag := Gui("+AlwaysOnTop", "Holograma: diagnóstico")
+    Diag.SetFont("s10", "Consolas")
+    DiagText := Diag.AddText("w660 r19")
+    Diag.OnEvent("Close", ToggleDiagnostics)
+    A_TrayMenu.Check("Diagnóstico")
+    ShowDiagnostics()
+    Diag.Show()
+    SetTimer(ShowDiagnostics, 150)
+}
+
+ShowDiagnostics() {
+    if !Diag
+        return
+    names := Map()
+    for s in States
+        names[s[1]] := s[2]
+    text := "Modo:             " (Mode = "auto" ? "Automático" : "manual, " names[Mode])
+        . "`nEstado percebido: " names[Voice.state]
+        . "`nEm chamada:       " (Meters.InCall ? "sim (" ClaudeProcess " está usando um microfone)" : "não")
+        . "`n`nVoz do Claude " Bar(OutPeak) "  mínimo " Format("{:.3f}", OutMin)
+        . "`n  saída: " DeviceList(Meters.outputs) (Meters.usingFallback ? "  [alternativa]" : "")
+        . "`nSua voz       " Bar(MicPeak) "  mínimo " Format("{:.3f}", Voice.micThreshold)
+        . "`n  microfone: " DeviceList(Meters.microphones)
+        . "`n`nBorda: " (Smooth ? "lisa" : "recortada") (EdgeNote = "" ? "" : " (" EdgeNote ")")
+        . "`nCápsula: " Layout ", " Corner "   Fora das capturas de tela: " (HiddenFromCapture() ? "sim" : "não")
+        . "`nOutros programas usando microfone: " (Meters.others.Length ? Join(Meters.others) : "nenhum")
+        . "`nÚltima busca: " Meters.scanMs " ms   Consulta: " (PollInterval ? "a cada " PollInterval " ms" : "parada")
+        . "`nErro: " (Meters.lastError = "" ? "nenhum" : Meters.lastError)
+    if text != DiagText.Value
+        DiagText.Value := text
+}
+
+HiddenFromCapture() => DllCall("GetWindowDisplayAffinity", "ptr", Win.Hwnd, "uint*", &affinity := 0) && affinity = 0x11
+
+Bar(peak) {
+    filled := Round(20 * VoiceState.Scale(peak, 0.001))
+    return StrReplace(Format("{:" filled "}", ""), " ", "█") StrReplace(Format("{:" 20 - filled "}", ""), " ", "·") Format(" {:.3f}", peak)
+}
+
+DeviceList(list) {
+    names := []
+    for item in list
+        names.Push(item.device)
+    return names.Length ? Join(names) : "-"
+}
+
+Join(items) {
+    text := ""
+    for item in items
+        text .= (A_Index = 1 ? "" : ", ") item
+    return text
+}
+
+; ============================== JANELA ==============================
+
+BuildWindow() {
+    global Win
+    ; 0x80000 layered + 0x20 transparent: clicks go to what is behind; 0x8000000: never takes focus.
+    ; -E0x20000: no static edge, which would draw a light line along the window's four sides.
+    Win := Gui("+AlwaysOnTop -Caption +ToolWindow -DPIScale +E0x08080020 -E0x20000", "Holograma")
+    ; Windows 11 adds nothing of its own around the capsule: no rounded corners, no border
+    for attribute, value in Map(33, 1, 34, 0xFFFFFFFE)
+        DllCall("dwmapi\DwmSetWindowAttribute", "ptr", Win.Hwnd, "uint", attribute, "uint*", value, "uint", 4)
+    PrepareOutline()
+    SetAlpha(255)
+    if HideFromCapture && VerCompare(A_OSVersion, "10.0.19041") >= 0   ; older versions would show a black box
+        && !DllCall("SetWindowDisplayAffinity", "ptr", Win.Hwnd, "uint", 0x11)
+        Log("Não foi possível ficar fora das capturas de tela (erro " A_LastError ")")
+    Win.OnEvent("Close", (*) => ExitApp())
+    Place()
+    for msg in [0x7E, 0x1A, 0x2E0]   ; display, work area or scale changed
+        OnMessage(msg, (*) => SetTimer(Place, -400))
+}
+
+; Puts the capsule in its corner of the main monitor, clear of the taskbar. While hidden there is nothing
+; to do: it runs again when shown. If shape or size changed, the window stays invisible until the page
+; answers that the new drawing is on screen (OnPageMessage).
+Place() {
+    global Layout, LayoutId
+    if !Visible || Broken
+        return
+    MonitorGetWorkArea(MonitorGetPrimary(), &left, &top, &right, &bottom)
+    point := (right - 1) & 0xFFFFFFFF | (bottom - 1) << 32
+    monitor := DllCall("MonitorFromPoint", "int64", point, "uint", 1, "ptr")
+    dpi := 96
+    try DllCall("shcore\GetDpiForMonitor", "ptr", monitor, "int", 0, "uint*", &dpi, "uint*", &dpiY := 0, "hresult")
+    scale := dpi / 96 * (Size = "large" ? LargeFactor : 1)
+    for c in Capsules
+        if c[1] = Capsule
+            w := Round(c[3] * scale), h := Round(c[4] * scale)
+    gap := Round(EdgeMargin * dpi / 96)
+    x := InStr(Corner, "right") ? right - w - gap : left + gap
+    y := InStr(Corner, "bottom") ? bottom - h - gap : top + gap
+    wanted := Capsule " " w "x" h (Smooth ? "" : " recortada")
+    changed := Layout != wanted
+    if changed && Ready
+        SetAlpha(0)
+    DllCall("SetWindowPos", "ptr", Win.Hwnd, "ptr", -1, "int", x - EdgePad, "int", y - EdgePad
+        , "int", w + 2 * EdgePad, "int", h + 2 * EdgePad, "uint", 0x10)   ; topmost, no activation
+    if changed
+        CutWindow(w, h)
+    if Controller {
+        SetBounds(w + 2 * EdgePad, h + 2 * EdgePad)
+        ComCall(23, Controller)   ; NotifyParentWindowPositionChanged
+    }
+    if changed && Ready {
+        Layout := wanted
+        ComCall(32, View, "wstr", '{"capsule":"' Capsule '","width":' w ',"height":' h ',"pad":' EdgePad ',"smooth":' (Smooth ? "true" : "false") ',"id":' (++LayoutId) "}")
+        SetTimer(Reveal, -1000)   ; if the answer never comes, show it anyway
+    }
+    Log("Janela: " wanted ", " w "x" h " px em " x "," y ", escala " Round(dpi / 96 * 100) "%, área " left "," top "," right "," bottom)
+}
+
+; Reserve mode only: whole pixels, so curves show steps. The page paints the rim's colour past the outline, and the
+; cut follows the outline from outside: the rim stays complete. Windows leaves out the last row and column of
+; round regions, hence the + 1.
+CutWindow(w, h) {
+    if Smooth
+        return WinSetRegion(, Win)
+    p := EdgePad
+    if Capsule = "pod" {
+        c := Round(18 * w / 88), r := p + w, b := p + h
+        WinSetRegion(p + c "-" p " " r - c "-" p " " r "-" p + c " " r "-" b - c " " r - c "-" b " " p + c "-" b " " p "-" b - c " " p "-" p + c, Win)
+    } else
+        WinSetRegion(p "-" p " W" w + 1 " H" h + 1 (Capsule = "pill" ? " R" h "-" h : " E"), Win)
+}
+
+; Smooth: every pixel of the window counts with its own transparency. Three layers have to be empty for that: the
+; page, WebView2's background and the window, whose black is transparent once DWM honours its alpha (empty blur
+; region, the way the tao library does it).
+PrepareOutline() {
+    global Smooth, EdgeNote
+    if Controller {
+        controller2 := ComObjQuery(Controller, "{C979903E-D4CA-4228-92EB-47EE3FA96EAB}")
+        try ComCall(27, controller2, "uint", Smooth ? 0 : 0x1D110AFF)   ; put_DefaultBackgroundColor, bytes A R G B
+        catch as err {
+            if Smooth {
+                Smooth := false, EdgeNote := "este WebView2 não aceita fundo transparente"
+                Log("Borda recortada: " EdgeNote " (" err.Message ")")
+                RefreshTray()
+            }
+        }
+    }
+    region := DllCall("CreateRectRgn", "int", 0, "int", 0, "int", -1, "int", -1, "ptr")
+    blur := Buffer(24, 0)                              ; DWM_BLURBEHIND: enable + region
+    NumPut("uint", 3, "int", Smooth, "ptr", region, blur)
+    result := DllCall("dwmapi\DwmEnableBlurBehindWindow", "ptr", Win.Hwnd, "ptr", blur, "uint")
+    DllCall("DeleteObject", "ptr", region)
+    if Smooth && result {
+        Smooth := false, EdgeNote := "o Windows recusou a transparência"
+        Log("Borda recortada: " EdgeNote Format(" (0x{:08X})", result))
+        return PrepareOutline()
+    }
+    Win.BackColor := Smooth ? "000000" : "0A111D"
+}
+
+SetOutline(on, note) {
+    global Smooth := on, EdgeNote := note, OutlineSeen := 0
+    Log("Borda " (on ? "lisa" : "recortada") ": " note)
+    PrepareOutline()
+    RefreshTray()
+    Place()
+}
+
+; Looks at the screen once to see if transparency really works. The usual failure is a solid black or white
+; rectangle around the capsule: then goes back to the cut window until the next start.
+; First look: without the hologram (excluded from capture). Second: with it, for an instant.
+CheckOutline() {
+    global EdgeNote, OutlineSeen
+    static failures := 0
+    if !Smooth || !Visible || !Ready || OutlineSeen
+        return
+    if VerCompare(A_OSVersion, "10.0.19041") < 0
+        return EdgeNote := "sem conferência neste Windows"
+    before := 0, DllCall("GetWindowDisplayAffinity", "ptr", Win.Hwnd, "uint*", &before)
+    if !DllCall("SetWindowDisplayAffinity", "ptr", Win.Hwnd, "uint", 0x11)
+        return EdgeNote := "não deu para conferir"
+    behind := LookAtWindow()
+    DllCall("SetWindowDisplayAffinity", "ptr", Win.Hwnd, "uint", 0)
+    shown := LookAtWindow()
+    DllCall("SetWindowDisplayAffinity", "ptr", Win.Hwnd, "uint", before)
+    switch JudgeOutline(behind, shown) {
+        case "ok":
+            OutlineSeen := 1, failures := 0, EdgeNote := "conferida"
+            Log("Borda lisa conferida na tela")
+        case "solid":
+            if ++failures >= 2 {
+                failures := 0
+                return SetOutline(false, "apareceu um retângulo em volta, voltei ao recorte")
+            }
+            SetTimer(CheckOutline, -500)
+        default:
+            EdgeNote := "ainda não conferida"
+            SetTimer(CheckOutline, -30000)
+    }
+}
+
+; Colours of the screen at the four window corners (always outside the capsule) and at its centre.
+LookAtWindow() {
+    loop 3
+        DllCall("dwmapi\DwmFlush")
+    WinGetPos(&x, &y, &w, &h, Win)
+    screen := DllCall("GetDC", "ptr", 0, "ptr"), memory := DllCall("CreateCompatibleDC", "ptr", screen, "ptr")
+    bitmap := DllCall("CreateCompatibleBitmap", "ptr", screen, "int", w, "int", h, "ptr")
+    old := DllCall("SelectObject", "ptr", memory, "ptr", bitmap, "ptr")
+    DllCall("BitBlt", "ptr", memory, "int", 0, "int", 0, "int", w, "int", h, "ptr", screen, "int", x, "int", y, "uint", 0x40CC0020)
+    colors := []
+    for p in [[1, 1], [w - 2, 1], [1, h - 2], [w - 2, h - 2], [w // 2, h // 2]]
+        colors.Push(DllCall("GetPixel", "ptr", memory, "int", p[1], "int", p[2], "uint"))
+    DllCall("SelectObject", "ptr", memory, "ptr", old), DllCall("DeleteObject", "ptr", bitmap)
+    DllCall("DeleteDC", "ptr", memory), DllCall("ReleaseDC", "ptr", 0, "ptr", screen)
+    return colors
+}
+
+; "ok", "solid" (rectangle) or "" (cannot tell: the capture does not show the capsule, or behind it is that same colour)
+JudgeOutline(behind, shown) {
+    if behind[5] = shown[5]
+        return ""
+    solid := shown[1] = 0 || shown[1] = 0xFFFFFF || shown[1] = 0x1D110A
+    same := true
+    loop 4 {
+        solid := solid && shown[A_Index] = shown[1]
+        same := same && behind[A_Index] = shown[A_Index]
+    }
+    return !solid ? "ok" : same ? "" : "solid"
+}
+
+SetAlpha(alpha) {
+    DllCall("SetLayeredWindowAttributes", "ptr", Win.Hwnd, "uint", 0, "uchar", alpha, "uint", 2)
+}
+
+Reveal() {
+    SetTimer(Reveal, 0)
+    SetAlpha(255)
+    SetTimer(CheckOutline, -1000)
+}
+
+; Gui.Show would resize the window to its (empty) contents on the first call.
+ShowWithoutFocus() {
+    DllCall("ShowWindow", "ptr", Win.Hwnd, "int", 8)   ; SW_SHOWNA
+}
+
+SetBounds(w, h) {
+    rect := Buffer(16, 0)
+    NumPut("int", w, "int", h, rect, 8)
+    ComCall(6, Controller, "ptr", rect)   ; put_Bounds (x64 passes the struct by address)
+}
+
+; ============================== WEBVIEW2 ==============================
+; Method numbers are the positions in the interfaces of Microsoft's WebView2.h (SDK 1.0.4443.33).
+
+StartWebView() {
+    if !DllCall("LoadLibrary", "str", LoaderFile, "ptr") {
+        code := A_LastError
+        Fail("O Windows não deixou abrir o WebView2Loader.dll (erro " code ")."
+            . (code = 4551 ? "`nO bloqueio veio do Controle Inteligente de Aplicativos." : ""))
+    }
+    DirCreate(DataDir)
+    result := DllCall(LoaderFile "\CreateCoreWebView2EnvironmentWithOptions", "ptr", 0, "str", DataDir, "ptr", 0
+        , "ptr", NewHandler("{4E8A3389-C9D8-4BD2-B6B5-124FEE6CC14D}", OnEnvironment), "uint")
+    CheckResult(result, "iniciar o WebView2")
+}
+
+OnEnvironment(result, environment) {
+    global Env
+    if Broken
+        return
+    CheckResult(result, "iniciar o WebView2")
+    ObjAddRef(environment), Env := environment
+    Log("WebView2 iniciado")
+    ComCall(3, Env, "ptr", Win.Hwnd   ; CreateCoreWebView2Controller
+        , "ptr", NewHandler("{6C4819F3-C9B7-4260-8127-C9F5BDE7F68C}", OnController))
+}
+
+OnController(result, newController) {
+    global Controller, View
+    if Broken
+        return
+    CheckResult(result, "criar a janela do WebView2")
+    ObjAddRef(newController), Controller := newController
+
+    PrepareOutline()                                   ; before the first frame, so the page never flashes white
+    ComCall(25, Controller, "ptr*", &View := 0)        ; get_CoreWebView2
+    ComCall(3, View, "ptr*", &settings := 0)           ; get_Settings
+    for index in [8, 10, 12, 14, 16, 18]               ; dialogs, status bar, devtools, menu, host objects, zoom
+        ComCall(index, settings, "int", 0)
+    ObjRelease(settings)
+
+    ComCall(15, View, "ptr", NewHandler("{D33A35BF-1C49-4F98-93AB-006E0533FE1C}", OnPageLoaded), "int64*", 0)
+    ComCall(25, View, "ptr", NewHandler("{79E0AEA4-990B-42D9-AA1D-0FCC2E5BC7F1}", OnProcessFailed), "int64*", 0)
+    ComCall(34, View, "ptr", NewHandler("{57213F19-00E6-49FA-8E07-898EA01ECBD2}", OnPageMessage), "int64*", 0)
+    Place()
+    ComCall(4, Controller, "int", 1)                   ; put_IsVisible
+    ComCall(5, View, "wstr", FileUrl(PageFile))        ; Navigate
+}
+
+OnPageLoaded(sender, args) {
+    global Ready
+    if Broken
+        return
+    ComCall(3, args, "int*", &success := 0)            ; get_IsSuccess
+    if !success {
+        ComCall(4, args, "int*", &status := 0)         ; get_WebErrorStatus
+        Fail("O desenho não abriu (erro " status " do WebView2).")
+    }
+    Ready := true
+    Log("Desenho aberto")
+    SendColor()
+    ComCall(4, Controller, "int", Visible)
+    if Visible
+        Place(), ShowWithoutFocus()
+    SendState()
+}
+
+; The page answers with the id of the layout it has just put on screen.
+OnPageMessage(sender, args) {
+    ComCall(5, args, "ptr*", &p := 0)                  ; TryGetWebMessageAsString
+    text := StrGet(p)
+    DllCall("ole32\CoTaskMemFree", "ptr", p)
+    if text = String(LayoutId)
+        Reveal()
+}
+
+OnProcessFailed(sender, args) {
+    if Closing || Broken
+        return
+    ComCall(3, args, "int*", &kind := 0)               ; get_ProcessFailedKind
+    Log("Processo do WebView2 parou, tipo " kind)
+    if kind <= 1   ; browser or page process; the others recover by themselves
+        SetTimer(() => Fail("O desenho parou de funcionar. Para voltar com ele, clique em Sair e abra o programa de novo."), -1)
+}
+
+CheckStarted() {
+    if !Ready && !Broken
+        Fail("O desenho não abriu em 30 segundos.")
+}
+
+FileUrl(path) {
+    size := 2084, url := Buffer(size * 2)
+    DllCall("shlwapi\UrlCreateFromPathW", "str", path, "ptr", url, "uint*", &size, "uint", 0, "hresult")
+    return StrGet(url)
+}
+
+; Minimal COM object with one method, Invoke(a, b), that WebView2 calls when something is done.
+NewHandler(iid, method) {
+    handler := Buffer(A_PtrSize * 5)
+    NumPut("ptr", handler.Ptr + A_PtrSize
+        , "ptr", CallbackCreate(QueryInterface, , 3)
+        , "ptr", CallbackCreate((*) => 1, , 1)         ; AddRef
+        , "ptr", CallbackCreate((*) => 1, , 1)         ; Release
+        , "ptr", CallbackCreate(Invoke, , 3), handler)
+    Handlers.Push(handler)
+    return handler.Ptr
+
+    QueryInterface(this, riid, result) {
+        text := Buffer(78)
+        DllCall("ole32\StringFromGUID2", "ptr", riid, "ptr", text, "int", 39)
+        known := StrGet(text) = iid || StrGet(text) = "{00000000-0000-0000-C000-000000000046}"
+        NumPut("ptr", known ? this : 0, result)
+        return known ? 0 : 0x80004002
+    }
+    Invoke(this, a, b) {
+        method(a, b)
+        return 0
+    }
+}
+
+; ============================== AVISOS ==============================
+
+CheckResult(result, action) {
+    result &= 0xFFFFFFFF
+    if !result
+        return
+    code := Format("0x{:08X}", result)
+    if result = 0x80070002
+        Fail("Falta o componente Microsoft Edge WebView2 Runtime neste computador.`nEle é gratuito, da Microsoft: procure por `"WebView2 Runtime`" no site da Microsoft e instale.")
+    Fail("Não consegui " action " (erro " code ").")
+}
+
+Log(text) {
+    try FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") "  " text "`n", LogFile, "UTF-8")
+}
+
+; The drawing cannot go on: hides it and ends this thread. Tray, shortcut and settings keep working.
+Fail(text) {
+    global Broken := true, Ready := false, Controller := 0, View := 0, Visible := false
+    Log("ERRO: " StrReplace(text, "`n", " "))
+    SetTimer(ScanAudio, 0), Repoll(0)
+    if Win
+        Win.Hide()
+    RefreshTray()
+    MsgBox("O holograma não vai aparecer. O resto do programa continua funcionando.`n`n" text "`n`nDetalhes em:`n" LogFile, ProductName, "Iconx")
+    Exit()
+}
+
+; Nothing works without this: says so and closes.
+Stop(text) {
+    Log("ERRO: " StrReplace(text, "`n", " "))
+    if Win
+        Win.Hide()
+    MsgBox(text "`n`nDetalhes em:`n" LogFile, ProductName, "Iconx")
+    ExitApp(1)
+}
+
+LogUnexpected(err, mode) {
+    Stop("Erro inesperado: " err.Message " (linha " err.Line ")" (err.Extra = "" ? "" : ": " err.Extra))
+}
+
+Cleanup(*) {
+    global Closing := true
+    if Controller
+        try ComCall(24, Controller)   ; Close
+}

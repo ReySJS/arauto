@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""Gera os pacotes do programa. O nome vem do produto.ini, na raiz do repositório.
+
+  python gerar.py --versao 1.0.0 [--ahk2 AutoHotkey64.exe]
+                  [--ahk1 AutoHotkeyU64.exe --ahk2exe Ahk2Exe.ahk] [--iscc ISCC.exe]
+  python gerar.py --textos       refaz README.md e LICENSE com o nome do produto.ini
+  python gerar.py --conferir     falha se README.md ou LICENSE estiverem com outro nome
+
+Sem opções extras sai só o zip portátil (.ahk, precisa do AutoHotkey v2 instalado).
+  --ahk2                 também o zip completo, com o AutoHotkey oficial sem modificação
+  --ahk1 e --ahk2exe     também os dois .exe compilados (o Ahk2Exe é um script de AutoHotkey v1)
+  --iscc                 também o instalador
+Os arquivos do repositório não são alterados, fora o --textos. Fora do Windows, os .exe rodam pelo Wine (variável WINE64).
+"""
+import argparse, hashlib, os, pathlib, re, shutil, subprocess, sys, zipfile
+
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parent
+APP = ROOT / "app"
+AHK_SOURCE = "https://github.com/AutoHotkey/AutoHotkey/tree/v"
+SCRIPTS = ["principal.ahk", "auxiliar.ahk", "produto.ahk", "configuracao.ahk", "janela-configuracao.ahk",
+           "holograma.ahk", "medidor.ahk", "atalho.ahk", "botoes.ahk", "acessibilidade.ahk"]
+DATA = ["holograma.html", "holograma.ico", "WebView2Loader.dll", "WebView2Loader-LICENCA.txt", "prompt-modelo.txt",
+        "ocr.ps1", "imagens/voz.png", "imagens/menu.png", "imagens/barra.png"]
+# Folders of the test versions: sharing one would mix, or erase, settings
+TAKEN = {"holograma", "centralclaude"}
+
+
+def product(path):
+    """The three values of produto.ini, checked for every place they are used in."""
+    values = dict(re.findall(r"^\s*(\w+)\s*=\s*(.*?)\s*$", path.read_text("utf-8-sig"), re.M))
+    name, exe, data = (values.get(k, "") for k in ("Nome", "Exe", "PastaDados"))
+    if not re.fullmatch(r"[^\W_](?:[\w .-]*[^\W_])?", name):
+        sys.exit("produto.ini: Nome só pode ter letras, números, espaço, ponto e hífen")
+    for key, value in (("Exe", exe), ("PastaDados", data)):
+        if not re.fullmatch(r"[A-Za-z0-9]+", value) or value.lower() in TAKEN:
+            sys.exit(f"produto.ini: {key} só pode ter letras sem acento e números, e não pode ser {', '.join(sorted(TAKEN))}")
+    return name, exe, data
+
+
+def texts():
+    """README.md and LICENSE with the current name."""
+    return {ROOT / out: fill(HERE / "textos" / model) for out, model in (("README.md", "README.modelo.md"), ("LICENSE", "LICENSE.modelo"))}
+
+
+def fill(path, **more):
+    text = path.read_text("utf-8")
+    for key, value in {"NOME": NAME, "EXE": EXE, "PASTA": FOLDER, **more}.items():
+        text = text.replace("{" + key + "}", value)
+    return text
+
+
+def stage_script(source, target, title, exe, version):
+    """Copy of a script with the compiler's instructions: icon, names and version of the .exe."""
+    text = source.read_text("utf-8-sig")
+    target.write_text(f""";@Ahk2Exe-SetMainIcon holograma.ico
+;@Ahk2Exe-SetName {NAME}
+;@Ahk2Exe-SetDescription {title}
+;@Ahk2Exe-SetVersion {version}
+;@Ahk2Exe-SetOrigFilename {exe}
+;@Ahk2Exe-SetCopyright Veja LICENCAS.txt
+{text}""", "utf-8-sig", newline="\n")
+
+
+def run(command, **kw):
+    if os.name != "nt":
+        command = [os.environ.get("WINE64", "wine")] + [str(c) for c in command]
+    print(">", *command, flush=True)
+    return subprocess.run([str(c) for c in command], **kw)
+
+
+def native(path):
+    """Path as the Windows program sees it."""
+    path = str(pathlib.Path(path).resolve())
+    return path if os.name == "nt" else "Z:" + path.replace("/", "\\")
+
+
+def file_version(exe):
+    data = pathlib.Path(exe).read_bytes()
+    at = data.find(b"\xbd\x04\xef\xfe")     # VS_FIXEDFILEINFO
+    high, low = (int.from_bytes(data[at + i:at + i + 4], "little") for i in (8, 12))
+    return f"{high >> 16}.{high & 0xFFFF}.{low >> 16}"
+
+
+def papers(folder, version, ahk_version, how):
+    """Readme, our licence and the third-party notices."""
+    ahk = f"versão {ahk_version}, código em {AHK_SOURCE}{ahk_version}" if ahk_version else "não incluído neste pacote"
+    for name, text in (("LICENCAS.txt", fill(HERE / "textos/LICENCAS.txt", AHK=ahk)),
+                       ("LEIA-ME.txt", fill(HERE / "textos/LEIA-ME.txt", VERSAO=version, COMO=how)),
+                       ("LICENCA.txt", fill(HERE / "textos/LICENSE.modelo"))):
+        (folder / name).write_text(text, "utf-8-sig", newline="\r\n")
+    if ahk_version:
+        shutil.copy(HERE / "textos/AutoHotkey-LICENCA.txt", folder)
+
+
+def zip_folder(folder, target):
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(p for p in folder.rglob("*") if p.is_file()):
+            z.write(f, f"{EXE}/{f.relative_to(folder).as_posix()}")
+
+
+def main():
+    global NAME, EXE, FOLDER
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--versao")
+    p.add_argument("--textos", action="store_true")
+    p.add_argument("--conferir", action="store_true")
+    p.add_argument("--saida", type=pathlib.Path, default=ROOT / "saida")
+    p.add_argument("--produto", type=pathlib.Path, default=ROOT / "produto.ini", help="outro arquivo de definição, para testar um nome")
+    for tool in ("ahk2", "ahk1", "ahk2exe", "iscc"):
+        p.add_argument("--" + tool, type=pathlib.Path)
+    a = p.parse_args()
+    NAME, EXE, FOLDER = product(a.produto)
+
+    if a.textos:
+        for path, text in texts().items():
+            path.write_text(text, "utf-8", newline="\n")
+    if a.conferir:
+        old = [path.name for path, text in texts().items() if not path.is_file() or path.read_text("utf-8") != text]
+        if old:
+            sys.exit(f"Desatualizado: {', '.join(old)}. Rode: python instalador/gerar.py --textos")
+    if not a.versao:
+        if a.textos or a.conferir:
+            return
+        sys.exit("Falta --versao")
+
+    if not re.fullmatch(r"\d{1,5}(\.\d{1,5}){2}", a.versao):
+        sys.exit("A versão precisa ser no formato 1.2.3")
+    if a.iscc and not a.ahk2exe or a.ahk2exe and not (a.ahk1 and a.ahk2):
+        sys.exit("O instalador precisa do --ahk2exe, que precisa de --ahk1 e --ahk2")
+    for tool in (a.ahk2, a.ahk1, a.ahk2exe, a.iscc):
+        if tool and not tool.is_file():
+            sys.exit(f"Não achei {tool}")
+    missing = [f for f in SCRIPTS + DATA if not (APP / f).is_file()]
+    if missing:
+        sys.exit("Faltam em app: " + ", ".join(missing))
+
+    out = a.saida.resolve() / a.versao
+    shutil.rmtree(out, ignore_errors=True)
+    work = out / "_montagem"
+    work.mkdir(parents=True)
+    made = []
+
+    def folder(name, scripts=()):
+        f = work / name
+        for item in [*DATA, *scripts]:
+            (f / item).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(APP / item, f / item)
+        shutil.copy(a.produto, f / "produto.ini")
+        return f
+
+    portable = folder("portatil", SCRIPTS)
+    papers(portable, a.versao, None, "Instale o AutoHotkey v2 de 64 bits (autohotkey.com) e abra o principal.ahk.")
+    made.append(f"{EXE}-{a.versao}-portatil.zip")
+    zip_folder(portable, out / made[-1])
+
+    if a.ahk2:
+        ahk_version = file_version(a.ahk2)
+        full = folder("completo", SCRIPTS)
+        # AutoHotkey opens the script that has its own name, in its own folder.
+        shutil.copy(a.ahk2, full / "AutoHotkey64.exe")
+        (full / "AutoHotkey64.ahk").write_text('#Requires AutoHotkey v2.0 64-bit\nRun(\'"\' A_AhkPath \'" "\' A_ScriptDir \'\\principal.ahk"\')\n', "utf-8-sig")
+        papers(full, a.versao, ahk_version, f"Abra o AutoHotkey64.exe desta pasta. É o AutoHotkey oficial, sem modificação; ele abre o {NAME}.")
+        made.append(f"{EXE}-{a.versao}-completo.zip")
+        zip_folder(full, out / made[-1])
+
+    if a.ahk2exe:
+        app = folder("app")
+        stage = folder("compilar", SCRIPTS)
+        for script, exe, title in (("principal", f"{EXE}.exe", NAME), ("auxiliar", f"{EXE}-auxiliar.exe", f"{NAME} (auxiliar do atalho)")):
+            stage_script(APP / f"{script}.ahk", stage / f"{script}.ahk", title, exe, a.versao)
+            # Ahk2Exe only accepts a base with one of AutoHotkey's own file names; otherwise it waits on a dialog.
+            r = run([a.ahk1, "/ErrorStdOut", native(a.ahk2exe), "/in", native(stage / f"{script}.ahk"), "/out", native(app / exe),
+                     "/base", native(full / "AutoHotkey64.exe"), "/compress", "0", "/silent", "verbose"], timeout=180)
+            if r.returncode or not (app / exe).is_file():
+                sys.exit(f"O Ahk2Exe falhou em {script} (código {r.returncode})")
+            if file_version(app / exe) != a.versao:
+                sys.exit(f"Versão gravada em {exe}: {file_version(app / exe)}")
+        papers(app, a.versao, ahk_version, f"Abra o {NAME} pelo Menu Iniciar.")
+        if a.iscc:
+            r = run([a.iscc, "/Qp", f"/DAppVersion={a.versao}", f"/DAppFiles={native(app)}", f"/DNome={NAME}", f"/DExe={EXE}", f"/DPasta={FOLDER}",
+                     f"/O{native(out)}", native(HERE / "instalador.iss")])
+            made.append(f"{EXE}-{a.versao}-instalador.exe")
+            if r.returncode or not (out / made[-1]).is_file():
+                sys.exit("O Inno Setup falhou")
+
+    lines = [f"{hashlib.sha256((out / f).read_bytes()).hexdigest()}  {f}\n" for f in made]
+    (out / "SHA256SUMS.txt").write_text("".join(lines), "ascii", newline="\n")
+    print("".join(lines), end="")
+
+
+if __name__ == "__main__":
+    main()

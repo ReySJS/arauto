@@ -1,0 +1,18 @@
+LICENÇAS
+
+{NOME}
+  Código deste projeto: licença MIT. Texto em LICENCA.txt.
+
+Componentes de terceiros, cada um com a sua licença:
+
+AutoHotkey ({AHK})
+  Copyright 2003-2009 Chris Mallett e colaboradores do AutoHotkey.
+  Licença: GNU General Public License, versão 2 ou posterior. Texto em
+  AutoHotkey-LICENCA.txt, quando o programa vem neste pacote. Sem nenhuma garantia.
+
+Microsoft Edge WebView2 (WebView2Loader.dll)
+  Copyright Microsoft Corporation. Texto em WebView2Loader-LICENCA.txt.
+
+Inno Setup (usado só para montar o instalador)
+  Copyright 1997-2026 Jordan Russell, partes copyright 2000-2026 Martijn Laan.
+  https://jrsoftware.org/

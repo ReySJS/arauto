@@ -1,0 +1,12 @@
+saida/
+_ahk*/
+__pycache__/
+
+# Configuração de cada pessoa: fica em %LOCALAPPDATA%, nunca aqui
+config.ini
+prompt.txt
+prompt-anterior.txt
+link.txt
+nomes-da-interface.txt
+holograma.ini
+*.log
