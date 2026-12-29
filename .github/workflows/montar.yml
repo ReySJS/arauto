@@ -292,6 +292,10 @@ jobs:
           if [ "${#fontes[@]}" != 1 ] || [ ! -f "$fonte" ]; then echo "Falta o código-fonte do AutoHotkey"; exit 1; fi
           soma=$(sha256sum "$instalador" | cut -d ' ' -f 1)
           {
+            echo "O $NOME cria no app do Claude a sua **Central**: uma sessão fixa do Claude Code com quem você conversa por voz e que cuida das outras. Ela diz o andamento das sessões, manda recados, abre sessões novas e traz as perguntas uma por vez. As instruções dela mandam pedir o seu \"sim\" antes de publicar, apagar ou arquivar."
+            echo
+            echo "O atalho **Win+Alt+C** chama a Central, e um holograma no canto da tela mostra se ela está ouvindo, pensando ou falando."
+            echo
             echo "1. Baixe o **$instalador** e abra."
             echo "2. Responda às perguntas da janela. Só o seu nome é obrigatório."
             echo "3. Aperte **Win+Alt+C** e converse."

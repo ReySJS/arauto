@@ -1,6 +1,9 @@
 {NOME} {VERSAO}
 
-Atalho e holograma para conversar por voz com o app do Claude no Windows.
+Cria a sua Central: uma sessão fixa do Claude Code com quem você conversa por voz
+e que cuida das outras. Ela diz o andamento delas, manda recados, abre sessões
+novas, traz as perguntas uma por vez e deve pedir o seu "sim" antes de publicar,
+apagar ou arquivar. Um atalho chama a Central, e um holograma acompanha a conversa.
 Projeto da comunidade, não oficial e sem vínculo com a Anthropic.
 
 COMO ABRIR

@@ -33,6 +33,11 @@ SolidCompression=yes
 [Languages]
 Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
+; A primeira tela é a de "pronto para instalar" (as de pasta e grupo estão desligadas): ela conta o que o programa faz
+[Messages]
+ReadyLabel2a=A Central é uma sessão do Claude Code com quem você conversa por voz e que cuida das outras: diz o andamento delas, manda recados e abre sessões novas. As instruções dela mandam pedir o seu "sim" antes de publicar, apagar ou arquivar.%n%nDepois de instalar, Win+Alt+C chama a Central.%n%nClique em Instalar para continuar.
+ReadyLabel2b=A Central é uma sessão do Claude Code com quem você conversa por voz e que cuida das outras: diz o andamento delas, manda recados e abre sessões novas. As instruções dela mandam pedir o seu "sim" antes de publicar, apagar ou arquivar.%n%nDepois de instalar, Win+Alt+C chama a Central.%n%nClique em Instalar para continuar.
+
 [Files]
 Source: "{#AppFiles}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 
