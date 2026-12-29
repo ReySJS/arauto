@@ -1,7 +1,7 @@
 name: Montar
 
 # Main, branch claude/... ou pull request: monta, testa e deixa os pacotes para baixar na página da execução.
-# Tag v1.2.3: faz o mesmo e publica a Release, só com o instalador.
+# Tag v1.2.3: faz o mesmo e publica a Release, com o instalador e o código-fonte do AutoHotkey que vai dentro dele.
 on:
   pull_request:
   push:
@@ -75,6 +75,12 @@ jobs:
           $base = 'https://github.com/AutoHotkey/AutoHotkey/releases/download'
           Baixar "$base/v2.0.35/AutoHotkey_2.0.35.zip" 'd7f5b40cfadcdab20cf3f1534d0a27bc7cc1a269731e4c4dad8525ca018f1e45' _ahk2
           Baixar "$base/v1.1.37.02/AutoHotkey_1.1.37.02.zip" '6f3663f7cdd25063c8c8728f5d9b07813ced8780522fd1f124ba539e2854215f' _ahk1
+          # O código-fonte da mesma versão, que a licença dele pede junto dos .exe. É o arquivo que o GitHub monta da tag
+          # v2.0.35 (commit 9c6890ca8930dd03be537649a3c71400dce5ac9a): se um dia a soma mudar, confira o conteúdo antes de trocar.
+          $fonte = 'https://github.com/AutoHotkey/AutoHotkey/archive/refs/tags/v2.0.35.zip'
+          Invoke-WebRequest $fonte -OutFile _ahk2-fonte.zip
+          $lido = (Get-FileHash _ahk2-fonte.zip -Algorithm SHA256).Hash
+          if ($lido -ne '610e4bd1bc6df4c226db4bf6efd848c5e9faa3f5fdd181934ecc244511cb8451') { throw "SHA-256 diferente em ${fonte}: $lido" }
 
       - name: Montar
         env:
@@ -84,7 +90,7 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           "Inno Setup: $((Get-Item $iscc).VersionInfo.ProductVersion)"
           $ferramentas = '--ahk2', '_ahk2/AutoHotkey64.exe', '--ahk1', '_ahk1/AutoHotkeyU64.exe', '--ahk2exe', '_ahk2exe/Ahk2Exe.ahk', '--iscc', $iscc
-          python instalador/gerar.py --versao $env:VERSAO --saida saida @ferramentas
+          python instalador/gerar.py --versao $env:VERSAO --saida saida --ahk-fonte _ahk2-fonte.zip @ferramentas
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python _primeira/instalador/gerar.py --versao 0.0.1 --saida _primeira/saida @ferramentas
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -261,6 +267,9 @@ jobs:
           cd "pacotes/$VERSAO"
           sha256sum --check SHA256SUMS.txt
           instalador="$EXE-$VERSAO-instalador.exe"
+          fontes=(AutoHotkey-*-codigo-fonte.zip)
+          fonte="${fontes[0]}"
+          if [ "${#fontes[@]}" != 1 ] || [ ! -f "$fonte" ]; then echo "Falta o código-fonte do AutoHotkey"; exit 1; fi
           soma=$(sha256sum "$instalador" | cut -d ' ' -f 1)
           {
             echo "1. Baixe o **$instalador** e abra."
@@ -272,11 +281,18 @@ jobs:
             echo "O programa ainda não tem assinatura digital, então o Windows pode avisar ou bloquear. Se bloquear, não desligue a proteção."
             echo
             echo "Para conferir o arquivo, a soma SHA-256 dele é \`$soma\`."
+            echo
+            echo "O **$fonte** é o código-fonte do AutoHotkey que vai dentro do programa, como pede a licença dele. Você não precisa dele para usar o $NOME."
           } > ../notas.md
           # A Release pode já existir, se a tag nasceu na página de versões do GitHub
           if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$fonte" --clobber       # antes do instalador, que nunca fica na página sem ele
             gh release upload "$TAG" "$instalador" --clobber
             gh release edit "$TAG" --title "$NOME $VERSAO" --notes-file ../notas.md
           else
-            gh release create "$TAG" --verify-tag --title "$NOME $VERSAO" --notes-file ../notas.md "$instalador"
+            gh release create "$TAG" --verify-tag --title "$NOME $VERSAO" --notes-file ../notas.md "$instalador" "$fonte"
           fi
+          # Na página, só estes dois arquivos
+          na_pagina=$(gh release view "$TAG" --json assets --jq '.assets[].name' | LC_ALL=C sort)
+          esperado=$(printf '%s\n' "$instalador" "$fonte" | LC_ALL=C sort)
+          if [ "$na_pagina" != "$esperado" ]; then printf 'Arquivos inesperados na página:\n%s\n' "$na_pagina"; exit 1; fi

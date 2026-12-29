@@ -10,6 +10,7 @@ AutoHotkey ({AHK})
   Licença: GNU General Public License, versão 2 ou posterior. Texto em
   AutoHotkey-LICENCA.txt, quando o programa vem neste pacote. Sem nenhuma garantia.
   Os programas .exe deste projeto levam o AutoHotkey dentro, sem modificação.
+  {FONTE}
 
 PCRE (biblioteca de expressões regulares, dentro do AutoHotkey)
   Copyright 1997-2012 University of Cambridge, 2009-2012 Zoltan Herczeg e

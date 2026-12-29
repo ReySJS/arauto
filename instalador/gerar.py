@@ -2,14 +2,15 @@
 """Gera os pacotes do programa. O nome vem do produto.ini, na raiz do repositório.
 
   python gerar.py --versao 1.0.0 [--ahk2 AutoHotkey64.exe]
-                  [--ahk1 AutoHotkeyU64.exe --ahk2exe Ahk2Exe.ahk] [--iscc ISCC.exe]
+                  [--ahk1 AutoHotkeyU64.exe --ahk2exe Ahk2Exe.ahk] [--iscc ISCC.exe --ahk-fonte v2.0.0.zip]
   python gerar.py --textos       refaz README.md e LICENSE com o nome do produto.ini
   python gerar.py --conferir     falha se README.md ou LICENSE estiverem com outro nome
 
 Sem opções extras sai só o zip portátil (.ahk, precisa do AutoHotkey v2 instalado).
   --ahk2                 também o zip completo, com o AutoHotkey oficial sem modificação
   --ahk1 e --ahk2exe     também os dois .exe compilados (o Ahk2Exe é um script de AutoHotkey v1)
-  --iscc                 também o instalador
+  --iscc                 também o instalador; precisa do --ahk-fonte
+  --ahk-fonte            o zip oficial do código-fonte da mesma versão do AutoHotkey, para publicar junto dos .exe
 Os arquivos do repositório não são alterados, fora o --textos. Fora do Windows, os .exe rodam pelo Wine (variável WINE64).
 """
 import argparse, hashlib, os, pathlib, re, shutil, subprocess, sys, zipfile
@@ -18,6 +19,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 APP = ROOT / "app"
 AHK_SOURCE = "https://github.com/AutoHotkey/AutoHotkey/tree/v"
+AHK_SOURCE_ZIP = "AutoHotkey-{}-codigo-fonte.zip"
 SCRIPTS = ["principal.ahk", "auxiliar.ahk", "produto.ahk", "configuracao.ahk", "janela-configuracao.ahk", "diagnostico.ahk",
            "holograma.ahk", "medidor.ahk", "atalho.ahk", "botoes.ahk", "acessibilidade.ahk", "lista.ahk"]
 DATA = ["holograma.html", "holograma.ico", "WebView2Loader.dll", "WebView2Loader-LICENCA.txt", "prompt-modelo.txt",
@@ -84,14 +86,27 @@ def file_version(exe):
 
 def papers(folder, version, ahk_version, how):
     """Readme, our licence and the third-party notices."""
-    ahk = f"versão {ahk_version}, código em {AHK_SOURCE}{ahk_version}" if ahk_version else "não incluído neste pacote"
-    for name, text in (("LICENCAS.txt", fill(HERE / "textos/LICENCAS.txt", AHK=ahk)),
+    ahk = f"versão {ahk_version}" if ahk_version else "não incluído neste pacote"
+    source = (f"Código-fonte dessa versão: arquivo {AHK_SOURCE_ZIP.format(ahk_version)}, na mesma\n  página de onde veio o instalador, e em\n  {AHK_SOURCE}{ahk_version}"
+              if ahk_version else f"Código-fonte: {AHK_SOURCE.removesuffix('/tree/v')}")
+    for name, text in (("LICENCAS.txt", fill(HERE / "textos/LICENCAS.txt", AHK=ahk, FONTE=source)),
                        ("LEIA-ME.txt", fill(HERE / "textos/LEIA-ME.txt", VERSAO=version, COMO=how)),
                        ("LICENCA.txt", fill(HERE / "textos/LICENSE.modelo"))):
         (folder / name).write_text(text, "utf-8-sig", newline="\r\n")
     if ahk_version:
         for name in ("AutoHotkey-LICENCA.txt", "PCRE-LICENCA.txt"):
             shutil.copy(HERE / "textos" / name, folder)
+
+
+def source_version(path):
+    """Version of the source code in GitHub's zip of an AutoHotkey tag, by its only top folder."""
+    with zipfile.ZipFile(path) as z:
+        names = z.namelist()
+    top = {n.split("/")[0] for n in names}
+    found = re.fullmatch(r"AutoHotkey-([\d.]+)", top.pop()) if len(top) == 1 else None
+    if not found or not any("/source/" in n for n in names):
+        sys.exit(f"{path} não parece o código-fonte do AutoHotkey")
+    return found[1]
 
 
 def zip_folder(folder, target):
@@ -108,7 +123,7 @@ def main():
     p.add_argument("--conferir", action="store_true")
     p.add_argument("--saida", type=pathlib.Path, default=ROOT / "saida")
     p.add_argument("--produto", type=pathlib.Path, default=ROOT / "produto.ini", help="outro arquivo de definição, para testar um nome")
-    for tool in ("ahk2", "ahk1", "ahk2exe", "iscc"):
+    for tool in ("ahk2", "ahk1", "ahk2exe", "iscc", "ahk-fonte"):
         p.add_argument("--" + tool, type=pathlib.Path)
     a = p.parse_args()
     NAME, EXE, FOLDER = product(a.produto)
@@ -129,7 +144,9 @@ def main():
         sys.exit("A versão precisa ser no formato 1.2.3")
     if a.iscc and not a.ahk2exe or a.ahk2exe and not (a.ahk1 and a.ahk2):
         sys.exit("O instalador precisa do --ahk2exe, que precisa de --ahk1 e --ahk2")
-    for tool in (a.ahk2, a.ahk1, a.ahk2exe, a.iscc):
+    if a.iscc and not a.ahk_fonte or a.ahk_fonte and not a.ahk2:
+        sys.exit("O instalador precisa do --ahk-fonte, que precisa do --ahk2")
+    for tool in (a.ahk2, a.ahk1, a.ahk2exe, a.iscc, a.ahk_fonte):
         if tool and not tool.is_file():
             sys.exit(f"Não achei {tool}")
     missing = [f for f in SCRIPTS + DATA if not (APP / f).is_file()]
@@ -157,6 +174,11 @@ def main():
 
     if a.ahk2:
         ahk_version = file_version(a.ahk2)
+        if a.ahk_fonte:
+            if source_version(a.ahk_fonte) != ahk_version:
+                sys.exit(f"O código-fonte é da versão {source_version(a.ahk_fonte)}, e o AutoHotkey é {ahk_version}")
+            made.append(AHK_SOURCE_ZIP.format(ahk_version))
+            shutil.copy(a.ahk_fonte, out / made[-1])
         full = folder("completo", SCRIPTS)
         # AutoHotkey opens the script that has its own name, in its own folder.
         shutil.copy(a.ahk2, full / "AutoHotkey64.exe")

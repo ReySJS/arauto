@@ -40,7 +40,7 @@ São dois processos. O principal (`app/principal.ahk`) tem o ícone, o holograma
 
 O nome do produto está só em `produto.ini`. Para trocá-lo, edite esse arquivo e rode `python instalador/gerar.py --textos`.
 
-`instalador/gerar.py` monta os pacotes: o instalador e dois zips para quem mexe no código, que ficam só na página da execução no Actions. O workflow em `.github/workflows/` faz isso no Windows, testa a instalação e a atualização e, ao receber uma tag `v1.2.3`, publica a versão só com o instalador.
+`instalador/gerar.py` monta os pacotes: o instalador e dois zips para quem mexe no código, que ficam só na página da execução no Actions. O workflow em `.github/workflows/` faz isso no Windows, testa a instalação e a atualização e, ao receber uma tag `v1.2.3`, publica a versão, só com o instalador e o código-fonte do AutoHotkey que vai dentro dele.
 
 ### Ideias para depois
 
