@@ -166,7 +166,7 @@ function createHologram(canvas, {color = '#3db4ff', size = 180, reducedMotion, r
   };
 }
 
-/* c.set(state, level): same contract as the sphere. c.fit(shape, w, h, pad, smooth): shape and size in real screen
+/* c.set(state, level, text): same contract as the sphere; text takes the place of the state word in the pill. c.fit(shape, w, h, pad, smooth): shape and size in real screen
    pixels, plus a free strip of pad pixels on every side, so that the window never touches the outline.
    smooth: the drawing carries its own soft outline, fully transparent outside and fully opaque inside.
    Otherwise the canvas is opaque and holograma.ahk cuts the window. gain keeps loud peaks inside the chamber. */
@@ -187,11 +187,11 @@ const COLORS = {
 function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
   const TAU = Math.PI * 2, HIST = 64;
   const NAMES = {idle: 'Repouso', listening: 'Ouvindo', thinking: 'Pensando', speaking: 'Falando', loading: 'Carregando'};
-  const FONT = '600 13px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif';
+  const FONT = '600 13px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif', SMALL = FONT.replace('13px', '11px');
   const calmQuery = matchMedia('(prefers-reduced-motion: reduce)');
   const ctx = canvas.getContext('2d'), orb = document.createElement('canvas');
   const mix = {idle: 1, listening: 0, thinking: 0, speaking: 0}, hist = new Float32Array(HIST);
-  let lit = COLORS[color].lit, tints = {}, S, scale, cut, chamber, base, pad = 0, smooth = true, state = 'idle', target = 0, level = 0, clock = 0, last = 0, holo = null;
+  let lit = COLORS[color].lit, tints = {}, S, scale, cut, chamber, base, pad = 0, smooth = true, state = 'idle', words = '', lines = [], small = SMALL, target = 0, level = 0, clock = 0, last = 0, holo = null;
 
   // Resolved once per colour to plain rgb: nothing to convert while drawing
   const probe = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
@@ -243,6 +243,20 @@ function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
   const now = () => calmQuery.matches ? calmLevel() : level;
   const lamp = a => { ctx.globalAlpha = Math.max(0, Math.min(1, a)); };
 
+  // At most two lines of 96 units. A phrase that does not fit gets narrower, never cut.
+  function wrap(text) {
+    small = SMALL; ctx.font = small;
+    const room = 96, wide = t => ctx.measureText(t).width, all = text.split(' ');
+    if (wide(text) <= room) return [text];
+    let best = [text], width = Infinity;
+    for (let i = 1; i < all.length; i++) {
+      const pair = [all.slice(0, i).join(' '), all.slice(i).join(' ')], w = Math.max(...pair.map(wide));
+      if (w < width) { width = w; best = pair; }
+    }
+    if (width > room) small = SMALL.replace('11px', 11 * room / width + 'px');
+    return best;
+  }
+
   const DETAIL = {
     // 40 marks on the ring: gauge from the bottom (listening), orbit (thinking), wave from the bottom (speaking)
     porthole() {
@@ -265,13 +279,15 @@ function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
     },
     // State word and the most recent sound: it enters from the right when heard, leaves the sphere when spoken
     pill() {
-      lamp(.68 + .32 * (1 - mix.idle)); ctx.fillStyle = tint('#e8f1fc'); ctx.font = FONT; ctx.textBaseline = 'alphabetic';
-      ctx.fillText(NAMES[state], snap(62), snap(25));
-      const n = 21, x0 = 62, step = 4, y = 38;
+      lamp(words ? 1 : .68 + .32 * (1 - mix.idle)); ctx.fillStyle = tint('#e8f1fc'); ctx.font = FONT; ctx.textBaseline = 'alphabetic';
+      if (words) ctx.font = small;   // a step of the work, smaller, in place of the state
+      if (words) lines.forEach((line, i) => ctx.fillText(line, snap(62), snap(lines.length > 1 ? 18 + i * 12.5 : 25)));
+      else ctx.fillText(NAMES[state], snap(62), snap(25));
+      const two = lines.length > 1, n = 21, x0 = 62, step = 4, y = two ? 42 : 38;
       for (let i = 0; i < n; i++) {
         const v = mix.speaking * at(i * 2) + mix.listening * at((n - 1 - i) * 2);
         const p = (clock * .7 % 1) * (n + 8) - 4, sweep = mix.thinking * Math.max(0, 1 - Math.abs(i - p) / 4);
-        const h = 2 + Math.min(1, v) * 14 + sweep * 4;
+        const h = 2 + Math.min(1, v) * (two ? 6 : 14) + sweep * (two ? 2 : 4);
         lamp(.38 + (1 - mix.idle) * .12 + v * 1.4 + sweep * .7); ctx.fillStyle = lit;
         bar(x0 + i * step, y - h / 2, 2, h);
       }
@@ -330,10 +346,11 @@ function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
   fit(shape);
   holo = createHologram(orb, {size: S.orb, ratio: scale, detail: S.detail, color: lit, onFrame: paint});
   return {
-    set(s, l = 0) {
+    set(s, l = 0, text = words) {
       if (NAMES[s]) state = s;
       target = Math.max(0, Math.min(1, +l || 0));
       holo.set(s, target * S.gain);
+      if (text !== words) { words = text; lines = text ? wrap(text) : []; draw(); }   // with reduced motion there may be no next frame
     },
     setColor(key) {
       if (!COLORS[key]) return;
@@ -369,13 +386,14 @@ function arrange({capsule, width, height, pad, smooth, id}) {
   };
   requestAnimationFrame(wait);
 }
-// Message from holograma.ahk: {capsule, width, height, pad, smooth, id}, {color}, {state, level} or, for loading and for the test, {state, simulate: true}
+// Message from holograma.ahk: {capsule, width, height, pad, smooth, id}, {color}, {state, level} or, for loading and for the test, {state, simulate: true}.
+// text: what the pill says in place of the state, while the Central is being opened
 function receive(message) {
   if (message.capsule) return arrange(message);
   if (message.color) return holo.setColor(message.color);
-  const {state, level = 0, simulate = false} = message;
+  const {state, level = 0, simulate = false, text = ''} = message;
   clearInterval(fake); fake = 0;
-  holo.set(state, level);
+  holo.set(state, level, text);
   if (simulate && (state === 'listening' || state === 'speaking' || state === 'loading'))
     fake = setInterval(() => { if (!document.hidden) holo.set(state, speech(performance.now() / 1000) * (state === 'listening' ? .75 : 1)); }, 33);
 }

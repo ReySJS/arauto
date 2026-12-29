@@ -12,10 +12,11 @@ DirCreate(EnvGet("LOCALAPPDATA"))
 #Include "botoes.ahk"
 #Include "acessibilidade.ahk"
 #Include "lista.ahk"
+#Include "passos.ahk"
 #Include "atalho.ahk"
 CentralLog(text) => 0
 CentralBanner(on) => 0
-CentralTellHologram(what) => 0
+CentralTellHologram(what, phrase := 0) => 0
 global CentralFinder := 0
 
 WritePairs(CentralConfigFile, Map("Nome", "Zuleica Prado", "Tratamento", "Zuzu", "Persona", "pirata alegre", "EnvironmentName", "Girassol Azul", "EnvironmentId", "env_segredo9"))

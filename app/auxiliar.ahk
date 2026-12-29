@@ -20,6 +20,7 @@
 #Include "acessibilidade.ahk"
 #Include "lista.ahk"
 #Include "janela-pergunta.ahk"
+#Include "passos.ahk"
 #Include "atalho.ahk"
 
 global CentralLogFile := ProductData "\auxiliar.log"
@@ -83,9 +84,10 @@ HelperNotice(text, withInstructions) {
 }
 
 ; O principal cuida do holograma; estes números são os do ShowWork, no holograma.ahk.
-CentralTellHologram(what) {
+; phrase: o número do que a pílula escreve (passos.ahk); 0 mantém o que estava.
+CentralTellHologram(what, phrase := 0) {
     if HologramWindow
-        try PostMessage(0x8011, Map("trabalhando", 1, "pessoa", 2, "pronto", 3, "parou", 4)[what], 0, , "ahk_id " HologramWindow)
+        try PostMessage(0x8011, Map("trabalhando", 1, "pessoa", 2, "pronto", 3, "parou", 4)[what], phrase, , HologramWindow)   ; the number itself: "ahk_id" would not find that hidden window
 }
 
 ; Faixa no pé da tela enquanto a Central é criada. O clique passa por ela e as leituras de tela não a veem.

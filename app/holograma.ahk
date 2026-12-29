@@ -51,6 +51,7 @@ global EdgeNote := ""          ; result of CheckOutline, for the diagnostics
 global Layout := "", LayoutId := 0   ; what the page was last asked to draw
 global CurrentState := "idle"
 global Working := false        ; the helper is bringing the Central: shown in place of the state
+global WorkText := ""          ; what the pill says meanwhile, in place of the state
 global ShownForWork := false   ; it was hidden before, and goes back to hidden if that fails
 global Mode := "auto"          ; "auto" or one of the states, chosen in the tray
 global Voice := VoiceState(), Meters := VoiceMeters()
@@ -217,6 +218,8 @@ SendState(level := 0) {
         return
     message := Working ? '{"state":"loading","simulate":true}'
         : '{"state":"' CurrentState '","level":' Format("{:.2f}", level) (Mode = "auto" ? "" : ',"simulate":true') "}"
+    if WorkText != ""
+        message := SubStr(message, 1, -1) ',"text":"' WorkText '"}'
     if message != lastSent
         ComCall(32, View, "wstr", lastSent := message)   ; PostWebMessageAsJson
 }
@@ -226,27 +229,28 @@ SendState(level := 0) {
 ; conta por onde anda (CentralTellHologram, no auxiliar.ahk); se ele morrer, o WatchHelper encerra.
 
 OnMessage(0x8011, HelperTold)
-HelperTold(what, *) {
+HelperTold(what, phrase, *) {
     if HelperHandle
-        SetTimer(ShowWork.Bind(what), -1)
+        SetTimer(ShowWork.Bind(what, phrase), -1)
 }
 
-ShowWork(what) {
+ShowWork(what, phrase) {
+    static working := ""   ; the last step, to go back to after a question
     if !HelperHandle   ; it ended meanwhile
         return
     switch what {
-        case 1: StartWork()
-        case 2: SetWorking(false)   ; a question on the screen: nothing is loading
+        case 1: StartWork(working := StepPhrases.Has(phrase) ? StepPhrases[phrase] : working)
+        case 2: SetWorking(false, WaitingPhrase)   ; a question on the screen: nothing is loading
         case 3: EndWork(true)
         case 4: EndWork(false)
     }
 }
 
-StartWork() {
+StartWork(text := "") {
     global ShownForWork
     if !Visible && !Broken
         ToggleVisible(), ShownForWork := true
-    SetWorking(true)
+    SetWorking(true, text)
 }
 
 EndWork(opened) {
@@ -257,8 +261,8 @@ EndWork(opened) {
     ShownForWork := false
 }
 
-SetWorking(on) {
-    global Working := on
+SetWorking(on, text := "") {
+    global Working := on, WorkText := text
     SetTimer(StopWorking, on ? -WorkMaxMs : 0)
     SendState()
 }

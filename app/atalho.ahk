@@ -683,6 +683,8 @@ CentralAsk(title, text, buttons, safe := 1) {
 CentralSetStep(name) {
     global CentralCurrentStep := name
     CentralNote(name)
+    if phrase := StepPhraseOf.Get(name, 0)
+        CentralTellHologram("trabalhando", phrase)
 }
 
 ; Registra e guarda no caminho do diagnóstico. Só textos fixos: nada da pessoa nem do app.

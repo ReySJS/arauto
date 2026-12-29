@@ -23,7 +23,7 @@ Isso vem das instruções que o Arauto escreve para a Central. São orientaçõe
 
 ## O atalho e o holograma
 
-**Win+Alt+C** traz a Central para a frente, ou a cria se ela não existir. No canto da tela, uma esfera de partículas acompanha a conversa: repouso, ouvindo, pensando e falando. Enquanto a Central abre, ela gira depressa.
+**Win+Alt+C** traz a Central para a frente, ou a cria se ela não existir. No canto da tela, uma esfera de partículas acompanha a conversa: repouso, ouvindo, pensando e falando. Enquanto a Central abre, ela gira depressa, e a pílula diz em que passo está.
 
 ![O holograma nas três cápsulas, passando por carregando, ouvindo, pensando, falando e repouso](docs/animacao.gif)
 
