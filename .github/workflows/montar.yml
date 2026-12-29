@@ -217,7 +217,8 @@ jobs:
           Desinstalar desinstalar-no-fim
 
           # Quem nunca usou nada disso: nenhuma pasta de dados antes de abrir
-          Remove-Item $dados, "$env:LOCALAPPDATA\Holograma" -Recurse -Force
+          Conferir (-not (Test-Path "$env:LOCALAPPDATA\Holograma")) 'nada sobrou do Holograma de teste'
+          Remove-Item $dados -Recurse -Force
           Rodar $setup instalar-do-zero
           $p = Abrir 'Janela de configuração aberta'
           Desinstalar desinstalar-do-zero
