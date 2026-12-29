@@ -87,9 +87,9 @@ CentralShow() {
         }
         if FileExist(CentralPendingFile) {
             CentralSetStep("1 · há uma sessão criada sem o nome")
-            choice := MsgBox("Da última vez criei uma sessão, mas não consegui dar a ela o nome Central.`n`n"
+            choice := CentralAsk("Da última vez criei uma sessão, mas não consegui dar a ela o nome Central.`n`n"
                 . "No app do Claude, abra essa sessão (deve ser a mais recente), clique nos três pontos ao lado do título, escolha `"" CentralRenameLabel
-                . "`" e escreva Central. Depois clique em Sim.`n`nSim: já dei o nome.`nNão: essa sessão não existe, crie outra.", ProductName, "YesNoCancel Icon?")
+                . "`" e escreva Central. Depois clique em Sim.`n`nSim: já dei o nome.`nNão: essa sessão não existe, crie outra.", "YesNoCancel Icon?")
             if choice = "Cancel"
                 return 0
             if choice = "Yes" {
@@ -229,7 +229,7 @@ CentralAskCreate(state) {
         case "arquivada":
             msg := "A sua Central está arquivada. Criar uma nova?"
     }
-    return MsgBox(msg, ProductName, "YesNo Icon?" (state = "none" ? "" : " Default2")) = "Yes"
+    return CentralAsk(msg, "YesNo Icon?" (state = "none" ? "" : " Default2")) = "Yes"
 }
 
 ; ---------- criar ----------
@@ -336,18 +336,10 @@ CentralPrepareByCode(hwnd, voice) {
     chips := CentralWaitLabels(() => CentralFinder.DraftChips(hwnd, voice, [envName, CentralZeroLabel]), [envName], CentralPickerTimeout)
     if !chips
         throw Error("A sessão nova não abriu no ambiente `"" envName "`". Confira o nome e o código em Configurar, nas opções avançadas.")
-    if !chips.Has(CentralZeroLabel) {
-        chip := chips[envName]
-        items := CentralOpenList(hwnd, chip, () => CentralFinder.PickerItems(hwnd, chip, [CentralZeroLabel]), CentralZeroLabel, "seletor_de_ambiente")
-        if !items {
-            Send("{Esc}")
-            throw Error("Abri o seletor do ambiente, mas não achei a opção `"" CentralZeroLabel "`".")
-        }
-        CentralFinder.Press(items[CentralZeroLabel])
-    }
+    ChipNow() => CentralFinder.DraftChips(hwnd, voice, [envName]).Get(envName, "")
+    CentralChooseZero(hwnd, ChipNow)
     ; Os dois chips juntos: "Começar do zero" (sem repositório) e o ambiente.
-    both := [CentralZeroLabel, envName]
-    if !CentralWaitLabels(() => CentralFinder.DraftChips(hwnd, voice, both), both, CentralPickerTimeout)
+    if !CentralWaitFor(() => CentralWithoutRepository(hwnd, ChipNow()), CentralPickerTimeout, 300)
         throw Error("Depois de `"" CentralZeroLabel "`" os chips não ficaram `"" CentralZeroLabel "`" + `"" envName "`".")
 }
 
@@ -359,64 +351,63 @@ CentralPrepareByName(hwnd, voice, name) {
     chip := CentralEnvironmentNow(hwnd, voice, name)
     if name != "" && chip.label != name {
         CentralSetStep("2 · escolher o ambiente pelo nome")
-        items := CentralOpenPicker(hwnd, chip, () => CentralFinder.PickerExact(hwnd, chip, name))
-        if items.Length != 1 {
-            Send("{Esc}")
-            throw Error(items.Length ? "Há mais de um ambiente chamado `"" name "`" no app. Mude o nome de um deles, ou use o código em Configurar."
+        list := CentralList(hwnd, chip, "nome_do_ambiente")
+        Look() => (found := list.Exact(name)).Length ? found : ""
+        items := list.Open(Look)
+        ; O seletor abre só com os recentes; os outros aparecem pela busca. A-CONFIRMAR-NO-APP: que a busca os traga.
+        if !items && list.Search(name)
+            items := CentralWaitFor(Look, CentralPickerTimeout, 300), list.found := !!items, list.Save()
+        if !items || items.Length != 1 {
+            list.Close()
+            throw Error(items ? "Há mais de um ambiente chamado `"" name "`" no app. Mude o nome de um deles, ou use o código em Configurar."
                 : "Não achei o ambiente `"" name "`" no app. Confira o nome em Configurar.")
         }
-        CentralFinder.Press(items[1])
         ; Ou o botão passa a mostrar o nome, ou mostra só "Nuvem"
-        if !CentralWaitFor(() => (now := CentralFinder.EnvironmentChip(hwnd, voice, [CentralCloudLabel, name])) && (now.label = name || now.label = CentralCloudLabel), CentralPickerTimeout)
+        if !list.Choose(items[1], name, () => !list.Strong() && (now := CentralFinder.EnvironmentChip(hwnd, voice, [CentralCloudLabel, name])) && (now.label = name || now.label = CentralCloudLabel)) {
+            list.Close()
             throw Error("Escolhi `"" name "`" no app, mas não consegui confirmar a troca.")
+        }
         chip := CentralEnvironmentNow(hwnd, voice, name)
     }
 
     CentralSetStep("2 · confirmar que é na nuvem")
     label := chip.label, ask := false
     if label != CentralCloudLabel {
-        ; O botão mostra o nome: a nuvem é confirmada pelo grupo em que ele está no seletor.
-        group := CentralOpenPicker(hwnd, chip, () => CentralFinder.PickerGroup(hwnd, chip, label))
-        Send("{Esc}")
-        Sleep(300)
-        if group != CentralCloudLabel && group != "?" && group != ""
-            throw Error("O ambiente que está escolhido no app não é de nuvem. No app, abra uma sessão nova, escolha um do grupo Nuvem e tente de novo.")
+        group := CentralKindOf(hwnd, chip, label)
+        if group != CentralCloudLabel && group != ""
+            throw Error("O ambiente que está escolhido no app não é de nuvem. No app, abra uma sessão nova, escolha um de nuvem e tente de novo.")
         ask := group = CentralCloudLabel ? "sim" : "sem prova"
         CentralNote("nuvem pelo seletor: " ask)
     }
 
     CentralSetStep("2 · escolher `"" CentralZeroLabel "`"")
-    if !ZeroChosen() {
-        items := CentralOpenList(hwnd, chip, () => CentralFinder.PickerItems(hwnd, chip, [CentralZeroLabel]), CentralZeroLabel, "seletor_de_ambiente")
-        if !items {
-            Send("{Esc}")
-            throw Error("Abri o seletor do ambiente, mas não achei a opção `"" CentralZeroLabel "`".")
-        }
-        CentralFinder.Press(items[CentralZeroLabel])
-    }
+    ChipNow() => CentralFinder.EnvironmentChip(hwnd, voice, [label])
+    CentralChooseZero(hwnd, ChipNow)
     Confirm()
 
     ; Quando a tela não mostra tudo (o nome e a nuvem no mesmo botão), quem confirma é a pessoa.
-    if ask || name != "" && label != name {
-        shown := name = "" ? label : name
+    static confirmed := ""   ; one answer is enough, also when the person asks to try again
+    shown := name = "" ? label : name
+    if (ask || name != "" && label != name) && confirmed != shown {
         question := ask = "sem prova"
-            ? "O app vai criar a Central no ambiente `"" shown "`", mas não consegui confirmar sozinho que ele é de nuvem.`n`n"
-                . "Olhe na janela do Claude, embaixo do campo de mensagem. Esse ambiente é de nuvem, e não deste computador?`n`nNa dúvida, clique em Não: nada é criado."
+            ? "Falta só uma confirmação sua. A Central vai nascer no ambiente `"" shown "`".`n`n"
+                . "Ele é de nuvem? Na lista de ambientes do app do Claude, os de nuvem têm o desenho de uma nuvem ao lado do nome.`n`n"
+                . "Sim: crio a Central agora.`nNão: não crio nada."
             : "Vou criar a Central no ambiente `"" shown "`", de nuvem.`n`nÉ esse o que aparece na janela do Claude, embaixo do campo de mensagem?"
         CentralBanner(false)   ; it says not to touch the mouse
-        if MsgBox(question, ProductName, "YesNo Icon?" (ask = "sem prova" ? " Default2" : "")) != "Yes"
+        answer := CentralAsk(question, "YesNo Icon?" (ask = "sem prova" ? " Default2" : ""))
+        if answer != "Yes"
             throw Error("Você não confirmou o ambiente.")
+        confirmed := shown
         CentralBanner(true)
         CentralFocus(hwnd)
         Confirm()
     }
     return label
 
-    ZeroChosen() => CentralFinder.DraftChips(hwnd, voice, [CentralZeroLabel]).Has(CentralZeroLabel)
-
     ; "Começar do zero" só existe num rascunho: aqui também fica provado que não é uma sessão antiga.
     Confirm() {
-        if !CentralWaitFor(() => ZeroChosen() && CentralSameEnvironmentShown(hwnd, voice, label), CentralPickerTimeout, 300)
+        if !CentralWaitFor(() => CentralSameEnvironmentShown(hwnd, voice, label) && CentralWithoutRepository(hwnd, ChipNow()), CentralPickerTimeout, 300)
             throw Error("Não consegui confirmar `"" CentralZeroLabel "`" e o ambiente de nuvem juntos na tela.")
     }
 }
@@ -430,32 +421,78 @@ CentralEnvironmentNow(hwnd, voice, name) {
 
 CentralSameEnvironmentShown(hwnd, voice, label) => (chip := CentralFinder.EnvironmentChip(hwnd, voice, [label])) && chip.label = label
 
-; Abre o seletor do ambiente e repete look() até ele trazer algo; devolve o último resultado, com a lista ainda aberta.
-; A-CONFIRMAR-NO-APP: que o seletor abra para baixo e mostre os ambientes sem submenu, como com o código.
-CentralOpenPicker(hwnd, chip, look) {
-    CentralFinder.Press(chip)
-    found := CentralWaitFor(Look2, CentralPickerTimeout, 300)
-    if !found && chip.HasOwnProp("element") {
-        CentralNote("reserva: clique para abrir o seletor")
-        CentralClickAt(chip.x, chip.y)
-        found := CentralWaitFor(Look2, CentralPickerTimeout, 300)
+; "Nuvem", outro grupo ou "" (sem prova). O seletor do app abre com "Recentes", sem dizer o tipo; os grupos podem estar
+; em "Ambientes >". A-CONFIRMAR-NO-APP: o que há lá dentro.
+CentralKindOf(hwnd, chip, name) {
+    list := CentralList(hwnd, chip, "nuvem"), looks := 0
+    Look(from) {
+        kind := from.Kind(name)
+        return kind != "" ? kind : from.Group(name)
     }
-    CentralFinder.NoteNames(hwnd, "seletor_de_ambiente")
-    return found ? found : look()
-
-    Look2() {
-        result := look()
-        if result = "?"   ; the list may still be appearing: one more look before settling for it
-            Sleep(600), result := look()
-        return result is Array && !result.Length ? "" : result
+    ; "?" may be the list still appearing: a second look before settling for it
+    kind := list.Open(() => (seen := Look(list)) = "?" && !looks++ ? "" : seen)
+    if (kind = "?" || kind = "") && list.Strong() && (more := list.Exact("Ambientes")).Length = 1 {
+        CentralNote("procurar a nuvem em Ambientes")
+        inner := CentralList(hwnd, more[1], "ambientes"), looks := 0
+        kind := inner.Open(() => (seen := Look(inner)) = "?" && !looks++ ? "" : seen)
+        inner.Close()
     }
+    list.Close()
+    return kind = "?" ? "" : kind
 }
+
+; Deixa a sessão nova sem repositório. now() devolve o botão do ambiente como está na tela. Quem chama ainda confirma.
+CentralChooseZero(hwnd, now) {
+    if !chip := CentralWaitFor(now, CentralPickerTimeout)
+        throw Error("Não consegui ver em qual ambiente a sessão nova vai nascer.")
+    if CentralWaitFor(() => CentralFinder.Chosen(hwnd, chip, CentralZeroLabel), 1000) {
+        CentralNote("sem repositório: já estava escolhido")
+        return
+    }
+    if CentralFinder.NoRepository(hwnd, chip) {
+        CentralNote("sem repositório: nenhum na linha dos botões")
+        return
+    }
+    Done() => (chip := now()) && CentralFinder.Chosen(hwnd, chip, CentralZeroLabel)
+    list := CentralList(hwnd, chip, "comecar_do_zero")
+    Look() => (found := list.Labels([CentralZeroLabel])).Has(CentralZeroLabel) ? found : ""
+    items := list.Open(Look)
+    if !items && list.Strong() && list.Search(CentralZeroLabel) {   ; open, with the focus in its search field: go by keyboard
+        CentralNote("reserva: busca da lista")
+        if !items := CentralWaitFor(Look, 2000, 300) {
+            Send("{Down}{Enter}")   ; whatever this picks is checked: only "Começar do zero" in place goes on
+            if CentralWaitFor(Done, CentralPickerTimeout, 300)
+                return
+        }
+    }
+    if items {
+        if !list.Choose(items[CentralZeroLabel], CentralZeroLabel, Done)
+            list.found := false, list.Save(), list.Close()   ; the caller's check decides, and stops
+        return
+    }
+    list.Close()
+    ; A opção pode estar na lista de um botão vizinho, como o do repositório. Abrir e fechar não muda nada.
+    for button in CentralFinder.RowButtons(hwnd, chip) {
+        if A_Index > 3
+            break
+        CentralNote("reserva: lista do botão vizinho " A_Index)
+        beside := CentralList(hwnd, button, "vizinho_" A_Index)
+        if items := beside.Open(() => (found := beside.Labels([CentralZeroLabel])).Has(CentralZeroLabel) ? found : "") {
+            beside.Choose(items[CentralZeroLabel], CentralZeroLabel, Done)
+            return
+        }
+        beside.Close()
+    }
+    throw Error("Não achei a opção `"" CentralZeroLabel "`" no app, que deixa a sessão sem repositório.")
+}
+
+CentralWithoutRepository(hwnd, chip) => chip && (CentralFinder.Chosen(hwnd, chip, CentralZeroLabel) || CentralFinder.NoRepository(hwnd, chip))
 
 CentralRenameSession(hwnd) {
     loop 3 {
         if !item := CentralOpenSessionMenu(hwnd, CentralRenameLabel)
             continue
-        CentralFinder.Press(item)
+        item.list.Choose(item.target, CentralRenameLabel, () => !item.list.Strong())
         Sleep(400)
         ; Só digita se o campo com foco for o do nome: copiar tem de trazer o título atual.
         ; Evita mandar "Central" como mensagem se o foco tiver ido para o campo de mensagem.
@@ -465,6 +502,10 @@ CentralRenameSession(hwnd) {
         field := A_Clipboard
         current := CentralSessionName(WinGetTitle(hwnd))
         if field = "" || InStr(field, "`n") || !(InStr(current, field) || InStr(field, current)) {
+            if A_Index < 3 {
+                item.list.Close()
+                continue
+            }
             Send("{Esc}")
             throw Error("Não consegui escrever o nome da sessão.")
         }
@@ -483,8 +524,8 @@ CentralRenameSession(hwnd) {
 CentralSaveLink(hwnd) {
     if item := CentralOpenSessionMenu(hwnd, CentralCopyLinkLabel) {
         A_Clipboard := ""
-        CentralFinder.Press(item)
-        if ClipWait(3) && RegExMatch(A_Clipboard, CentralSessionLinkPattern, &m) {
+        item.list.Choose(item.target, CentralCopyLinkLabel, () => A_Clipboard != "")
+        if RegExMatch(A_Clipboard, CentralSessionLinkPattern, &m) {
             if FileExist(CentralLinkFile)
                 FileDelete(CentralLinkFile)
             FileAppend(m[0], CentralLinkFile, "UTF-8-RAW")
@@ -500,43 +541,38 @@ CentralSaveLink(hwnd) {
 CentralPinSession(hwnd) {
     if !item := CentralOpenSessionMenu(hwnd, CentralPinLabel)
         return "Não consegui fixá-la na barra lateral; se quiser, escolha `"" CentralPinLabel "`" nos três pontos ao lado do título."
-    CentralFinder.Press(item)
+    item.list.Choose(item.target, CentralPinLabel, () => !item.list.Strong())
     check := CentralOpenSessionMenu(hwnd, CentralRenameLabel, &canPin)  ; "Mudar o nome" prova que o menu abriu
     if check
-        Send("{Esc}")
+        check.list.Close()
     if !check || canPin
         return "Não consegui confirmar que ela ficou fixada."
     return ""
 }
 
-; Abre o menu ⋯ da sessão e devolve o centro do item pedido, ou false com o menu fechado.
+; Abre o menu ⋯ da sessão e devolve {list, target} com o item pedido, ou false com o menu fechado.
 ; canPin: a mesma leitura achou "Fixar", ou seja, a sessão ainda não está fixada.
 CentralOpenSessionMenu(hwnd, label, &canPin := false) {
     if !button := CentralFinder.SessionMenu(hwnd)
         throw Error("Não achei os três pontos ao lado do título da sessão.")
-    if items := CentralOpenList(hwnd, button, () => CentralFinder.MenuItems(hwnd, button, [label, CentralPinLabel]), label, "menu_da_sessao") {
+    list := CentralList(hwnd, button, "menu_da_sessao")
+    if items := list.Open(() => (found := list.Labels([label, CentralPinLabel])).Has(label) ? found : "") {
         canPin := items.Has(CentralPinLabel)
-        return items[label]
+        return {list: list, target: items[label]}
     }
-    Send("{Esc}")
+    list.Close()
     return false
 }
 
-; Abre um menu ou lista e espera o item pedido aparecer. Se acionar pelo nome não abriu nada, tenta uma vez com um clique.
-CentralOpenList(hwnd, button, look, label, moment) {
-    CentralFinder.Press(button)
-    items := CentralWaitLabels(look, [label], CentralPickerTimeout)
-    if !items && button.HasOwnProp("element") {
-        CentralNote("reserva: clique para abrir a lista")
-        CentralClickAt(button.x, button.y)
-        items := CentralWaitLabels(look, [label], CentralPickerTimeout)
-    }
-    if items
-        CentralFinder.NoteNames(hwnd, moment)
-    return items
-}
-
 ; ---------- utilitários ----------
+
+; Uma pergunta: enquanto ela espera a pessoa, o holograma não mostra que está trabalhando.
+CentralAsk(text, options) {
+    CentralTellHologram("pessoa")
+    answer := MsgBox(text, ProductName, options)
+    CentralTellHologram("trabalhando")
+    return answer
+}
 
 CentralSetStep(name) {
     global CentralCurrentStep := name

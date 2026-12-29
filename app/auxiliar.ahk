@@ -7,6 +7,7 @@
 ;   auxiliar abrir         traz a Central para a frente, ou a cria
 ;   auxiliar abrir voz     idem, e liga a voz se não houver chamada em andamento
 ;   auxiliar abrir ... novo   idem, sem perguntar se pode criar: a pessoa acabou de dizer que sim
+;   auxiliar abrir ... aviso=N   idem, e conta à janela N, do principal, o que o holograma deve mostrar
 ;   auxiliar conferir      só confere os arquivos do programa e a configuração
 ; Saída: 0 pronto, 1 falhou (o aviso já foi mostrado), 2 a pessoa não quis criar a Central.
 ; O registro de cada passo fica em auxiliar.log e ultimo-passo.ini, na pasta de dados.
@@ -17,6 +18,7 @@
 #Include "medidor.ahk"
 #Include "botoes.ahk"
 #Include "acessibilidade.ahk"
+#Include "lista.ahk"
 #Include "atalho.ahk"
 
 global CentralLogFile := ProductData "\auxiliar.log"
@@ -28,6 +30,7 @@ options := " "
 for arg in A_Args
     options .= arg " "
 CentralAgreed := !!InStr(options, " novo ")
+global HologramWindow := RegExMatch(options, " aviso=(\d+) ", &notify) ? Integer(notify[1]) : 0
 loop
     exitCode := HelperRun(A_Args.Length ? A_Args[1] : "", !!InStr(options, " voz "))
 until exitCode >= 0   ; -1: the person asked to try again
@@ -41,6 +44,7 @@ HelperRun(task, voice) {
                 if hwnd && voice
                     CentralLog("Voz: " CentralStartVoice(hwnd, HelperInCall))
                 CentralTrail(hwnd ? "Pronto" : "A pessoa não quis criar")
+                CentralTellHologram(hwnd ? "pronto" : "parou")
                 if ready != ""   ; closes by itself, so it never holds the shortcut
                     MsgBox(ready "`n`n" (voice ? "A voz já está ligada: pode falar." : "Para falar com ela, clique no botão de voz, à direita do campo de mensagem.")
                         . "`n`nDaqui em diante, Win+Alt+C abre essa mesma sessão.", ProductName, "Iconi T60")
@@ -60,7 +64,11 @@ HelperRun(task, voice) {
         CentralTrail("Falhou", err.Line)
         if claude := WinExist(CentralAppWin)
             CentralFinder.NoteNames(claude, "na_falha")
-        return HelperNotice(CentralFailureText(err), CentralByHand()) ? -1 : 1
+        CentralTellHologram("parou")
+        if !HelperNotice(CentralFailureText(err), CentralByHand())
+            return 1
+        CentralTellHologram("trabalhando")
+        return -1
     }
 }
 
@@ -83,6 +91,12 @@ HelperNotice(text, withInstructions) {
     return again
 
     Copied(b, ok) => b.Text := ok ? "Copiado" : "Não copiou"
+}
+
+; O principal cuida do holograma; estes números são os do ShowWork, no holograma.ahk.
+CentralTellHologram(what) {
+    if HologramWindow
+        try PostMessage(0x8011, Map("trabalhando", 1, "pessoa", 2, "pronto", 3, "parou", 4)[what], 0, , "ahk_id " HologramWindow)
 }
 
 ; Faixa no pé da tela enquanto a Central é criada. O clique passa por ela e as leituras de tela não a veem.
@@ -128,6 +142,7 @@ CentralLog(text) {
 HelperUnexpected(err, mode) {
     CentralLog("ERRO inesperado: " err.Message " (linha " err.Line ")")
     CentralTrail("Erro inesperado", err.Line)
+    CentralTellHologram("parou")
     MsgBox("Algo inesperado aconteceu e parei antes de terminar.`n`nPara mandar a quem puder ajudar, clique com o botão direito no ícone do "
         . ProductName " e escolha Copiar diagnóstico.", ProductName, "Iconx")
     ExitApp(1)

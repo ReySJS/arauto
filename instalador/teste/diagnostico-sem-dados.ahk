@@ -11,9 +11,11 @@ DirCreate(EnvGet("LOCALAPPDATA"))
 #Include "diagnostico.ahk"
 #Include "botoes.ahk"
 #Include "acessibilidade.ahk"
+#Include "lista.ahk"
 #Include "atalho.ahk"
 CentralLog(text) => 0
 CentralBanner(on) => 0
+CentralTellHologram(what) => 0
 global CentralFinder := 0
 
 WritePairs(CentralConfigFile, Map("Nome", "Zuleica Prado", "Tratamento", "Zuzu", "Persona", "pirata alegre", "EnvironmentName", "Girassol Azul", "EnvironmentId", "env_segredo9"))
@@ -26,6 +28,11 @@ names := ""
 for name in screen
     if (kept := CentralInterfaceName(name, ["Orçamento da reforma"])) != ""
         names .= kept "; "
+; O que uma lista aberta pode mostrar: ambientes, repositórios e a opção com algo a mais
+listed := ""
+for name in ["Pastas, repositórios, ambientes", "Recentes", "✎ Começar do zero", "Começar do zero em Quintal", "Girassol Azul", "zuleica/orçamento", "Ambiente: Horta Nova", "Nuvem"]
+    listed .= CentralDescribe({type: 50011, name: name, invoke: true, expand: false, select: false, toggle: false, chosen: false}) "; "
+WritePairs(CentralNamesFile, Map("lista_teste", listed))
 ; A segunda rede: mesmo o que entrou por engano é riscado
 WritePairs(CentralNamesFile, Map("tela", names, "engano", "Girassol Azul, zuzu, env_segredo9 e https://claude.ai/code/session_Abc123, Nunca marque nada na sexta."))
 WritePairs(DiagnosticFile, Map("Passo", "2 · conferir o ambiente", "Caminho", "claude://claude.ai/code/cshk_Abc"))
@@ -33,7 +40,8 @@ text := DiagnosticText(), problems := ""
 for private in ["Zuleica", "Prado", "Zuzu", "pirata", "Girassol", "Horta", "segredo", "env_", "session_", "cshk_", "https:", "claude://", "sexta", "Quintal", "Orçamento", "reforma", "exemplo.com", A_UserName]
     if InStr(text, private)
         problems .= "vazou: " private "`n"
-for expected in ["Falar com o Claude", "Voice mode", "Mais opções para (título)", "Ambiente: (nome)", "Ambiente: Nuvem", "2 · conferir o ambiente", "Windows ", "escala"]
+for expected in ["Falar com o Claude", "Voice mode", "Mais opções para (título)", "Ambiente: (nome)", "Ambiente: Nuvem", "2 · conferir o ambiente", "Windows ", "escala", "item de menu [Invoke] Começar do zero;",
+    "Começar do zero (+0 antes, +11 depois)", "[oculto 13]", "Ambiente: [oculto 10]", "Pastas, repositórios, ambientes"]
     if !InStr(text, expected)
         problems .= "faltou: " expected "`n"
 DirDelete(EnvGet("LOCALAPPDATA"), true)

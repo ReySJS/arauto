@@ -91,10 +91,10 @@ OpenCentral(agreed := "", *) {
         Log("Falta configurar: " problem)
         return ShowSettings()
     }
-    if !Visible && !Broken
-        ToggleVisible()
-    try Run(HelperCommand() " abrir" (CentralOption("LigarVoz") ? " voz" : "") (agreed == true ? " novo" : ""), A_ScriptDir, , &pid)
+    StartWork()
+    try Run(HelperCommand() " abrir" (CentralOption("LigarVoz") ? " voz" : "") (agreed == true ? " novo" : "") " aviso=" A_ScriptHwnd, A_ScriptDir, , &pid)
     catch as err {
+        EndWork(false)
         Log("Auxiliar não abriu: " err.Message)
         return MsgBox("Não consegui abrir a parte que cuida da Central.`n`n" err.Message, ProductName, "Icon!")
     }
@@ -120,6 +120,7 @@ WatchHelper() {
     if HelperHandle
         DllCall("GetExitCodeProcess", "ptr", HelperHandle, "uint*", &code), DllCall("CloseHandle", "ptr", HelperHandle)
     HelperHandle := 0
+    EndWork(code = 0)   ; it already told so, unless it died
     Log("Auxiliar terminou, código " code)
     if code < 0 || code > 2
         TrayTip("A parte que abre a Central parou sozinha. Tente o atalho de novo.", ProductName, 2)

@@ -15,9 +15,8 @@ global EdgeMargin := 16    ; distância da borda da tela e da barra de tarefas, 
 ; nem em tela compartilhada. Exige Windows 10 versão 2004 ou mais novo.
 global HideFromCapture := true
 
-; Borda lisa: o Windows mistura a borda desenhada com o que está atrás. Se aparecer um retângulo em volta da
-; cápsula, desmarque "Borda lisa" na bandeja, ou ponha false aqui para usar sempre a janela recortada.
-global SmoothEdge := true
+; Enquanto o auxiliar trabalha, a esfera gira depressa; sem notícia dele por este tempo, ela para.
+global WorkMaxMs := 180000
 
 ; Intervalos de consulta em milissegundos
 global PollActiveMs := 30      ; alguém falando
@@ -41,17 +40,18 @@ global Capsules := [["pill", "Pílula", 164, 56], ["porthole", "Escotilha", 128,
 global Colors := [["blue", "Azul"], ["gold", "Dourado"], ["green", "Verde"], ["violet", "Violeta"], ["white", "Branco"]]
 global Sizes := [["normal", "Normal"], ["large", "Grande"]]
 global LargeFactor := 1.5
-global Outlines := [["smooth", "Borda lisa"], ["cut", "Borda recortada"]]
 global EdgePad := 2            ; free strip around the capsule, in real px: the window never touches the outline
 global Corners := [["bottom-right", "Inferior direito"], ["bottom-left", "Inferior esquerdo"], ["top-right", "Superior direito"], ["top-left", "Superior esquerdo"]]
 global CapsuleMenu := Menu(), ColorMenu := Menu(), SizeMenu := Menu(), CornerMenu := Menu()
 global Capsule := ReadChoice("Capsula", Capsules), Size := ReadChoice("Tamanho", Sizes), Corner := ReadChoice("Posicao", Corners)
 global Color := ReadChoice("Cor", Colors)
-global Smooth := SmoothEdge && ReadChoice("Borda", Outlines) = "smooth"
+global Smooth := true          ; false: this Windows cannot blend the edge, so the window is cut (CheckOutline)
 global OutlineSeen := 0        ; 1 once CheckOutline saw it working on the screen
 global EdgeNote := ""          ; result of CheckOutline, for the diagnostics
 global Layout := "", LayoutId := 0   ; what the page was last asked to draw
 global CurrentState := "idle"
+global Working := false        ; the helper is bringing the Central: shown in place of the state
+global ShownForWork := false   ; it was hidden before, and goes back to hidden if that fails
 global Mode := "auto"          ; "auto" or one of the states, chosen in the tray
 global Voice := VoiceState(), Meters := VoiceMeters()
 global OutPeak := 0.0, MicPeak := 0.0
@@ -108,8 +108,6 @@ BuildTray() {
     A_TrayMenu.Add("Cor", ColorMenu)
     A_TrayMenu.Add("Tamanho", SizeMenu)
     A_TrayMenu.Add("Posição", CornerMenu)
-    if SmoothEdge
-        A_TrayMenu.Add("Borda lisa", ToggleOutline)
     A_TrayMenu.Add()
     A_TrayMenu.Add("Medidores de som", ToggleDiagnostics)
     A_TrayMenu.Add("Sair", (*) => ExitApp())
@@ -127,8 +125,6 @@ RefreshTray() {
     MarkOnly(ColorMenu, Colors, Color)
     MarkOnly(SizeMenu, Sizes, Size)
     MarkOnly(CornerMenu, Corners, Corner)
-    if SmoothEdge
-        A_TrayMenu.%Smooth ? "Check" : "Uncheck"%("Borda lisa")
 }
 
 MarkOnly(target, items, key) {
@@ -163,11 +159,6 @@ ChooseSize(name, *) {
     Place()
 }
 
-ToggleOutline(*) {
-    SaveChoice("Borda", Outlines, Smooth ? "Borda recortada" : "Borda lisa")
-    SetOutline(!Smooth, "escolhida na bandeja")
-}
-
 ChooseCorner(name, *) {
     global Corner := SaveChoice("Posicao", Corners, name)
     RefreshTray()
@@ -199,7 +190,7 @@ SaveChoice(name, items, label) {
 ToggleVisible(*) {
     if Broken
         return MsgBox("O holograma parou. Para voltar com ele, clique em Sair e abra o programa de novo.", ProductName, "Icon!")
-    global Visible := !Visible
+    global Visible := !Visible, ShownForWork := false
     RefreshTray()
     if !Ready
         return
@@ -224,9 +215,57 @@ SendState(level := 0) {
     static lastSent := ""
     if !Ready
         return
-    message := '{"state":"' CurrentState '","level":' Format("{:.2f}", level) (Mode = "auto" ? "" : ',"simulate":true') "}"
+    message := Working ? '{"state":"loading","simulate":true}'
+        : '{"state":"' CurrentState '","level":' Format("{:.2f}", level) (Mode = "auto" ? "" : ',"simulate":true') "}"
     if message != lastSent
         ComCall(32, View, "wstr", lastSent := message)   ; PostWebMessageAsJson
+}
+
+; ============================== CARREGANDO ==============================
+; Do Win+Alt+C até a Central abrir (com a voz automática, até a chamada ligar), falhar ou ser cancelada. O auxiliar
+; conta por onde anda (CentralTellHologram, no auxiliar.ahk); se ele morrer, o WatchHelper encerra.
+
+OnMessage(0x8011, HelperTold)
+HelperTold(what, *) {
+    if HelperHandle
+        SetTimer(ShowWork.Bind(what), -1)
+}
+
+ShowWork(what) {
+    if !HelperHandle   ; it ended meanwhile
+        return
+    switch what {
+        case 1: StartWork()
+        case 2: SetWorking(false)   ; a question on the screen: nothing is loading
+        case 3: EndWork(true)
+        case 4: EndWork(false)
+    }
+}
+
+StartWork() {
+    global ShownForWork
+    if !Visible && !Broken
+        ToggleVisible(), ShownForWork := true
+    SetWorking(true)
+}
+
+EndWork(opened) {
+    global ShownForWork
+    SetWorking(false)
+    if ShownForWork && !opened && Visible && !Broken
+        ToggleVisible()
+    ShownForWork := false
+}
+
+SetWorking(on) {
+    global Working := on
+    SetTimer(StopWorking, on ? -WorkMaxMs : 0)
+    SendState()
+}
+
+StopWorking() {
+    Log("Carregando há tempo demais, a animação parou")
+    SetWorking(false)
 }
 
 ; ============================== CONVERSA ==============================
@@ -441,6 +480,8 @@ CheckOutline() {
     static failures := 0
     if !Smooth || !Visible || !Ready || OutlineSeen
         return
+    if Working   ; the look below lets captures see the capsule for an instant, and the helper may be reading the screen
+        return SetTimer(CheckOutline, -3000)
     if VerCompare(A_OSVersion, "10.0.19041") < 0
         return EdgeNote := "sem conferência neste Windows"
     before := 0, DllCall("GetWindowDisplayAffinity", "ptr", Win.Hwnd, "uint*", &before)

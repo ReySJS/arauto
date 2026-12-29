@@ -20,8 +20,9 @@ DiagnosticText() {
         . "Caminho: " last.Get("Caminho", "nenhum") "`n`n"
         . "Nomes de botões do app do Claude:`n"
     names := ReadPairs(CentralNamesFile)
+    same := Map()
     for moment, found in names
-        text .= "- " moment ": " found "`n"
+        text .= "- " moment ": " (same.Has(found) ? "igual a " same[found] : found) "`n", same[found] := moment
     if !names.Count
         text .= "- nenhum guardado`n"
     return DiagnosticRedact(text)

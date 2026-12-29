@@ -6,15 +6,16 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent;user-selec
 canvas{display:block;position:absolute;left:0;top:0}
 </style></head><body><canvas id="holo" role="img" aria-label="Holograma do Claude"></canvas>
 <script>
-/* h.set(state, level)  state: 'idle'|'listening'|'thinking'|'speaking', level: 0..1 */
+/* h.set(state, level)  state: 'idle'|'listening'|'thinking'|'speaking'|'loading', level: 0..1 */
 function createHologram(canvas, {color = '#3db4ff', size = 180, reducedMotion, ratio, detail = {shell: 130, core: 26, dot: 1}, onFrame} = {}) {
-  const TAU = Math.PI * 2, FPS = {idle: 12, listening: 30, thinking: 30, speaking: 30};
+  const TAU = Math.PI * 2, FPS = {idle: 12, listening: 30, thinking: 30, speaking: 30, loading: 30};
   const LOOK = {
     //          light     spin       level reaction  wave direction  signals     line strength
     idle:      {glow: .34, spin: .05, react: 0,   dir: 0,  sig: 0,   line: .45},
     listening: {glow: .70, spin: .10, react: .45, dir: -1, sig: .12, line: .7},
     thinking:  {glow: .80, spin: .85, react: 0,   dir: 0,  sig: 1,   line: .9},
     speaking:  {glow: 1,   spin: .22, react: 1,   dir: 1,  sig: .35, line: 1},
+    loading:   {glow: 1,   spin: 1.8, react: 1,   dir: 1,  sig: .35, line: 1},   // speaking, spinning fast
   };
   const ctx = canvas.getContext('2d');
   const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
@@ -185,7 +186,7 @@ const COLORS = {
 };
 function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
   const TAU = Math.PI * 2, HIST = 64;
-  const NAMES = {idle: 'Repouso', listening: 'Ouvindo', thinking: 'Pensando', speaking: 'Falando'};
+  const NAMES = {idle: 'Repouso', listening: 'Ouvindo', thinking: 'Pensando', speaking: 'Falando', loading: 'Carregando'};
   const FONT = '600 13px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif';
   const calmQuery = matchMedia('(prefers-reduced-motion: reduce)');
   const ctx = canvas.getContext('2d'), orb = document.createElement('canvas');
@@ -236,7 +237,8 @@ function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
     if (smooth) { x.globalCompositeOperation = 'destination-in'; x.fillStyle = '#000'; x.fill(cut); }
   }
 
-  const calmLevel = () => state === 'speaking' ? .55 : state === 'listening' ? .35 : 0;
+  const look = () => state === 'loading' ? 'speaking' : state;   // around the sphere, loading looks like speaking
+  const calmLevel = () => look() === 'speaking' ? .55 : state === 'listening' ? .35 : 0;
   const at = k => calmQuery.matches ? calmLevel() * (.55 + .45 * Math.cos(k * 1.7)) : hist[Math.min(HIST - 1, Math.max(0, Math.round(k)))];
   const now = () => calmQuery.matches ? calmLevel() : level;
   const lamp = a => { ctx.globalAlpha = Math.max(0, Math.min(1, a)); };
@@ -300,7 +302,7 @@ function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
   function paint(t) {
     const dt = Math.min(.12, last ? (t - last) / 1000 : .033); last = t;
     const ease = 1 - Math.exp(-dt * 6);
-    for (const k in mix) mix[k] += ((k === state ? 1 : 0) - mix[k]) * ease;
+    for (const k in mix) mix[k] += ((k === look() ? 1 : 0) - mix[k]) * ease;
     level += (target - level) * (1 - Math.exp(-dt * (target > level ? 28 : 11)));
     if (!calmQuery.matches) { hist.copyWithin(1, 0); hist[0] = level; clock += dt; }
     draw();
@@ -344,7 +346,7 @@ function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
 
 const holo = createCapsule(document.getElementById('holo'));
 
-// Simulated voice, only for testing the states from the tray menu
+// Simulated voice, for loading and for testing the states from the tray menu
 let until = 0, syl = null, left = 0, fake = 0;
 function speech(t) {
   if (t > until) {
@@ -367,14 +369,14 @@ function arrange({capsule, width, height, pad, smooth, id}) {
   };
   requestAnimationFrame(wait);
 }
-// Message from holograma.ahk: {capsule, width, height, pad, smooth, id}, {color}, {state, level} or, for the test, {state, simulate: true}
+// Message from holograma.ahk: {capsule, width, height, pad, smooth, id}, {color}, {state, level} or, for loading and for the test, {state, simulate: true}
 function receive(message) {
   if (message.capsule) return arrange(message);
   if (message.color) return holo.setColor(message.color);
   const {state, level = 0, simulate = false} = message;
   clearInterval(fake); fake = 0;
   holo.set(state, level);
-  if (simulate && (state === 'listening' || state === 'speaking'))
+  if (simulate && (state === 'listening' || state === 'speaking' || state === 'loading'))
     fake = setInterval(() => { if (!document.hidden) holo.set(state, speech(performance.now() / 1000) * (state === 'listening' ? .75 : 1)); }, 33);
 }
 window.chrome?.webview?.addEventListener('message', e => receive(e.data));
