@@ -1,15 +1,33 @@
 <!-- Gerado de instalador/textos/README.modelo.md por instalador/gerar.py --textos. Edite o modelo, não este arquivo. -->
 # {NOME}
 
-Atalho e holograma para conversar por voz com o app do Claude no Windows. **Win+Alt+C** traz para a frente a sua Central, uma sessão fixa do Claude Code que conversa com você e alcança as suas outras sessões, ou a cria se ela não existir. No canto da tela, uma esfera de partículas acompanha a conversa: repouso, ouvindo, pensando e falando. Enquanto a Central abre, ela gira depressa.
+**Converse por voz com o app do Claude no Windows: um atalho abre a conversa e um holograma no canto da tela mostra o que está acontecendo.**
+
+![O holograma nas três cápsulas, passando por carregando, ouvindo, pensando, falando e repouso](docs/animacao.gif)
+
+**[Baixar o instalador](../../releases/latest)** · Windows 10 ou 11 de 64 bits · app do Claude em português · gratuito, licença MIT
 
 Projeto da comunidade, não oficial e sem vínculo com a Anthropic.
 
+## O que ele faz
+
+**Win+Alt+C** traz para a frente a sua Central, uma sessão fixa do Claude Code que conversa com você e alcança as suas outras sessões, ou a cria se ela não existir. No canto da tela, uma esfera de partículas acompanha a conversa: repouso, ouvindo, pensando e falando. Enquanto a Central abre, ela gira depressa.
+
+![Os cinco estados em cada cápsula: repouso, ouvindo, pensando, falando e carregando](docs/estados.png)
+
+São três cápsulas (pílula, escotilha e casulo) e cinco cores, à sua escolha no ícone perto do relógio.
+
+![As cinco cores: azul, dourado, verde, violeta e branco](docs/cores.png)
+
 ## Instalar
 
-1. Baixe o instalador na página de versões (Releases) e abra.
+1. Baixe o instalador na [página de versões](../../releases/latest) e abra. Ele ainda não tem assinatura digital, então o Windows pode avisar.
 2. Responda às perguntas: seu nome, o idioma e o jeito de falar. Só o nome é obrigatório.
-3. Aperte **Win+Alt+C** e converse. Na primeira vez a Central é criada: não mexa no mouse nem no teclado até aparecer o aviso.
+3. Aperte **Win+Alt+C** e converse. Na primeira vez a Central é criada: não mexa no mouse nem no teclado até aparecer o aviso. Essa criação automática ainda é nova: se ela parar, o aviso mostra como terminar pelo próprio app.
+
+<img src="docs/configurar.png" width="480" alt="Janela de configuração: nome, tratamento, idioma, jeito de falar, regras extras e duas opções desligadas">
+
+*A janela de configuração, com dados de exemplo. A imagem foi feita fora do Windows: fonte e bordas mudam um pouco.*
 
 Precisa do Windows 10 ou 11 de 64 bits e do app do Claude instalado, com a sua conta e o Claude Code na nuvem. Para atualizar, instale por cima: a configuração fica.
 
@@ -23,7 +41,7 @@ A Central nasce no ambiente de nuvem que o app do Claude já usa. Para escolher 
 
 ## Privacidade
 
-A sua configuração fica só no seu computador, em `%LOCALAPPDATA%\{PASTA}`, e nunca neste repositório. Atualizar e reinstalar não a apagam; a desinstalação pergunta antes. O programa lê os medidores de volume do Windows, sem abrir o microfone nem gravar áudio, e não envia nada por conta própria.
+A sua configuração fica só no seu computador, em `%LOCALAPPDATA%\{PASTA}`, e nunca neste repositório. Ao criar a Central, as respostas entram nas instruções que o app do Claude envia para ela. Atualizar e reinstalar não a apagam; a desinstalação pergunta antes. O programa lê os medidores de volume do Windows, sem abrir o microfone nem gravar áudio, e não envia nada por conta própria.
 
 Por padrão, a cápsula não aparece em prints nem em tela compartilhada. Para mudar, use `HideFromCapture` no topo do `app/holograma.ahk`.
 
