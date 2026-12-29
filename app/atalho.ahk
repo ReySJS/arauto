@@ -37,7 +37,7 @@ global CentralPickerTimeout   := 5000   ; seletor ou menu abrir/fechar
 global CentralSendTimeout     := 10000  ; botão de enviar ficar ativo depois de colar
 global CentralSessionTimeout  := 60000  ; página da sessão aparecer depois de enviar
 global CentralRenameTimeout   := 10000  ; título virar "Central"
-global CentralTitleStableMs   := 4000   ; o título tem de continuar "Central" por este tempo
+global CentralTitleStableMs   := 4000   ; o título tem de continuar "Central" por este tempo, contado enquanto ela é fixada
 global CentralVoiceTimeout    := 20000  ; botão de voz aparecer
 global CentralLinkOpenTimeout := 30000  ; link salvo abrir a Central
 global CentralHangUpTimeout   := 10000  ; chamada de voz terminar depois do clique
@@ -345,16 +345,35 @@ CentralCreate() {
         throw Error("Tentei enviar as instruções, mas não vi a sessão abrir.")
     CentralSessionSeen := true
 
-    CentralSetStep("4 · renomear para `"" CentralTitle "`"")
-    CentralRenameSession(hwnd)
+    ; O menu da sessão só existe depois do envio: no rascunho ainda não há sessão para ganhar nome ou ser fixada.
+    ; O título gerado pelo app pode chegar depois e sobrescrever o nome. Em vez de parar para vigiar, o programa fixa a sessão
+    ; e guarda o link nesse tempo, e confere o nome no fim.
+    named := A_TickCount, extras := {pinned: "", done: false, warning: ""}
+    loop 4 {
+        if !CentralIsTitle(WinGetTitle(hwnd)) {
+            ; Com uma "Central" já na barra lateral, o que mudou foi a sessão na tela: volta para ela, sem dar o nome a outra.
+            if A_Index > 1 && CentralFinder.SidebarRow(hwnd, CentralTitle) {
+                if !CentralOpenFromSidebar()
+                    throw Error("Outra sessão foi aberta no app enquanto eu terminava.")
+            } else {
+                CentralSetStep("4 · renomear para `"" CentralTitle "`"")
+                CentralRenameSession(hwnd)
+            }
+            named := A_TickCount
+        }
+        if !extras.done
+            CentralPinAndSaveLink(hwnd, extras)
+        CentralSetStep("4 · conferir o nome")
+        while (kept := CentralIsTitle(WinGetTitle(hwnd))) && A_TickCount - named < CentralTitleStableMs
+            Sleep(200)
+        if kept && extras.done
+            break
+        CentralNote("o nome na tela mudou")
+    }
+    if !kept
+        throw Error("O app trocou o nome da sessão depois que o mudei.")
     CentralForgetPending()
-
-    CentralSetStep("4 · fixar a Central")
-    warning := CentralPinSession(hwnd)
-
-    CentralSetStep("4 · guardar o link da Central")
-    linkWarning := CentralSaveLink(hwnd)
-    warning := warning && linkWarning ? warning " " linkWarning : warning linkWarning
+    warning := extras.warning
 
     CentralSetStep("5 · conferir a janela e o botão de voz")
     if !CentralFind()
@@ -488,7 +507,16 @@ CentralKindOf(hwnd, chip, name) {
         return kind != "" ? kind : from.Group(name)
     }
     ; "?" may be the list still appearing: a second look before settling for it
-    kind := list.Open(() => (seen := Look(list)) = "?" && !looks++ ? "" : seen)
+    First() {
+        seen := Look(list)
+        if seen != "" && seen != "?" || ++looks < 2
+            return seen = "?" ? "" : seen
+        ; the open list has other names and the way to all of them: waiting longer would not bring this one
+        return seen = "" && looks > 2 && list.Strong() && list.Exact("Ambientes").Length ? "?" : seen
+    }
+    kind := list.Open(First)
+    if kind = "?"
+        list.found := false, list.Save()   ; keeps what it had, for the diagnosis
     if (kind = "?" || kind = "") && list.Strong() && (more := list.Exact("Ambientes")).Length = 1
         && !(more[1].HasOwnProp("type") && more[1].type = 50009) {   ; 50009: that menu itself, already open
         CentralNote("procurar a nuvem em Ambientes")
@@ -570,21 +598,20 @@ CentralRenameSession(hwnd) {
         }
         Send("{Text}" CentralTitle)
         Send("{Enter}")
-        if !CentralWaitFor(() => CentralIsTitle(WinGetTitle(hwnd)), CentralRenameTimeout)
-            continue
-        ; O título gerado automaticamente pode chegar depois e sobrescrever o nome.
-        Sleep(CentralTitleStableMs)
-        if CentralIsTitle(WinGetTitle(hwnd))
+        if CentralWaitFor(() => CentralIsTitle(WinGetTitle(hwnd)), CentralRenameTimeout)
             return
     }
     throw Error("Não consegui mudar o nome da sessão.")
 }
 
-CentralSaveLink(hwnd) {
-    if item := CentralOpenSessionMenu(hwnd, CentralCopyLinkLabel) {
-        A_Clipboard := ""
-        item.list.Choose(item.target, CentralCopyLinkLabel, () => A_Clipboard != "")
-        if RegExMatch(A_Clipboard, CentralSessionLinkPattern, &m) {
+; canPin: o menu ainda oferece "Fixar"; "" quando ele não abriu.
+CentralSaveLink(hwnd, &canPin := "") {
+    canPin := ""
+    if item := CentralOpenSessionMenu(hwnd, CentralCopyLinkLabel, &canPin) {
+        A_Clipboard := "", m := ""
+        HasLink() => RegExMatch(A_Clipboard, CentralSessionLinkPattern, &m)   ; one read: a second one could come back empty
+        copied := item.list.Choose(item.target, CentralCopyLinkLabel, HasLink)
+        if copied && CentralIsTitle(WinGetTitle(hwnd)) {
             if FileExist(CentralLinkFile)
                 FileDelete(CentralLinkFile)
             FileAppend(m[0], CentralLinkFile, "UTF-8-RAW")
@@ -595,24 +622,38 @@ CentralSaveLink(hwnd) {
     return "Não consegui guardar o link dela; se um dia o programa não a achar, abra-a no app antes de apertar Win+Alt+C."
 }
 
-; Fixa a sessão pelo menu ⋯ e confere: no menu reaberto, a linha "Fixar" não aparece mais.
-; Devolve "" ou um aviso (não fixar não impede o uso da Central).
-CentralPinSession(hwnd) {
-    if !item := CentralOpenSessionMenu(hwnd, CentralPinLabel)
-        return "Não consegui fixá-la na barra lateral; se quiser, escolha `"" CentralPinLabel "`" nos três pontos ao lado do título."
-    item.list.Choose(item.target, CentralPinLabel, () => !item.list.Strong())
-    check := CentralOpenSessionMenu(hwnd, CentralRenameLabel, &canPin)  ; "Mudar o nome" prova que o menu abriu
-    if check
-        check.list.Close()
-    if !check || canPin
-        return "Não consegui confirmar que ela ficou fixada."
-    return ""
+; Fixa a sessão pelo menu ⋯ e guarda o link. O menu aberto para copiar o link também confere se fixou: nele, a linha
+; "Fixar" não aparece mais. extras lembra o que já foi feito: se o nome na tela mudar no meio, nada mais é acionado, e quem
+; chama tenta o resto de novo. O aviso em extras.warning não impede o uso da Central.
+CentralPinAndSaveLink(hwnd, extras) {
+    Here() => CentralIsTitle(WinGetTitle(hwnd))
+    if extras.pinned = "" {
+        CentralSetStep("4 · fixar a Central")
+        item := CentralOpenSessionMenu(hwnd, CentralPinLabel)
+        if !Here() {
+            if item
+                item.list.Close()
+            return
+        }
+        if item
+            item.list.Choose(item.target, CentralPinLabel, () => !item.list.Strong())
+        extras.pinned := item ? "acionado" : "não"
+    }
+    CentralSetStep("4 · guardar o link da Central")
+    warning := CentralSaveLink(hwnd, &canPin)
+    if !Here()
+        return
+    if extras.pinned = "não"
+        pinWarning := "Não consegui fixá-la na barra lateral; se quiser, escolha `"" CentralPinLabel "`" nos três pontos ao lado do título."
+    else
+        pinWarning := canPin == false ? "" : "Não consegui confirmar que ela ficou fixada."   ; "": the menu did not open
+    extras.warning := pinWarning && warning ? pinWarning " " warning : pinWarning warning, extras.done := true
 }
 
 ; Abre o menu ⋯ da sessão e devolve {list, target} com o item pedido, ou false com o menu fechado.
 ; canPin: a mesma leitura achou "Fixar", ou seja, a sessão ainda não está fixada.
 CentralOpenSessionMenu(hwnd, label, &canPin := false) {
-    if !button := CentralFinder.SessionMenu(hwnd)
+    if !button := CentralWaitFor(() => CentralFinder.SessionMenu(hwnd), 3000)   ; the page may be redrawing the title
         throw Error("Não achei os três pontos ao lado do título da sessão.")
     list := CentralList(hwnd, button, "menu_da_sessao")
     if items := list.Open(() => (found := list.Labels([label, CentralPinLabel])).Has(label) ? found : "") {
