@@ -52,5 +52,5 @@ DESINSTALAR
 A desinstalação pergunta antes de apagar a sua configuração.
 
 SE O WINDOWS BLOQUEAR
-Não desligue a proteção do Windows. Baixe só da página oficial do projeto,
-confira o SHA-256 publicado e prefira o pacote portátil.
+Não desligue a proteção do Windows. Baixe só da página oficial do projeto
+e confira o SHA-256 publicado nela.

@@ -23,3 +23,8 @@ Microsoft Edge WebView2 (WebView2Loader.dll)
 Inno Setup (usado só para montar o instalador)
   Copyright 1997-2026 Jordan Russell, partes copyright 2000-2026 Martijn Laan.
   https://jrsoftware.org/
+
+Imagens da pasta imagens (voz.png, menu.png e barra.png)
+  Recortes de até 20 por 18 pixels com ícones de botões do app do Claude. Servem
+  só para o programa reconhecer esses botões na tela. Este projeto não reivindica
+  direitos sobre os ícones e não tem vínculo com a Anthropic.
