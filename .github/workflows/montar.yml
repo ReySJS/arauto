@@ -199,6 +199,7 @@ jobs:
 
           # A primeira versão, configurada como se usava nela: com o código do ambiente. A nova entra por cima, com ela aberta
           Remove-Item $dados -Recurse -Force
+          New-Item $dados -ItemType Directory | Out-Null
           Rodar $primeira instalar-primeira
           Start-Sleep 5
           Conferir ((Get-Item "$app\$env:EXE.exe").VersionInfo.FileVersion -match '^0\.0\.1') 'primeira versão instalada'
@@ -214,6 +215,13 @@ jobs:
           $a = Start-Process "$app\$env:EXE-auxiliar.exe" conferir -PassThru
           Conferir ($a.WaitForExit(30000) -and $a.ExitCode -eq 0) 'a versão nova aceita a configuração da primeira'
           Desinstalar desinstalar-no-fim
+
+          # Quem nunca usou nada disso: nenhuma pasta de dados antes de abrir
+          Remove-Item $dados, "$env:LOCALAPPDATA\Holograma" -Recurse -Force
+          Rodar $setup instalar-do-zero
+          $p = Abrir 'Janela de configuração aberta'
+          Desinstalar desinstalar-do-zero
+          Conferir ($p.WaitForExit(5000)) 'instala, abre e sai num computador sem dados anteriores'
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
