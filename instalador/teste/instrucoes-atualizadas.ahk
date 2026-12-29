@@ -19,7 +19,7 @@ Check(ok, what) {
 }
 old := CentralComposePrompt(answers, CentralOldPromptModel), new := CentralComposePrompt(answers)
 Check(old != "" && old != new, "os dois modelos deveriam ser diferentes")
-Check(InStr(new, "Eu ouço, não leio") && !RegExMatch(new, "\{[A-Z]+\}"), "falta a regra nova ou sobrou um campo por preencher")
+Check(InStr(new, "Eu ouço, não leio") && InStr(new, "avisar a Central por mensagem") && !RegExMatch(new, "\{[A-Z]+\}"), "falta a regra nova ou sobrou um campo por preencher")
 
 CentralWritePrompt(old, false)
 Check(CentralLoadConfig().prompt == StrReplace(new, "`n", "`r`n"), "as instruções do modelo antigo não foram atualizadas")
