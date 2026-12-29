@@ -110,13 +110,14 @@ SaveSettings() {
 
     if problem != "" {
         ShowAdvanced(true)
-        return MsgBox(problem, ProductName, "Icon!")
+        return Tell("Confira o ambiente", problem)
     }
     if prompt = "" && !handmade
-        return MsgBox("Falta o seu nome.", ProductName, "Icon!")
+        return Tell("Falta o seu nome", "É com ele que a Central vai tratar você. O resto pode ficar como está.")
     if handmade && changed
-        changed := MsgBox("As instruções da Central (prompt.txt) foram escritas à mão.`n`nTrocar pelas montadas com estas respostas? "
-            . "Em `"Sim`", as atuais ficam guardadas em prompt-anterior.txt.`nEm `"Não`", nada muda nelas: as respostas e as regras extras novas não entram.", ProductName, "YesNo Icon? Default2") = "Yes"
+        changed := AskPerson("Trocar as instruções da Central?", "As atuais (prompt.txt) foram escritas à mão.`n`n"
+            . "Se trocar pelas montadas com estas respostas, elas ficam guardadas em prompt-anterior.txt. Se deixar como estão, as respostas e as regras extras novas não entram.",
+            [["Trocar", "Yes"], ["Deixar como estão", "No"]], {safe: 2, owner: SettingsWindow}) = "Yes"
 
     first := !before.Has("Nome")
     values["LigarVoz"] := SettingsFields["LigarVoz"].Value
@@ -129,7 +130,7 @@ SaveSettings() {
         if changed || !hasPrompt
             CentralWritePrompt(prompt, handmade)
     } catch as err
-        return MsgBox("Não consegui gravar a configuração.`n`n" err.Message, ProductName, "Icon!")
+        return Tell("Não consegui gravar a configuração", err.Message, true)
     if SettingsFields["Iniciar"].Value != StartsWithWindows()
         SetStartWithWindows(SettingsFields["Iniciar"].Value)
     MarkProgramItems()
@@ -137,7 +138,9 @@ SaveSettings() {
     Log("Configuração gravada")
     if !first
         return TrayTip("Pronto. Win+Alt+C abre a sua Central.", ProductName, 1)
-    if MsgBox("Tudo pronto.`n`nPara conversar, aperte Win+Alt+C: a sua Central abre no app do Claude. Na primeira vez ela é criada: não mexa no mouse nem no teclado até aparecer o aviso de que ficou pronta.`n`n"
-        . "Quer abrir agora?", ProductName, "YesNo Iconi") = "Yes"
+    if AskPerson("Tudo pronto", "Para conversar, aperte Win+Alt+C: a sua Central abre no app do Claude. Na primeira vez ela é criada: não mexa no mouse nem no teclado até aparecer o aviso de que ficou pronta.`n`n"
+        . "Quer abrir agora?", [["Abrir agora", "Yes"], ["Depois", "No"]]) = "Yes"
         OpenCentral(true)
+
+    Tell(title, text, trouble := false) => AskPerson(title, text, [["Entendi", ""]], {owner: SettingsWindow, trouble: trouble})
 }

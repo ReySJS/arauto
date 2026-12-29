@@ -16,6 +16,7 @@ global StartKey := "HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
 #Include "diagnostico.ahk"
 #Include "medidor.ahk"
 #Include "holograma.ahk"
+#Include "janela-pergunta.ahk"
 #Include "janela-configuracao.ahk"
 
 Hotkey("#!c", OpenCentral)
@@ -92,7 +93,7 @@ OpenCentral(agreed := "", *) {
     catch as err {
         EndWork(false)
         Log("Auxiliar não abriu: " err.Message)
-        return MsgBox("Não consegui abrir a parte que cuida da Central.`n`n" err.Message, ProductName, "Icon!")
+        return AskPerson("Não abriu", "Não consegui abrir a parte que cuida da Central.`n`n" err.Message, [["Fechar", ""]], {trouble: true})
     }
     DllCall("AllowSetForegroundWindow", "uint", pid)
     HelperHandle := DllCall("OpenProcess", "uint", 0x101000, "int", 0, "uint", pid, "ptr")   ; query, wait

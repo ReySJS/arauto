@@ -189,7 +189,7 @@ SaveChoice(name, items, label) {
 
 ToggleVisible(*) {
     if Broken
-        return MsgBox("O holograma parou. Para voltar com ele, clique em Sair e abra o programa de novo.", ProductName, "Icon!")
+        return AskPerson("O holograma parou", "Para voltar com ele, clique em Sair e abra o programa de novo.", [["Fechar", ""]], {trouble: true})
     global Visible := !Visible, ShownForWork := false
     RefreshTray()
     if !Ready

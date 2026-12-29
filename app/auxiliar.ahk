@@ -19,6 +19,7 @@
 #Include "botoes.ahk"
 #Include "acessibilidade.ahk"
 #Include "lista.ahk"
+#Include "janela-pergunta.ahk"
 #Include "atalho.ahk"
 
 global CentralLogFile := ProductData "\auxiliar.log"
@@ -46,8 +47,8 @@ HelperRun(task, voice) {
                 CentralTrail(hwnd ? "Pronto" : "A pessoa não quis criar")
                 CentralTellHologram(hwnd ? "pronto" : "parou")
                 if ready != ""   ; closes by itself, so it never holds the shortcut
-                    MsgBox(ready "`n`n" (voice ? "A voz já está ligada: pode falar." : "Para falar com ela, clique no botão de voz, à direita do campo de mensagem.")
-                        . "`n`nDaqui em diante, Win+Alt+C abre essa mesma sessão.", ProductName, "Iconi T60")
+                    AskPerson("A sua Central está pronta", (voice ? "A voz já está ligada: pode falar." : "Para falar com ela, clique no botão de voz, à direita do campo de mensagem.")
+                        . "`n`nDaqui em diante, Win+Alt+C abre essa mesma sessão." (ready = "pronta" ? "" : "`n`n" ready), [["Entendi", "Yes"]], {seconds: 60})
                 return hwnd ? 0 : 2
             case "conferir":
                 CentralPreflight()
@@ -74,23 +75,11 @@ HelperRun(task, voice) {
 
 ; O aviso de falha. Os botões de copiar deixam a janela aberta. Devolve true para tentar de novo.
 HelperNotice(text, withInstructions) {
-    again := false
-    window := Gui("+AlwaysOnTop -MinimizeBox", ProductName)
-    window.SetFont("s10", "Segoe UI")
-    window.MarginX := 20, window.MarginY := 16
-    window.AddText("w470", text)
-    button := window.AddButton("xm y+18 h30 Default", "Tentar de novo")
-    button.OnEvent("Click", (*) => (again := true, window.Destroy()))
+    Copied(ok) => ok ? "Copiado" : "Não copiou"
+    buttons := [["Tentar de novo", "again"], ["Copiar diagnóstico", () => Copied(CopyDiagnostic())], ["Fechar", ""]]
     if withInstructions
-        window.AddButton("x+8 hp", "Copiar as instruções").OnEvent("Click", (b, *) => Copied(b, HelperCopyPrompt()))
-    window.AddButton("x+8 hp", "Copiar diagnóstico").OnEvent("Click", (b, *) => Copied(b, CopyDiagnostic()))
-    window.AddButton("x+8 hp", "Fechar").OnEvent("Click", (*) => window.Destroy())
-    window.OnEvent("Escape", (*) => window.Destroy())
-    window.Show(), hwnd := window.Hwnd
-    WinWaitClose(hwnd)
-    return again
-
-    Copied(b, ok) => b.Text := ok ? "Copiado" : "Não copiou"
+        buttons.InsertAt(2, ["Copiar as instruções", () => Copied(HelperCopyPrompt())])
+    return AskPerson(CentralByHand() ? "Não criei a Central" : "Parei antes de terminar", text, buttons, {trouble: true}) = "again"
 }
 
 ; O principal cuida do holograma; estes números são os do ShowWork, no holograma.ahk.

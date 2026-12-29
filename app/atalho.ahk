@@ -50,7 +50,7 @@ global CentralCurrentStep := ""
 global CentralSessionSent := false
 global CentralSessionSeen := false  ; the session page was seen after sending
 global CentralCreating := false
-global CentralCreated := ""     ; com a Central recém-criada, o que dizer à pessoa no fim
+global CentralCreated := ""     ; com a Central recém-criada, "pronta" ou o que ficou faltando
 global CentralAgreed := false   ; a pessoa acabou de concordar com a criação, na janela da primeira vez
 global CentralPath := ""        ; passos e reservas usados, para o diagnóstico
 global CentralPendingFile := ProductData "\pendente.txt"   ; existe do envio até a sessão ganhar o nome
@@ -90,9 +90,10 @@ CentralShow(inCall := () => false) {
         }
         if FileExist(CentralPendingFile) {
             CentralSetStep("1 · há uma sessão criada sem o nome")
-            choice := CentralAsk("Da última vez criei uma sessão, mas não consegui dar a ela o nome Central.`n`n"
+            choice := CentralAsk("Falta dar o nome à sua Central", "Da última vez criei uma sessão, mas não consegui dar a ela o nome Central.`n`n"
                 . "No app do Claude, abra essa sessão (deve ser a mais recente), clique nos três pontos ao lado do título, escolha `"" CentralRenameLabel
-                . "`" e escreva Central. Depois clique em Sim.`n`nSim: já dei o nome.`nNão: essa sessão não existe, crie outra.", "YesNoCancel Icon?")
+                . "`" e escreva Central. Depois clique em `"Já dei o nome`".`n`nSe essa sessão não existe mais, crio outra.",
+                [["Já dei o nome", "Yes"], ["Criar outra", "No"], ["Cancelar", "Cancel"]])
             if choice = "Cancel"
                 return 0
             if choice = "Yes" {
@@ -112,7 +113,7 @@ CentralShow(inCall := () => false) {
         CentralBanner(true)
         warnings := CentralCreate()
         CentralCreating := false
-        CentralCreated := "A sua Central está pronta." (warnings ? "`n`n" warnings : "")
+        CentralCreated := warnings ? warnings : "pronta"
         return CentralFind()
     } finally {
         CentralBanner(false)
@@ -226,15 +227,18 @@ CentralTryOpenSaved() {
 CentralAskCreate(state) {
     switch state {
         case "none":
-            msg := "Vou criar a sua Central no app do Claude. Pode ser?`n`n"
-                . "Se você já tem uma, clique em Não, abra-a no app e aperte Win+Alt+C de novo."
+            title := "Criar a sua Central?"
+            msg := "Vou criar a sua Central no app do Claude.`n`n"
+                . "Se você já tem uma, clique em `"Agora não`", abra-a no app e aperte Win+Alt+C de novo."
         case "notfound":
-            msg := "Não achei mais a sua Central: ela pode ter sido apagada ou estar com outro nome.`n`nCriar uma nova?`n`n"
-                . "Se ela ainda existe, clique em Não, abra-a no app, mude o nome para Central e aperte Win+Alt+C de novo."
+            title := "Criar uma Central nova?"
+            msg := "Não achei mais a sua Central: ela pode ter sido apagada ou estar com outro nome.`n`n"
+                . "Se ela ainda existe, clique em `"Agora não`", abra-a no app, mude o nome para Central e aperte Win+Alt+C de novo."
         case "arquivada":
-            msg := "A sua Central está arquivada. Criar uma nova?"
+            title := "Criar uma Central nova?"
+            msg := "A sua Central está arquivada."
     }
-    return CentralAsk(msg, "YesNo Icon?" (state = "none" ? "" : " Default2")) = "Yes"
+    return CentralAsk(title, msg, [["Criar a Central", "Yes"], ["Agora não", "No"]], state = "none" ? 1 : 2) = "Yes"
 }
 
 ; ---------- criar ----------
@@ -257,7 +261,8 @@ CentralEndCall(inCall) {
     if !Talking()
         return true
     CentralSetStep("1 · há uma conversa por voz em andamento")
-    if CentralAsk("Há uma conversa por voz em andamento no app do Claude. Para criar a Central nova, preciso encerrar essa conversa.`n`nEncerrar e continuar?", "YesNo Icon?") != "Yes"
+    if CentralAsk("Encerrar a conversa por voz?", "Há uma conversa por voz em andamento no app do Claude. Para criar a Central nova, preciso encerrá-la.",
+        [["Encerrar e continuar", "Yes"], ["Agora não", "No"]]) != "Yes"
         return false
     if button := HangUp()
         CentralFinder.Press(button)
@@ -465,13 +470,14 @@ CentralPrepareByName(hwnd, voice, name) {
         ask := "sem prova"
     if (ask || visual || name != "" && label != name) && confirmed != shown "|" chip.full {
         question := ask = "sem prova"
-            ? "Falta só uma confirmação sua. A Central vai nascer no ambiente `"" shown "`"."
+            ? "A Central vai nascer no ambiente `"" shown "`"."
                 . (visual ? " Confira se é esse o que aparece na janela do Claude, embaixo do campo de mensagem, ao lado de `"" CentralZeroLabel "`"." : "") "`n`n"
                 . "Ele é de nuvem? Na lista de ambientes do app do Claude, os de nuvem têm o desenho de uma nuvem ao lado do nome.`n`n"
-                . "Sim: crio a Central agora.`nNão: não crio nada."
+                . "Se não for, ou se você não tiver certeza, não crio nada."
             : "Vou criar a Central no ambiente `"" shown "`", de nuvem.`n`nÉ esse o que aparece na janela do Claude, embaixo do campo de mensagem?"
         CentralBanner(false)   ; it says not to touch the mouse
-        answer := CentralAsk(question, "YesNo Icon?" (ask = "sem prova" ? " Default2" : ""))
+        answer := CentralAsk(ask = "sem prova" ? "Este ambiente é de nuvem?" : "É este o ambiente certo?", question,
+            [[ask = "sem prova" ? "É de nuvem, criar" : "É esse, criar", "Yes"], ["Não criar", "No"]], ask = "sem prova" ? 2 : 1)
         if answer != "Yes"
             throw Error("Você não confirmou o ambiente.")
         confirmed := shown "|" chip.full
@@ -667,9 +673,9 @@ CentralOpenSessionMenu(hwnd, label, &canPin := false) {
 ; ---------- utilitários ----------
 
 ; Uma pergunta: enquanto ela espera a pessoa, o holograma não mostra que está trabalhando.
-CentralAsk(text, options) {
+CentralAsk(title, text, buttons, safe := 1) {
     CentralTellHologram("pessoa")
-    answer := MsgBox(text, ProductName, options)
+    answer := AskPerson(title, text, buttons, {safe: safe})
     CentralTellHologram("trabalhando")
     return answer
 }
@@ -697,8 +703,7 @@ CentralByHand() => CentralCreating && !CentralSessionSent
 CentralFailureText(e) {
     text := e.Message
     if CentralByHand() {
-        text := "Não criei a Central. " text
-            . "`n`nTente de novo ou crie pelo próprio app do Claude:`n"
+        text .= "`n`nTente de novo ou crie pelo próprio app do Claude:`n"
             . "1. Abra uma sessão nova do Claude Code e escolha um ambiente de nuvem, sem repositório.`n"
             . "2. Clique em `"Copiar as instruções`" aqui embaixo, cole no campo de mensagem e envie.`n"
             . "3. Clique nos três pontos ao lado do título, escolha `"" CentralRenameLabel "`" e escreva Central.`n`n"
