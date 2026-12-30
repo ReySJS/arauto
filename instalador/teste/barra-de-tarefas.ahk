@@ -77,12 +77,7 @@ CheckBar() {
     Note("esfera " Shades(s.x + 4, s.y + 4, s.h - 8, s.h - 8).text "; texto " Shades(s.x + s.h, s.y + 6, 70, s.h - 12).text "; barra vazia " Format("{:06X}", Dot(s.x + s.w + 3, s.cy)))
 
     key := "HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", theme := RegRead(key, "SystemUsesLightTheme", 0)
-    for light in [1, 0, 1] {
-        RegWrite(light, "REG_DWORD", key, "SystemUsesLightTheme"), DllCall("SendMessageTimeout", "ptr", 0xFFFF, "uint", 0x1A, "ptr", 0, "str", "ImmersiveColorSet", "uint", 2, "uint", 3000, "ptr*", 0)
-        Expect("tema " (light ? "claro" : "escuro") ": muda sem reabrir", WaitUntil(() => !!InStr(Layout, " clara") = light, 8000), true), Sleep(1500)
-        words := Shades(s.x + s.h, s.y + 6, 70, s.h - 12), Note("texto no tema " (light ? "claro: " : "escuro: ") words.text ", barra " Format("{:06X}", Dot(s.x + s.w + 3, s.cy)))
-        Expect("e o texto se lê", light ? words.low < 80 : words.high > 200, true), Photo("barra-" (light ? "clara" : "escura") ".png", 0, s.y - 40, A_ScreenWidth, s.h + 60)
-    }
+    CheckTheme(1), CheckTheme(0), CheckTheme(1)
     RegWrite(theme, "REG_DWORD", key, "SystemUsesLightTheme"), DllCall("SendMessageTimeout", "ptr", 0xFFFF, "uint", 0x1A, "ptr", 0, "str", "ImmersiveColorSet", "uint", 2, "uint", 3000, "ptr*", 0), Sleep(1500)
 
     for one in [[0, 0], [1, 0], [0, 1], [1, 1]] {
@@ -122,6 +117,13 @@ CheckBar() {
     Expect("o Explorer reabre a barra", WaitUntil(() => BarWindow() && BarWindow() != old, 25000), true)
     Expect("e o holograma volta para ela", WaitUntil(() => Where = "taskbar" && !BarHidden && AboveBar(), 25000), true), Sleep(3500), Describe(), CheckPlace("depois do Explorer")
     s := Spot(), Photo("barra-depois.png", 0, s.y - 40, A_ScreenWidth, s.h + 60)
+
+    CheckTheme(light) {
+        RegWrite(light, "REG_DWORD", key, "SystemUsesLightTheme"), DllCall("SendMessageTimeout", "ptr", 0xFFFF, "uint", 0x1A, "ptr", 0, "str", "ImmersiveColorSet", "uint", 2, "uint", 3000, "ptr*", 0)
+        Expect("tema " (light ? "claro" : "escuro") ": muda sem reabrir", WaitUntil(() => !!InStr(Layout, " clara") = light, 8000), true), Sleep(1500)
+        words := Shades(s.x + s.h, s.y + 6, 70, s.h - 12), Note("texto no tema " (light ? "claro: " : "escuro: ") words.text ", barra " Format("{:06X}", Dot(s.x + s.w + 3, s.cy)))
+        Expect("e o texto se lê", light ? words.low < 80 : words.high > 200, true), Photo("barra-" (light ? "clara" : "escura") ".png", 0, s.y - 40, A_ScreenWidth, s.h + 60)
+    }
 }
 
 Describe() {

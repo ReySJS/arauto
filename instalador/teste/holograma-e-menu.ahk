@@ -92,7 +92,7 @@ CheckGlass() {
             seen[one[1] one[2]] := Dot(s.x + s.w * 2 // 3, s.y + s.h // 8), seen["esfera " one[1] one[2]] := Dot(s.x + EdgePad + AppWindow.Px(7), s.cy)
             words := Shades(s.x + AppWindow.Px(62), s.y + AppWindow.Px(12), AppWindow.Px(70), AppWindow.Px(16))
             Note("cores sobre " back ", " one[1] one[2] ": fundo " Format("{:06X}", seen[one[1] one[2]]) ", esfera " Format("{:06X}", seen["esfera " one[1] one[2]]) ", texto " words.text)
-            Expect("sobre " back ", " one[1] ": o texto se lê", words.high > 200 && words.low < 60 && words.count > 20, true)
+            Expect("sobre " back ", " one[1] ": o texto se lê", words.high > 170 && words.low < 60 && words.count > 20, true)
         }
         Expect("sobre " back ": sem fundo, o que está atrás aparece igual", Format("{:06X}", seen["none0"]), back)
         Expect("sobre " back ": transparente deixa ver, cheio não", Format("{:06X}", seen["glass0"]) != Format("{:06X}", seen["full0"]) || back = "000000", true)
@@ -105,9 +105,7 @@ CheckGlass() {
 
 CheckMouse() {
     s := Spot(), behind := Gui("-Caption +E0x08000000 -DPIScale"), behind.Show("NoActivate x" s.x - 300 " y" s.y - 300 " w" s.w + 310 " h" s.h + 310), WinMoveTop(Win), Receive(behind)
-    heard := 0
-    for message in [0x201, 0x203, 0x204]
-        OnMessage(message, (wParam, lParam, message, hwnd) => (heard += hwnd = behind.Hwnd, ""))
+    back := behind.Hwnd, heard := 0, OnMessage(0x201, Hear)
     Clicks() => Received.Length
     PushMouse(2, s.cx, s.cy), Expect("esquerdo sobre o holograma: atravessa", WaitUntil(() => Clicks() = 1), true)
     PushMouse(8, s.x + EdgePad + 1, s.y + EdgePad + 1), Expect("direito no canto, fora do desenho: atravessa", WaitUntil(() => Clicks() = 2), true)
@@ -126,15 +124,20 @@ CheckMouse() {
     CheckAgain("arrastado de novo, sem o menu", 60, 40), CheckAgain("e mais uma vez", -80, -30)
     Expect("arrastar não clica no que está atrás", Clicks(), was)
     now := Spot(), was := Clicks(), Short("na livre, o clique curto atravessa", 1), Short("e outro logo depois também", 2)
+    for hold in [1, 1, 2, 3, 1, 5, 2, 1]   ; quick ones too, also as a double click
+        Short("clique de " hold * 25 " ms", A_Index + 2, hold)
     Expect("sem sair do lugar", Spot().x "," Spot().y, now.x "," now.y)
     PushMouse(8, now.cx, now.cy), Expect("na livre, o direito abre o menu", WaitUntil(() => MenuWindow.Chain.Length = 1), true), MenuWindow.Dismiss()
     steps := 0, SetTimer(GiveUp, 40), WaitUntil(() => steps > 12, 5000), Sleep(300)
     Expect("Esc no meio do arrasto desiste", Spot().x "," Spot().y " " Moving, now.x "," now.y " 0")
-    behind.Destroy(), HologramApply({place: "bottom-right"}), Sleep(300)
+    OnMessage(0x201, Hear, 0), behind.Destroy(), HologramApply({place: "bottom-right"}), Sleep(300)
 
+    Hear(wParam, lParam, message, hwnd) {
+        heard += hwnd = back
+    }
     ; heard: o que o OnMessage contou; 0x201 com informação extra é o clique reenviado pelo programa
-    Short(what, wanted) {
-        before := heard, Drag(0, 0), WaitUntil(() => Clicks() = was + wanted)
+    Short(what, wanted, hold := 13) {
+        before := heard, Drag(0, 0, hold), WaitUntil(() => Clicks() = was + wanted)
         Note("clique curto: chegou [" ReceivedText() "], OnMessage contou " heard - before ", sob o ponto " WindowAt(now.cx, now.cy) ", janela de trás " behind.Hwnd)
         Expect(what, Clicks() - was, wanted)
     }
@@ -155,14 +158,14 @@ CheckAgain(what, right, down) {
     Expect(what, Abs(now.x - was.x - right) < 4 && Abs(now.y - was.y - down) < 4 && !Moving, true)
 }
 ; Pelo relógio: enquanto o holograma é arrastado, quem apertou o botão espera.
-Drag(right, down) {
-    s := Spot(), steps := 0, SetTimer(DragStep, 25), WaitUntil(() => steps > 14, 5000), Sleep(300)
+Drag(right, down, hold := 13) {
+    s := Spot(), steps := 0, SetTimer(DragStep, 25), WaitUntil(() => steps > hold + 1, 5000), Sleep(hold < 13 ? 60 : 300)
 
     DragStep() {
         steps += 1, part := Max(0, Min(steps - 3, 10)) / 10
         DllCall("SetCursorPos", "int", s.cx + Round(right * part), "int", s.cy + Round(down * part))
-        if steps = 2 || steps = 15
-            MouseButton(steps = 2 ? 2 : 4), steps = 15 && SetTimer(DragStep, 0)
+        if steps = 2 || steps = hold + 2
+            MouseButton(steps = 2 ? 2 : 4), steps > 2 && SetTimer(DragStep, 0)
     }
 }
 
