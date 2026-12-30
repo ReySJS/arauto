@@ -34,7 +34,8 @@ No ícone perto do relógio também ficam:
 - A cápsula, a cor, o tamanho e a posição do holograma, e os medidores de som.
 Em "Configurar…", o botão Cores muda a cor das janelas e do holograma, juntas
 ou separadas, e o fundo das janelas (branco, creme ou grafite). No fim da janela
-ficam a versão instalada e "Procurar atualização agora".
+ficam a versão instalada e "Procurar atualização agora". Havendo uma nova,
+"Atualizar agora" baixa, confere, instala por cima e abre de novo.
 
 PRECISA DE
 - Windows 10 ou 11 de 64 bits, com o Microsoft Edge WebView2 Runtime (já vem
@@ -47,8 +48,11 @@ PRIVACIDADE
 Quem conversa pela internet é o app do Claude. Por conta própria, o programa só
 pergunta ao GitHub qual é a última versão: uma vez por dia, depois de
 configurado. A pergunta não leva nada seu; como em qualquer acesso à internet, o
-GitHub vê o seu endereço (IP). Nada é baixado nem instalado sozinho. Para
-desligar, desmarque "Avisar quando houver versão nova" em "Configurar…".
+GitHub vê o seu endereço (IP). Com versão nova, "Configurar…" também lê do
+GitHub o que mudou, e o instalador só é baixado se você clicar em "Atualizar
+agora". Antes de instalar, o programa confere o tamanho e a soma do arquivo que
+o GitHub informa. Para desligar o aviso, desmarque "Avisar quando houver versão
+nova" em "Configurar…".
 O holograma lê só os medidores de volume do Windows, sem abrir o microfone nem
 gravar áudio. Para achar botões, o atalho lê os nomes deles e
 partes da janela do Claude com recursos do próprio Windows, e apaga o texto lido
