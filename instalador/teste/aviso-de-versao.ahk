@@ -15,7 +15,7 @@ At(answer) {
     global UpdateAddress := "http://127.0.0.1:" A_Args[1] "/" answer
 }
 Row() => StrReplace(SettingsFields["Versao"].Text, "`n", " / ")
-Click() => (SendMessage(0xF5, 0, 0, SettingsFields["Procurar"]), Sleep(50))   ; BM_CLICK, and the time for it to be handled
+Click() => (Press(SettingsFields["Procurar"].Hwnd), Sleep(50))   ; the time for it to be handled
 Beat() {
     global WorstBeat := Max(WorstBeat, A_TickCount - LastBeat), LastBeat := A_TickCount
 }

@@ -22,7 +22,7 @@ CHANGES = """# Mudanças
 ## 0.1.4 - 2026-12-30
 - Ponto velho.
 """
-PARTS = ["Textos", "Novidades", "SemNovidades", "NaoSalvo", "Ocupada", "Trava", "Retomar", "Cancelar", "SomaErrada", "Cortado", "Queda", "Grande", "Recusado", "SemSoma", "OutroArquivo", "Rascunho",
+PARTS = ["Textos", "Novidades", "SemNovidades", "NaoSalvo", "Ocupada", "Trava", "Retomar", "Cancelar", "Montando", "SomaErrada", "Cortado", "Queda", "Grande", "Recusado", "SemSoma", "OutroArquivo", "Rascunho",
          "SemDetalhes", "SemDisco", "InstaladorFalha", "NaoAbre"]
 
 

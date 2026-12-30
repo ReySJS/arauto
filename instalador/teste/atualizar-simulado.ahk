@@ -12,14 +12,14 @@ UpdateInstalled := "0.1.4", UpdateFound := "0.1.6"
 WritePairs(CentralConfigFile, Map("Nome", "Pessoa de Teste"))
 global Answered := []
 Part := A_Args[2]
-if Part ~= "^(Textos|Novidades|SemNovidades|NaoSalvo|Ocupada|Trava|Retomar|Cancelar)$"
+if Part ~= "^(Textos|Novidades|SemNovidades|NaoSalvo|Ocupada|Trava|Retomar|Cancelar|Montando)$"
     %Part%()
 else
     Falha(Part)
 ExitApp(Bad ? 1 : 0)
 
 Notice() => StrReplace(SettingsFields["Aviso"].Text, "`n", " / ")
-Click(key) => (SendMessage(0xF5, 0, 0, SettingsFields[key]), Sleep(50))   ; BM_CLICK
+Click(key) => (Press(SettingsFields[key].Hwnd), Sleep(50))
 Wait(ready, seconds := 30) {
     limit := A_TickCount + seconds * 1000
     while !(ok := ready()) && A_TickCount < limit
@@ -35,15 +35,15 @@ Left() {   ; what stayed in the folder
 Last() => Said.Length ? Said[Said.Length] : ""
 ; Aperta um botão de uma pergunta quando ela aparecer, até ela fechar
 Answer(title, button) {
-    seen := 0, SetTimer(Press, 200)
-    Press() {
+    seen := 0, SetTimer(Look, 200)
+    Look() {
         if seen && !WinExist("ahk_id " seen)
-            return (SetTimer(Press, 0), Answered.Push(title))
+            return (SetTimer(Look, 0), Answered.Push(title))
         if !seen := WinExist(title " ahk_pid " ProcessExist())
             return
         for control in WinGetControlsHwnd(seen)
             if WinGetClass(control) = "Button" && ControlGetText(control) = button   ; the same text is also in a hidden label
-                return (WinActivate(seen), SendMessage(0xF5, 0, 0, control))
+                return Press(control)
     }
 }
 
@@ -86,6 +86,15 @@ Cancelar() {
     Beat() {
         worst := Max(worst, A_TickCount - last), last := A_TickCount
     }
+}
+
+; O andamento chega a qualquer momento, também com a janela pela metade, abrindo ou fechando
+Montando() {
+    calls := 0, SetTimer(Tell, 1)
+    loop 15
+        ShowSettings(), Sleep(40), CloseSettings(), Sleep(10)
+    SetTimer(Tell, 0), Expect("a janela abre e fecha com o andamento chegando", calls > 0 && !SettingsWindow, true)
+    Tell() => (calls++, UpdateShown())
 }
 
 ; Conferido, o arquivo não pode ser mudado, trocado nem apagado até o instalador abrir

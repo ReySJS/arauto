@@ -43,3 +43,6 @@ Expect(what, got, wanted) {
     global Bad += got != wanted
     FileAppend((got = wanted ? "ok: " what : "FALHOU: " what ": veio [" got "], esperava [" wanted "]") "`n", "*", "UTF-8")
 }
+
+; Aperta um botão, com a janela na frente ou não: o Windows pode ignorar o BM_CLICK numa janela inativa, e os testes rodam juntos.
+Press(button) => SendMessage(0x111, DllCall("GetDlgCtrlID", "ptr", button), button, , DllCall("GetParent", "ptr", button, "ptr"))   ; WM_COMMAND, BN_CLICKED

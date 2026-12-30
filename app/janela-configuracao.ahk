@@ -5,6 +5,7 @@
 ; recolhida. Um prompt.txt feito à mão só é trocado se a pessoa disser que sim.
 
 global SettingsWindow := 0, SettingsFields := Map()
+global SettingsReady := false                        ; every control is there. The download tells its progress at any moment
 ; The second column shows one of these at a time, or none: button key => {controls, panel}
 global SettingsSides := Map()
 global SettingsBefore := ""                           ; the answers when the window opened
@@ -14,6 +15,7 @@ ShowSettings(*) {
     global SettingsWindow, SettingsFields, SettingsLook
     if SettingsWindow
         return SettingsWindow.Show()
+    before := Critical("On")   ; nothing uses the window while it is half made
     saved := CentralSavedAnswers(), SettingsLook := SavedLook()
     for name in ["Cores", "Avancado", "Versao"]
         SettingsSides[name] := {controls: [], panel: 0}
@@ -52,12 +54,14 @@ ShowSettings(*) {
     for name in ["AmbienteDoApp", "AmbienteOutro"]
         SettingsFields[name].OnEvent("Click", (*) => MarkEnvironment())
     MarkEnvironment()
+    global SettingsReady := true
     ShowSide(UpdateFound != "" ? "Versao" : chosen ? "Avancado" : ""), UpdateShown()
     global SettingsBefore := SettingsNow()
 
     SettingsWindow.OnEvent("Close", CloseSettings), SettingsWindow.OnEvent("Escape", CloseSettings)
     SettingsWindow.Show("AutoSize Center")
     SettingsFields["Nome"].Focus()
+    Critical(before)
     Log("Janela de configuração aberta")
 
     Field(key, label) {
@@ -119,8 +123,9 @@ AddNews(left, bottom) {
 
 ; A resposta ou o andamento mudou: põe na faixa e na coluna, se a janela estiver aberta.
 UpdateShown() {
-    if !SettingsWindow
+    if !SettingsReady
         return
+    before := Critical("On")   ; the window does not close halfway
     now := "Versão " UpdateInstalled "`n", shown := SideShown("Versao")
     Put("Versao", UpdateInstalled = "" ? "Versão do código-fonte" : now (UpdateFound != "" ? "A " UpdateFound " está disponível."
         : UpdateState = "asking" ? "Procurando…" : UpdateState = "latest" ? "Você já tem a mais nova." : UpdateState = "failed" ? "Não deu para conferir agora." : "Instalada neste computador."))
@@ -145,6 +150,7 @@ UpdateShown() {
         if Put("Mudancas", news) && !SettingsWindow.plain
             AppWindow.FitBar(SettingsFields["Mudancas"], SettingsFields["Mudancas"].rows)
     }
+    Critical(before)
 
     ; Only what changed: a screen reader and the scrolling stay where they were
     Put(key, text) {
@@ -218,7 +224,7 @@ ShowLook() {
 ; Uma cor foi escolhida no menu do ícone, e já está gravada.
 SettingsTakeLook() {
     global SettingsLook
-    if SettingsWindow
+    if SettingsReady
         SettingsLook := SavedLook(), ShowLook(), SideShown("Cores") ? ShowSide("Cores") : 0
 }
 
@@ -253,9 +259,11 @@ MarkEnvironment() {
 }
 
 CloseSettings(*) {
-    global SettingsWindow
+    global SettingsWindow, SettingsReady := false
+    before := Critical("On")
     SettingsWindow.Destroy(), SettingsWindow := 0
     SettingsFields.Clear(), SettingsSides.Clear()
+    Critical(before)
     SendColor()   ; back to the saved one, if another was being tried
 }
 
