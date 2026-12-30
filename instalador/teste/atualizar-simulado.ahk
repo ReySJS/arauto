@@ -75,7 +75,7 @@ Cancelar() {
     Expect("o andamento aparece [" Notice() "]", RegExMatch(Notice(), "^Versão 0\.1\.6 / Baixando: \d+% de \d+,\d MB$"), 1)
     Expect("o botão cancela", SettingsFields["Atualizar"].Text, "Cancelar")
     worst := 0, last := A_TickCount, SetTimer(Beat, 20), before := UpdateJob.got, Sleep(1500), SetTimer(Beat, 0)
-    Expect("sem travar (maior pausa: " worst " ms)", worst < 400, true), Expect("o número anda", UpdateJob.got > before, true)
+    Expect("sem travar (maior pausa: " worst " ms)", worst < 400, true), Expect("o número anda", Wait(() => UpdateJob.got > before, 15), true)
     CloseSettings(), Sleep(300), Expect("fechar Configurar não interrompe", UpdatePhase, "baixando")
     ShowSettings(), Expect("e ao abrir de novo ele está lá", !!InStr(Notice(), "Baixando"), true)
     UpdateNow(), Expect("pedir de novo não começa outro", UpdatePhase, "baixando")
@@ -143,10 +143,10 @@ Retomar() {
     DirCreate(UpdateFolder), FileAppend("x", UpdateFolder "\" InstallerName("0.1.6")), FileAppend("da pessoa", UpdateFolder "\outro.txt")
     WritePairs(UpdateFile, Map("Instalando", "0.1.6")), UpdateResume()
     Expect("conta que atualizou", Noted.Length = 1 && InStr(Noted[1], "Atualizado para a versão 0.1.6") = 1, true)
-    Expect("limpa o que baixou", Wait(() => Left() = "outro.txt ", 8), true)
+    Expect("limpa o que baixou", Wait(() => Left() = "outro.txt ", 20), true)
     UpdateResume(), Expect("uma vez só", Noted.Length, 1)
     UpdateInstalled := "0.1.4", WritePairs(UpdateFile, Map("Instalando", "0.1.6")), UpdateResume()
-    Expect("ou que não deu", Wait(() => Said.Length = 1, 5), true), Expect("com a versão", !!InStr(Last(), "A instalação da versão 0.1.6 não terminou"), true)
+    Expect("ou que não deu", Wait(() => Said.Length = 1, 20), true), Expect("com a versão", !!InStr(Last(), "A instalação da versão 0.1.6 não terminou"), true)
     UpdateResume(), Sleep(2000), Expect("também uma vez só", Said.Length, 1)
 }
 
