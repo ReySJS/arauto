@@ -2,7 +2,7 @@
 
 ; atalho: o fluxo que traz a sessão "Central" do app do Claude para a frente. Só define funções e valores;
 ; quem o chama é o auxiliar.ahk. Se a sessão não existir, cria: nova sessão de Claude Code na nuvem (no ambiente que o
-; app já usa ou no da configuração, "Começar do zero", sem repositório), cola o prompt.txt, envia, renomeia para "Central" e
+; app já usa, com "Começar do zero", ou no da configuração; nunca com repositório), cola o prompt.txt, envia, renomeia para "Central" e
 ; confere o botão de voz. Cada passo espera um estado da tela; se não vier, tenta a reserva e, se ela falhar, para
 ; com um aviso que diz o que a pessoa faz à mão. Antes de enviar, parar não deixa nada criado; depois de enviar, o
 ; pendente.txt lembra que já há uma sessão, para nunca criar a segunda.
@@ -311,10 +311,8 @@ CentralCreate() {
             throw Error(CentralFinder.HangUp(hwnd) ? "Há uma conversa por voz em andamento no app do Claude. Encerre-a e tente de novo." : "A tela de sessão nova não apareceu no app do Claude.")
     }
 
-    if byCode
-        CentralPrepareByCode(hwnd, voice)
-    else
-        environment := CentralPrepareByName(hwnd, voice, CentralSettings.environmentName)
+    name := CentralSettings.environmentName
+    Proven := byCode ? CentralPrepareByCode(hwnd, voice, name) : name != "" ? CentralPrepareByName(hwnd, voice, name) : CentralPrepareAsIs(hwnd, voice)
 
     CentralSetStep("3 · colar o prompt")
     CentralPutClipboard(prompt)
@@ -332,7 +330,7 @@ CentralCreate() {
 
     CentralSetStep("3 · enviar o prompt")
     button := CentralFinder.Send(hwnd, voice)
-    if !byCode && !CentralSameEnvironmentShown(hwnd, button ? button : voice, environment)   ; the row moves with the text: measured from the send button
+    if !CentralWaitFor(() => Proven(button ? button : voice), 1500)   ; the row moves with the text: measured from the send button
         throw Error("O ambiente mudou antes do envio, então não enviei. O texto ficou no campo de mensagem: pode apagar.")
     if !button && !byKey
         throw Error("O botão de enviar sumiu antes do clique, então não enviei. O texto ficou no campo de mensagem.")
@@ -388,198 +386,214 @@ CentralCreate() {
     return warning
 }
 
-; Ambiente com código: o rascunho já abriu nele; falta tirar o repositório.
-CentralPrepareByCode(hwnd, voice) {
-    CentralSetStep("2 · escolher sem repositório, com o código do ambiente")
-    envName := CentralSettings.environmentName
-    chips := CentralWaitLabels(() => CentralFinder.DraftChips(hwnd, voice, [envName, CentralZeroLabel]), [envName], CentralPickerTimeout)
-    if !chips
-        throw Error("A sessão nova não abriu no ambiente `"" envName "`". Confira o nome e o código em Configurar, nas opções avançadas.")
-    ChipNow() => CentralFinder.DraftChips(hwnd, voice, [envName]).Get(envName, "")
-    CentralChooseZero(hwnd, ChipNow)
-    ; Os dois chips juntos: "Começar do zero" (sem repositório) e o ambiente.
-    if !CentralWaitFor(() => CentralWithoutRepository(hwnd, ChipNow()), CentralPickerTimeout, 300)
-        throw Error("Depois de `"" CentralZeroLabel "`" os chips não ficaram `"" CentralZeroLabel "`" + `"" envName "`".")
+; ---------- onde a Central nasce ----------
+; Cada CentralPrepare… deixa o rascunho no ambiente certo, com o prompt ainda não colado, e devolve uma função que diz se a
+; tela ainda mostra o mesmo; ela é chamada de novo logo antes do envio. Em qualquer dúvida para ou pergunta à pessoa.
+; O app aceita [Começar do zero + Nuvem], [Começar do zero + ambiente] e [só o ambiente]: ver Place, no botoes.ahk.
+
+; Ambiente com código: o link já abriu o rascunho nele. Falta ver o nome na tela.
+CentralPrepareByCode(hwnd, voice, name) {
+    CentralSetStep("2 · conferir o ambiente do código")
+    global CentralHiddenName := name   ; in the diagnosis it shows as "(nome)"
+    if !place := CentralSettled(hwnd, voice, name, CentralInEnvironment) {
+        CentralFinder.NoteNames(hwnd, "rascunho")
+        throw Error("A sessão nova não abriu no ambiente `"" name "`". Confira o nome e o código em Configurar, nas opções avançadas.")
+    }
+    return CentralConfirmed(hwnd, voice, name, place, place.holds = "certo" ? "" : "nome")
 }
 
-; Ambiente sem código: o que o app já usa ou, com nome, o que tiver exatamente esse nome no seletor. Só devolve o texto
-; do botão do ambiente com a certeza de que é nuvem; em qualquer dúvida para, com o prompt ainda não colado.
+; Ambiente só com o nome: escolhe na lista do primeiro botão, em "Ambientes >", o que tiver exatamente esse nome.
 CentralPrepareByName(hwnd, voice, name) {
     CentralSetStep("2 · conferir o ambiente")
+    global CentralHiddenName := name
     CentralFinder.NoteNames(hwnd, "rascunho")
-    chip := CentralEnvironmentNow(hwnd, voice, name)
-    if name != "" && chip.label != name {
-        CentralSetStep("2 · escolher o ambiente pelo nome")
-        list := CentralList(hwnd, chip, "nome_do_ambiente")
-        Look() => (found := list.Exact(name)).Length ? found : ""
-        items := list.Open(Look)
-        ; O seletor abre só com os recentes; os outros aparecem pela busca. A-CONFIRMAR-NO-APP: que a busca os traga.
-        if !items && list.Search(name)
-            items := CentralWaitFor(Look, CentralPickerTimeout, 300), list.found := !!items, list.Save()
-        if !items || items.Length != 1 {
-            list.Close()
-            throw Error(items ? "Há mais de um ambiente chamado `"" name "`" no app. Mude o nome de um deles, ou use o código em Configurar."
-                : "Não achei o ambiente `"" name "`" no app. Confira o nome em Configurar.")
-        }
-        ; Ou o botão passa a mostrar o nome, ou mostra só "Nuvem"
-        if !list.Choose(items[1], name, () => !list.Strong() && (now := CentralFinder.EnvironmentChip(hwnd, voice, [CentralCloudLabel, name])) && (now.loose || now.label = name || now.label = CentralCloudLabel)) {
-            list.Close()
-            throw Error("Escolhi `"" name "`" no app, mas não consegui confirmar a troca.")
-        }
-        chip := CentralEnvironmentNow(hwnd, voice, name)
-    }
+    for option in CentralNotEnvironments
+        if name = option
+            throw Error("`"" name "`" é uma opção do app do Claude, não o nome de um ambiente. Em Configurar, escreva o nome de um ambiente seu ou escolha `"O que o app já usa`".")
+    CentralPlaceNow(hwnd, voice, name)
+    CentralSetStep("2 · escolher o ambiente pelo nome")
+    picked := CentralPickEnvironment(hwnd, voice, name)
 
     CentralSetStep("2 · confirmar que é na nuvem")
-    global CentralHiddenName := chip.label   ; in the diagnosis it shows as "(nome)"
-    label := chip.label, ask := false, guessed := chip.loose
-    if label != CentralCloudLabel {
-        group := CentralKindOf(hwnd, chip, label)
-        if group != CentralCloudLabel && group != ""
-            throw Error("O ambiente que está escolhido no app não é de nuvem. No app, abra uma sessão nova, escolha um de nuvem e tente de novo.")
-        ask := group = CentralCloudLabel ? "sim" : "sem prova"
-        CentralNote("nuvem pelo seletor: " ask)
-    }
-
-    CentralSetStep("2 · escolher `"" CentralZeroLabel "`"")
-    ChipNow() => CentralFinder.EnvironmentChip(hwnd, voice, [label])
-    CentralChooseZero(hwnd, ChipNow)
-    ; Com "Começar do zero" o app troca o botão do ambiente por outro, com outro nome. Se ele não mostrar com certeza o mesmo
-    ; ambiente de antes, a pessoa compara com a tela; daqui até o envio, o botão tem de continuar exatamente o mesmo.
-    CentralSetStep("2 · confirmar `"" CentralZeroLabel "`" e o ambiente")
-    Settled() {   ; the two buttons may change one after the other: the same answer twice
-        if !(one := ChipNow()) || !CentralWithoutRepository(hwnd, one)
-            return ""
-        Sleep(400)
-        return (two := ChipNow()) && two.full == one.full ? two : ""
-    }
-    chip := CentralWaitFor(Settled, CentralPickerTimeout, 300)
-    CentralFinder.NoteNames(hwnd, "sem_pasta")
-    if !chip
-        throw Error("Depois de `"" CentralZeroLabel "`", não consegui ver o ambiente ao lado dele na tela.")
-    visual := guessed || chip.loose || chip.label != label
-    if visual
-        CentralNote("o botão do ambiente não prova o nome")
-    Confirm()
-
-    ; Quando a tela não mostra tudo (o nome e a nuvem no mesmo botão), quem confirma é a pessoa.
-    static confirmed := ""   ; one answer is enough, also when the person asks to try again
-    shown := name = "" ? label : name
-    if guessed && name = ""
-        shown := CentralFinder.Visible(hwnd, chip) || label   ; the text the person sees, without the rest of the button's name
-    if visual
-        ask := "sem prova"
-    if (ask || visual || name != "" && label != name) && confirmed != shown "|" chip.full {
-        question := ask = "sem prova"
-            ? "A Central vai nascer no ambiente `"" shown "`"."
-                . (visual ? " Confira se é esse o que aparece na janela do Claude, embaixo do campo de mensagem, ao lado de `"" CentralZeroLabel "`"." : "") "`n`n"
-                . "Ele é de nuvem? Na lista de ambientes do app do Claude, os de nuvem têm o desenho de uma nuvem ao lado do nome.`n`n"
-                . "Se não for, ou se você não tiver certeza, não crio nada."
-            : "Vou criar a Central no ambiente `"" shown "`", de nuvem.`n`nÉ esse o que aparece na janela do Claude, embaixo do campo de mensagem?"
-        CentralBanner(false)   ; it says not to touch the mouse
-        answer := CentralAsk(ask = "sem prova" ? "Este ambiente é de nuvem?" : "É este o ambiente certo?", question,
-            [[ask = "sem prova" ? "É de nuvem, criar" : "É esse, criar", "Yes"], ["Não criar", "No"]], ask = "sem prova" ? 2 : 1)
-        if answer != "Yes"
-            throw Error("Você não confirmou o ambiente.")
-        confirmed := shown "|" chip.full
-        CentralBanner(true)
-        CentralFocus(hwnd)
-        Confirm()
-    }
-    return chip
-
-    ; "Começar do zero" só existe num rascunho: aqui também fica provado que não é uma sessão antiga.
-    Confirm() {
-        if !CentralWaitFor(() => CentralSameEnvironmentShown(hwnd, voice, chip) && CentralWithoutRepository(hwnd, ChipNow()), CentralPickerTimeout, 300)
-            throw Error("Não consegui confirmar `"" CentralZeroLabel "`" e o ambiente de nuvem juntos na tela.")
-    }
+    place := CentralSettled(hwnd, voice, name, CentralInEnvironment)
+    CentralFinder.NoteNames(hwnd, "ambiente_escolhido")
+    if !place
+        throw Error("Escolhi `"" name "`" no app, mas não consegui confirmar a troca.")
+    return CentralConfirmed(hwnd, voice, name, place, !picked.cloud ? "nuvem" : place.holds = "certo" || picked.clear ? "" : "nome")
 }
 
-CentralEnvironmentNow(hwnd, voice, name) {
-    names := name = "" ? [CentralCloudLabel] : [CentralCloudLabel, name]
-    if chip := CentralWaitFor(() => CentralFinder.EnvironmentChip(hwnd, voice, names), CentralPickerTimeout)
-        return chip
+; Sem ambiente escolhido: "Começar do zero", na nuvem, com o que o app mostrar ao lado, "Nuvem" ou o último ambiente usado.
+CentralPrepareAsIs(hwnd, voice) {
+    CentralSetStep("2 · conferir o ambiente")
+    CentralFinder.NoteNames(hwnd, "rascunho")
+    place := CentralPlaceNow(hwnd, voice, "")
+    if !place.zero {
+        CentralSetStep("2 · escolher `"" CentralZeroLabel "`"")
+        global CentralHiddenName := CentralEnvironmentIn(place.button.HasOwnProp("name") ? place.button.name : "")
+        CentralChooseZero(hwnd, voice, place)
+    }
+    CentralSetStep("2 · confirmar `"" CentralZeroLabel "`" na nuvem")
+    place := CentralSettled(hwnd, voice, "", CentralFromZero)
+    CentralFinder.NoteNames(hwnd, "sem_pasta")
+    if !place
+        throw Error("Não consegui ver, ao lado de `"" CentralZeroLabel "`", onde a sessão nova vai rodar.")
+    if CentralNameHolds(place.run.name, CentralCloudLabel) = "certo"
+        return CentralConfirmed(hwnd, voice, "", place, "")
+    ; O botão mostra um nome. Se ele é de nuvem, "Nuvem" está marcado na lista dele; se não, é só escolher.
+    cloud := CentralRunInCloud(hwnd, voice, place)
+    if !place := CentralSettled(hwnd, voice, "", CentralFromZero)
+        throw Error("Não consegui confirmar `"" CentralZeroLabel "`" e a nuvem juntos na tela.")
+    return CentralConfirmed(hwnd, voice, "", place, cloud ? "" : "nuvem")
+}
+
+CentralInEnvironment(place) => place.holds != "" && !place.crowded
+CentralFromZero(place) => place.zero && place.run && !place.crowded
+
+CentralPlaceNow(hwnd, voice, name) {
+    if place := CentralWaitFor(() => CentralFinder.Place(hwnd, voice, name), CentralPickerTimeout)
+        return place
     throw Error("Não consegui ver em qual ambiente a sessão nova vai nascer.")
 }
 
-; O mesmo botão de ambiente de antes, com o mesmo nome inteiro.
-CentralSameEnvironmentShown(hwnd, voice, chip) => (now := CentralFinder.EnvironmentChip(hwnd, voice, [chip.label])) && now.label == chip.label && (now.full == chip.full || !now.loose && !chip.loose)
-
-; "Nuvem", outro grupo ou "" (sem prova). O seletor do app abre com "Recentes", sem dizer o tipo; os grupos podem estar
-; em "Ambientes >". A-CONFIRMAR-NO-APP: o que há lá dentro.
-CentralKindOf(hwnd, chip, name) {
-    list := CentralList(hwnd, chip, "nuvem"), looks := 0
-    Look(from) {
-        kind := from.Kind(name)
-        return kind != "" ? kind : from.Group(name)
+; O que está na tela, se servir e ficar parado: os botões podem mudar um depois do outro.
+CentralSettled(hwnd, voice, name, fits) {
+    Look() {
+        if !(one := CentralFinder.Place(hwnd, voice, name)) || !fits(one)
+            return ""
+        Sleep(400)
+        return (two := CentralFinder.Place(hwnd, voice, name)) && fits(two) && two.sign == one.sign ? two : ""
     }
-    ; "?" may be the list still appearing: a second look before settling for it
-    First() {
-        seen := Look(list)
-        if seen != "" && seen != "?" || ++looks < 2
-            return seen = "?" ? "" : seen
-        ; the open list has other names and the way to all of them: waiting longer would not bring this one
-        return seen = "" && looks > 2 && list.Strong() && list.Exact("Ambientes").Length ? "?" : seen
-    }
-    kind := list.Open(First)
-    if kind = "?"
-        list.found := false, list.Save()   ; keeps what it had, for the diagnosis
-    if (kind = "?" || kind = "") && list.Strong() && (more := list.Exact("Ambientes")).Length = 1
-        && !(more[1].HasOwnProp("type") && more[1].type = 50009) {   ; 50009: that menu itself, already open
-        CentralNote("procurar a nuvem em Ambientes")
-        inner := CentralList(hwnd, more[1], "ambientes"), looks := 0
-        kind := inner.Open(() => (seen := Look(inner)) = "?" && !looks++ ? "" : seen)
-        inner.Close()
-    }
-    list.Close()
-    return kind = "?" ? "" : kind
+    return CentralWaitFor(Look, CentralPickerTimeout, 300)
 }
 
-; Deixa a sessão nova sem repositório. now() devolve o botão do ambiente como está na tela. Quem chama ainda confirma.
-CentralChooseZero(hwnd, now) {
-    if !chip := CentralWaitFor(now, CentralPickerTimeout)
-        throw Error("Não consegui ver em qual ambiente a sessão nova vai nascer.")
-    if CentralWaitFor(() => CentralFinder.Chosen(hwnd, chip, CentralZeroLabel), 1000) {
-        CentralNote("sem repositório: já estava escolhido")
-        return
+; doubt: "" quando a tela prova tudo; "nuvem" quando falta provar que é de nuvem; "nome" quando o botão não mostra o nome com
+; clareza. Aí quem confirma é a pessoa. Devolve a função que confere se nada mudou.
+CentralConfirmed(hwnd, voice, name, place, doubt) {
+    static confirmed := ""   ; one answer is enough, also when the person asks to try again
+    Same(anchor) => (now := CentralFinder.Place(hwnd, anchor, name)) && !now.crowded && now.sign == place.sign
+    if doubt = "" || confirmed == doubt "|" name "|" place.sign
+        return Same
+    CentralNote(doubt = "nuvem" ? "nuvem sem prova na tela" : "o botão não prova o nome")
+    ; embaixo do campo: without a name, the button itself is what the person compares
+    where := "embaixo do campo de mensagem, na janela do Claude"
+    question := doubt = "nome" ? "Vou criar a Central no ambiente `"" name "`", de nuvem.`n`nÉ esse o que aparece " where "?"
+        : (name = "" ? "A Central vai nascer no ambiente que aparece " where ", ao lado de `"" CentralZeroLabel "`"." : "A Central vai nascer no ambiente `"" name "`". Confira se é esse o que aparece " where ".") "`n`n"
+            . "Ele é de nuvem? No app do Claude, os de nuvem têm o desenho de uma nuvem ao lado do nome.`n`n"
+            . "Se não for, ou se você não tiver certeza, não crio nada."
+    CentralBanner(false)   ; it says not to touch the mouse
+    answer := CentralAsk(doubt = "nome" ? "É este o ambiente certo?" : "Este ambiente é de nuvem?", question,
+        [[doubt = "nome" ? "É esse, criar" : "É de nuvem, criar", "Yes"], ["Não criar", "No"]], doubt = "nome" ? 1 : 2)
+    if answer != "Yes"
+        throw Error("Você não confirmou o ambiente.")
+    confirmed := doubt "|" name "|" place.sign
+    CentralBanner(true)
+    CentralFocus(hwnd)
+    if !CentralWaitFor(() => Same(voice), CentralPickerTimeout, 300)
+        throw Error("O ambiente mudou na tela enquanto eu perguntava.")
+    return Same
+}
+
+; A-CONFIRMAR-NO-APP: os menus foram vistos na tela; falta ver o programa abrir "Ambientes >", escolher e reconhecer o botão depois.
+; Deixa o ambiente escolhido, com as listas fechadas: {cloud, clear}. cloud: a lista prova que é de nuvem. clear: um botão que só
+; termina com o nome não pode ser de outro, porque nenhum outro da lista termina assim ou porque o nome não estava lá antes.
+; Nada além do nome pedido é acionado: "Automático", "Novo ambiente" e "Adicionar…" ficam de fora (CentralNotEnvironments).
+CentralPickEnvironment(hwnd, voice, name) {
+    Now() => CentralFinder.Place(hwnd, voice, name)
+    Done() => (seen := Now()) && CentralInEnvironment(seen)
+    place := CentralPlaceNow(hwnd, voice, name)
+    list := CentralList(hwnd, place.button, "onde_nasce"), looks := 0
+    if entry := list.Open(() => list.Entry(CentralEnvironmentsLabel)) {
+        inner := CentralList(hwnd, entry, "ambientes", list)
+        ; "?" e "não" podem ser a lista ainda aparecendo: só valem na segunda leitura
+        Look() => (seen := inner.Environment(name)).where = "nuvem" || seen.where = "outra" || seen.where != "" && ++looks > 1 ? seen : ""
+        found := inner.Open(Look) || {where: "", items: []}
+        inner.log.Push("grupo do nome: " (found.where = "" ? "lista ilegível" : found.where = "?" ? "sem prova" : found.where)), inner.Save()
+        CentralNote("lista de ambientes: " (found.where = "" ? "ilegível" : found.where = "?" ? "sem prova do grupo" : found.where))
+        Leave(why := "") {
+            inner.Close(), list.Close()
+            if why != ""
+                throw Error(why)
+        }
+        if found.where = "outra"
+            Leave("`"" name "`" está em `"" CentralMachinesLabel "`" no app do Claude: é um computador, não um ambiente de nuvem. Em Configurar, escolha um ambiente de nuvem.")
+        if found.items.Length > 1
+            Leave("Há mais de um ambiente chamado `"" name "`" no app. Mude o nome de um deles, ou use o código em Configurar.")
+        if found.items.Length {
+            alone := inner.Alone(name)
+            if found.where = "nuvem" && !place.crowded && !place.seen && (place.holds = "certo" || place.holds != "" && alone) {
+                CentralNote("o ambiente já estava escolhido")
+                Leave()
+                return {cloud: true, clear: true}
+            }
+            if !inner.Choose(found.items[1], name, () => Done() && !inner.Strong())
+                Leave("Escolhi `"" name "`" no app, mas não consegui confirmar a troca.")
+            return {cloud: found.where = "nuvem", clear: alone || place.holds = ""}
+        }
+        Leave()
+    } else
+        list.Close()
+
+    ; Reserva: o nome entre os recentes ou pela busca da lista. Ali uma pasta ou um repositório pode ter o mesmo nome, então só
+    ; vale se o botão passar a mostrar o ambiente, e a nuvem fica sem prova.
+    CentralNote("reserva: recentes e busca da lista")
+    list := CentralList(hwnd, CentralPlaceNow(hwnd, voice, name).button, "busca")
+    Exact() => (seen := list.Exact(name)).Length ? seen : ""
+    items := list.Open(() => list.Entry(CentralEnvironmentsLabel) || Exact()) ? Exact() : ""
+    if !items && list.Strong() && list.Search(name)
+        items := CentralWaitFor(Exact, CentralPickerTimeout, 300), list.found := !!items, list.Save()
+    if !items || items.Length != 1 {
+        list.Close()
+        throw Error(items ? "Há mais de um item chamado `"" name "`" na lista do app. Mude o nome do ambiente, ou use o código em Configurar." : CentralNoSuchEnvironment(name))
     }
-    if CentralFinder.NoRepository(hwnd, chip) {
-        CentralNote("sem repositório: nenhum na linha dos botões")
-        return
+    if !list.Choose(items[1], name, () => Done() && !list.Strong()) {
+        list.Close()
+        throw Error("Escolhi `"" name "`" no app, mas não consegui confirmar que é um ambiente.")
     }
-    Done() => (chip := now()) && CentralFinder.Chosen(hwnd, chip, CentralZeroLabel)
-    list := CentralList(hwnd, chip, "comecar_do_zero")
-    Look() => (found := list.Labels([CentralZeroLabel])).Has(CentralZeroLabel) ? found : ""
-    items := list.Open(Look)
-    if !items && list.Strong() && list.Search(CentralZeroLabel) {   ; open, with the focus in its search field: go by keyboard
+    return {cloud: false, clear: false}
+}
+
+CentralNoSuchEnvironment(name) => "Não achei o ambiente `"" name "`" no app. Confira o nome em Configurar."
+
+; Escolhe "Começar do zero", que deixa a sessão sem pasta nem repositório.
+CentralChooseZero(hwnd, voice, place) {
+    Done() => (now := CentralFinder.Place(hwnd, voice, "")) && now.zero
+    list := CentralList(hwnd, place.button, "comecar_do_zero")
+    Look() => (found := list.Labels([CentralZeroLabel])).Has(CentralZeroLabel) ? found[CentralZeroLabel] : ""
+    item := list.Open(Look)
+    if !item && list.Strong() && list.Search(CentralZeroLabel) {   ; open, with the focus in its search field: go by keyboard
         CentralNote("reserva: busca da lista")
-        if !items := CentralWaitFor(Look, 2000, 300) {
+        if !item := CentralWaitFor(Look, 2000, 300) {
             Send("{Down}{Enter}")   ; whatever this picks is checked: only "Começar do zero" in place goes on
             if CentralWaitFor(Done, CentralPickerTimeout, 300)
                 return
         }
     }
-    if items {
-        if !list.Choose(items[CentralZeroLabel], CentralZeroLabel, Done)
-            list.found := false, list.Save(), list.Close()   ; the caller's check decides, and stops
+    if item && list.Choose(item, CentralZeroLabel, Done)
         return
-    }
-    list.Close()
-    ; A opção pode estar na lista de um botão vizinho, como o do repositório. Abrir e fechar não muda nada.
-    for button in CentralFinder.RowButtons(hwnd, chip) {
-        if A_Index > 3
-            break
-        CentralNote("reserva: lista do botão vizinho " A_Index)
-        beside := CentralList(hwnd, button, "vizinho_" A_Index)
-        if items := beside.Open(() => (found := beside.Labels([CentralZeroLabel])).Has(CentralZeroLabel) ? found : "") {
-            beside.Choose(items[CentralZeroLabel], CentralZeroLabel, Done)
-            return
-        }
-        beside.Close()
-    }
-    throw Error("Não achei a opção `"" CentralZeroLabel "`" no app, que deixa a sessão sem repositório.")
+    list.found := false, list.Save(), list.Close()
+    throw Error(item ? "Escolhi `"" CentralZeroLabel "`" no app, mas não consegui confirmar a troca." : "Não achei a opção `"" CentralZeroLabel "`" no app, que deixa a sessão sem repositório.")
 }
 
-CentralWithoutRepository(hwnd, chip) => chip && (CentralFinder.Chosen(hwnd, chip, CentralZeroLabel) || CentralFinder.NoRepository(hwnd, chip))
+; Em "Executar em", deixa "Nuvem" marcado. true: está; false: a lista não disse.
+CentralRunInCloud(hwnd, voice, place) {
+    list := CentralList(hwnd, place.run, "executar_em")
+    if !(items := list.Open(() => (found := list.Exact(CentralCloudLabel)).Length ? found : "")) || items.Length != 1 {
+        list.Close(), CentralNote("lista Executar em: sem Nuvem")
+        return false
+    }
+    marked := list.Marked(CentralCloudLabel)   ; "" is not read as a yes: chosen again below, and then the person is asked
+    CentralNote("Nuvem em Executar em: " (marked = "" ? "sem marca" : marked ? "marcada" : "escolhi"))
+    if marked {
+        list.Close()
+        return true
+    }
+    Changed() => (now := CentralFinder.Place(hwnd, voice, "")) && CentralFromZero(now) && !(now.sign == place.sign)
+    if !list.Choose(items[1], CentralCloudLabel, () => !list.Strong() && (marked = "" || Changed())) {
+        list.Close()
+        throw Error("Este rascunho está fora da nuvem, e não consegui trocar para `"" CentralCloudLabel "`". No app, abra uma sessão nova, escolha `"" CentralCloudLabel "`" em `"Executar em`" e tente de novo.")
+    }
+    return marked != ""
+}
 
 CentralRenameSession(hwnd) {
     loop 3 {
@@ -760,19 +774,6 @@ CentralPutClipboard(text) {
     A_Clipboard := text
     if !ClipWait(2)
         throw Error("Não consegui pôr o prompt na área de transferência.")
-}
-
-; Repete look() até todos os textos aparecerem; devolve o que foi lido, ou false.
-CentralWaitLabels(look, labels, timeoutMs) {
-    return CentralWaitFor(Complete, timeoutMs, 300)
-
-    Complete() {
-        found := look()
-        for label in labels
-            if !found.Has(label)
-                return false
-        return found
-    }
 }
 
 ; Clica e devolve o mouse para onde estava, para o hover não mudar a cara dos botões.

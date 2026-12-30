@@ -17,18 +17,22 @@ global CentralGridPx       := 8      ; a imagem da janela é comparada em quadra
 global CentralKnownTexts := ["Começar do zero", "Nuvem", "Local", "SSH", "WSL", "Outras máquinas", "Ambiente", "Ambientes", "Adicionar", "Adicionar ambiente",
     "Criar ambiente", "Editar ambiente", "Editar ambiente de nuvem", "Gerenciar ambientes", "Repositório", "Repositórios", "Adicionar repositório", "Selecionar repositório",
     "Sem repositório", "Nenhum repositório", "Nenhum", "Nenhuma", "Recentes", "Procurar", "Buscar", "Pesquisar", "Padrão", "Mudar o nome", "Renomear", "Copiar link", "Fixar",
-    "Desafixar", "Arquivar", "Excluir", "Apagar", "Compartilhar", "Abrir em uma nova janela", "Pastas", "Abrir uma pasta", "Pastas, repositórios, ambientes", "Ditar", "Falar com o Claude", "Enviar", "Menu"]
+    "Desafixar", "Arquivar", "Excluir", "Apagar", "Compartilhar", "Abrir em uma nova janela", "Pastas", "Abrir uma pasta", "Pastas, repositórios, ambientes", "Ditar", "Falar com o Claude", "Enviar", "Menu",
+    "Executar em", "Automático", "Novo ambiente", "Adicionar conexão SSH", "Adicionar um computador"]
 
 class CentralList {
     static MENU := Map(50011, 1, 50007, 1, 50013, 1, 50002, 1, 50009, 1, 50008, 1, 50024, 1)   ; the control types only a list has here
     static TYPES := Map(50000, "botão", 50031, "botão duplo", 50011, "item de menu", 50007, "item de lista", 50013, "item de rádio", 50002, "caixa", 50009, "menu", 50008, "lista",
         50024, "item de árvore", 50020, "texto", 50026, "grupo", 50004, "campo", 50003, "seletor", 50006, "imagem", 50032, "janela", 50033, "painel", 50038, "separador", 50005, "link", 50025, "outro")
-    fresh := [], popups := [], change := "", log := [], read := Map(), found := false, clean := true, field := ""
+    fresh := [], popups := [], change := "", log := [], read := Map(), found := false, clean := true, field := "", outer := ""
 
-    __New(hwnd, button, moment) {
+    ; parent: a lista já aberta em que este botão é um item que abre outra ao lado.
+    __New(hwnd, button, moment, parent := "") {
         this.hwnd := hwnd, this.button := button, this.moment := moment
+        if parent
+            this.outer := parent.Box()
         if this.State() = 1 {   ; open before we did anything: closing first is what lets the comparison work
-            Send("{Esc}")
+            parent ? CentralFinder.Press(button) : Send("{Esc}")   ; Esc would close the parent too
             this.clean := !!CentralWaitFor(() => this.State() != 1, 1500)
             this.log.Push("já estava aberta" (this.clean ? ", fechei" : " e não fechou"))
         }
@@ -134,7 +138,7 @@ class CentralList {
             }
         for e in CentralFinder.Everything(this.hwnd, this.popups)
             if e.usable && !this.known.Has(e.key) && e.type != 50022 && !(Abs(e.x - b.x) < 6 && Abs(e.y - b.y) < 6)   ; 50022: tooltip
-                && (this.clean || e.x > edge && !e.top)
+                && (this.clean || e.x > edge && !e.top) && !this.InOuter(e)
                 this.fresh.Push(e)
         if picture
             this.Compare()
@@ -157,35 +161,70 @@ class CentralList {
         return false
     }
 
-    ; O que a linha do ambiente diz dele além do nome: "Nuvem", "Local" ou "". A-CONFIRMAR-NO-APP: no seletor real a nuvem
-    ; é um desenho ao lado do nome; não se sabe se ele tem nome na árvore. Sem nome, não há prova.
-    ; Um item dentro de "Outras máquinas" não é de nuvem. O marcado é o ambiente de agora, mesmo que o nome não bata: serve
-    ; para recusar; para provar a nuvem, precisa também ter o nome.
-    Kind(name) {
-        marked := [], others := []
+    ; A área da lista aberta, ou "".
+    Box() {
+        box := ""
         for e in this.fresh
-            if e.chosen
-                marked.Push(e)
-            else if e.type = 50026
-                for title in ["Outras máquinas", "Local", "SSH", "WSL"]
-                    if CentralBare(e.name) = title
-                        others.Push(e)
-        for e in marked.Length = 1 ? marked : CentralSpots(this.fresh, name, "começo")
-            for group in others
-                if Abs(e.x - group.x) * 2 <= group.w && Abs(e.y - group.y) * 2 <= group.h
-                    return CentralBare(group.name)
-        if marked.Length = 1 && CentralNameHolds(marked[1].name, name) != "" && RegExMatch(StrReplace(marked[1].name, name), "i)(*UCP)(?<!\w)Nuvem(?!\w)")
-            return "Nuvem"
-        spots := CentralSpots(this.fresh, name, "começo")
-        if spots.Length = 1
-            for e in this.fresh
-                if Abs(e.y - spots[1].y) * 2 < spots[1].h && e.h <= spots[1].h * 2 {
-                    rest := StrReplace(CentralBare(e.name), name)
-                    for word in ["Nuvem", "Local"]
-                        if RegExMatch(rest, "i)(*UCP)(?<!\w)" word "(?!\w)")
-                            return word
-                }
+            if CentralList.MENU.Has(e.type)
+                box := box ? {x1: Min(box.x1, e.x - e.w // 2), y1: Min(box.y1, e.y - e.h // 2), x2: Max(box.x2, e.x + e.w // 2), y2: Max(box.y2, e.y + e.h // 2)}
+                    : {x1: e.x - e.w // 2, y1: e.y - e.h // 2, x2: e.x + e.w // 2, y2: e.y + e.h // 2}
+        if !box && (c := this.change)
+            box := {x1: c.x - c.w // 2, y1: c.y - c.h // 2, x2: c.x + c.w // 2, y2: c.y + c.h // 2}
+        return box
+    }
+
+    ; A lista de fora continua na tela: o que está sobre ela não é da que abriu ao lado.
+    InOuter(e) => (o := this.outer) && e.x > o.x1 && e.x < o.x2 && e.y > o.y1 && e.y < o.y2
+
+    ; O item que abre outra lista, ou "". Uma pasta entre os recentes pode ter o mesmo nome: o do app vem depois deles.
+    Entry(name) {
+        this.Look(), best := ""
+        for e in this.fresh
+            if e.expand && CentralBare(e.name) = name && (!best || e.y > best.y)
+                best := e
+        if best
+            return best
+        for spot in this.Exact(name)
+            if !best || spot.y > best.y
+                best := spot
+        return best
+    }
+
+    ; Onde o nome está na lista de ambientes: {where, items}.
+    ;   "nuvem": entre "Automático" e "Novo ambiente", que é o grupo da nuvem · "outra": sob "Outras máquinas"
+    ;   "?": está na lista, sem prova do grupo · "não": li o grupo da nuvem inteiro e não está · "": nada legível
+    Environment(name) {
+        this.Look()
+        if (best := CentralEnvironmentAmong(this.fresh, name)).where = "nuvem" || best.where = "outra"
+            return best
+        for area in this.Areas() {
+            seen := CentralEnvironmentAmong(this.ReadArea(area), name)
+            if seen.where = "nuvem" || seen.where = "outra"
+                return seen
+            best := best.where = "" || best.where = "não" && seen.where = "?" ? seen : best
+        }
+        return best
+    }
+
+    ; O item com este nome é o marcado? "" quando a lista não diz.
+    Marked(name) {
+        for e in this.fresh
+            if e.select && CentralBare(e.name) = name
+                return e.chosen
         return ""
+    }
+
+    ; O nome está legível e nenhum outro item termina com ele: um botão que termina assim só pode ser o dele.
+    Alone(name) {
+        seen := false
+        for e in this.fresh {
+            text := CentralBare(e.name)
+            if text = name
+                seen := true
+            else if RegExMatch(text, "i)(*UCP)(?<!\w)\Q" name "\E$")
+                return false
+        }
+        return seen
     }
 
     AppWindows() {
@@ -218,37 +257,23 @@ class CentralList {
         return []
     }
 
-    ; O título de grupo logo acima do nome: texto, "?" (li o nome, não o grupo) ou "".
-    Group(name) {
-        this.Look()
-        best := CentralGroupIn(this.fresh, name)
-        if best != "" && best != "?"
-            return best
-        for area in this.Areas() {
-            group := CentralGroupIn(this.ReadArea(area), name)
-            if group != "" && group != "?"
-                return group
-            best := group = "" ? best : group
-        }
-        return best
-    }
-
     ; Onde o OCR procura, do indício mais forte para o mais fraco.
     Areas() {
         areas := [], b := this.button, near := CentralPx(CentralListNearPx, this.hwnd), gap := CentralPx(15, this.hwnd)
         for popup in this.popups
             areas.Push({name: "janela", x1: popup.x - popup.w // 2, y1: popup.y - popup.h // 2, x2: popup.x + popup.w // 2, y2: popup.y + popup.h // 2})
-        box := ""
-        for e in this.fresh
-            if CentralList.MENU.Has(e.type)
-                box := box ? {x1: Min(box.x1, e.x - e.w // 2), y1: Min(box.y1, e.y - e.h // 2), x2: Max(box.x2, e.x + e.w // 2), y2: Max(box.y2, e.y + e.h // 2)}
-                    : {x1: e.x - e.w // 2, y1: e.y - e.h // 2, x2: e.x + e.w // 2, y2: e.y + e.h // 2}
-        if box
+        if this.fresh.Length && box := this.Box()
             areas.Push({name: "itens", x1: box.x1 - gap, y1: box.y1 - gap, x2: box.x2 + gap, y2: box.y2 + gap})
         if c := this.change
             areas.Push({name: "imagem", x1: c.x - c.w // 2 - gap, y1: c.y - c.h // 2 - gap, x2: c.x + c.w // 2 + gap, y2: c.y + c.h // 2 + gap})
         x1 := b.x + Min(CentralPx(CentralPickerLeft, this.hwnd), -(b.HasOwnProp("w") ? b.w : 0) // 2 - CentralPx(20, this.hwnd)), x2 := b.x + CentralPx(CentralPickerRight, this.hwnd)
         areas.Push({name: "abaixo", x1: x1, y1: b.y + gap, x2: x2, y2: b.y + near}, {name: "acima", x1: x1, y1: b.y - near, x2: x2, y2: b.y - gap})
+        if o := this.outer {   ; beside the outer list, not over it
+            areas.Push({name: "ao lado", x1: o.x2, y1: b.y - near, x2: o.x2 + CentralPx(CentralPickerRight, this.hwnd), y2: b.y + near})
+            for area in areas
+                if area.x1 < o.x2 && area.x2 > o.x2
+                    area.x1 := o.x2
+        }
         return areas
     }
 
@@ -301,11 +326,12 @@ class CentralList {
         text := ""
         for part in this.log
             text .= (text = "" ? "" : "; ") part
-        if !this.found {
+        if !this.found || this.outer {   ; the list of environments: always, its insides are still little known
             text .= " | Novos: " this.Items()
             for name, seen in this.read
                 text .= " | OCR " name ": " seen
-            text .= " | " CentralZeroLabel ": " this.Sightings()
+            if !this.found   ; it reads the screen, and the list may close when the reader starts
+                text .= " | " CentralZeroLabel ": " this.Sightings()
         }
         try WritePairs(CentralNamesFile, Map("lista_" this.moment, SubStr(text, 1, 1800)))
     }
@@ -381,10 +407,14 @@ CentralInside(e, others) {
 CentralBare(text) => RegExReplace(Trim(RegExReplace(text, "\s+", " ")), "^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$")
 
 ; Os lugares com este nome. O item e o texto dentro dele contam como um só, e fica o que dá para acionar.
-CentralSpots(rows, name, mode := "igual") {
+CentralSpots(rows, name, mode := "igual", except := []) {
     spots := []
     for e in rows {
-        text := CentralBare(e.name)
+        text := CentralBare(e.name), skip := false
+        for other in except
+            skip := skip || text = other
+        if skip
+            continue
         if mode = "igual" ? text != name : mode = "começo" ? !RegExMatch(text, "i)(*UCP)^\Q" name "\E(?!\w)") : !InStr(text, name)
             continue
         same := 0
@@ -422,22 +452,35 @@ CentralLabelsIn(rows, labels) {
     return found
 }
 
-; Só diz o grupo com "Nuvem" e "Local" à vista, uma vez cada, e o nome uma vez só: sem isso a leitura pode estar
-; incompleta e a resposta é "?".
-CentralGroupIn(rows, name) {
-    at := CentralSpots(rows, name)
-    if !at.Length
-        return ""
-    above := "", best := -99999
-    for label in CentralGroupLabels {
-        spots := CentralSpots(rows, label)
-        if spots.Length != 1 && (label = CentralCloudLabel || label = "Local" || spots.Length)
-            return "?"
-        for spot in spots
-            if (top := spot.y - spot.h / 2) < at[1].y - at[1].h / 2 && top > best
-                best := top, above := label
-    }
-    return at.Length = 1 && above != "" ? above : "?"
+; As linhas da lista de ambientes, de cima para baixo: "Automático", os de nuvem, "Novo ambiente", "Outras máquinas", os computadores.
+; Só há prova com o começo e o fim do grupo da nuvem à vista. Só vale o nome igual: um com algo a mais pode ser outro ambiente.
+; Nos computadores, que têm uma segunda linha, algo a mais no fim serve, porque ali é só para recusar.
+CentralEnvironmentAmong(rows, name) {
+    Top(e) => e.y - e.h / 2
+    auto := "", end := "", machines := ""
+    for spot in CentralSpots(rows, CentralAutomaticLabel)
+        auto := auto = "" ? Top(spot) : Min(auto, Top(spot))
+    for spot in CentralSpots(rows, CentralMachinesLabel)
+        machines := machines = "" ? Top(spot) : Min(machines, Top(spot))
+    for label in [CentralNewLabel, CentralMachinesLabel, "Adicionar conexão SSH", "Adicionar um computador"]
+        for spot in CentralSpots(rows, label)
+            if auto != "" && Top(spot) > auto
+                end := end = "" ? Top(spot) : Min(end, Top(spot))
+    whole := auto != "" && end != ""
+    cloud := [], other := [], loose := []
+    for spot in CentralSpots(rows, name, "igual", CentralNotEnvironments)
+        (machines != "" && Top(spot) > machines ? other : whole && Top(spot) > auto && Top(spot) < end ? cloud : loose).Push(spot)
+    if cloud.Length
+        return {where: "nuvem", items: cloud}
+    if loose.Length
+        return {where: "?", items: loose}
+    if !other.Length && machines != ""
+        for spot in CentralSpots(rows, name, "começo", CentralNotEnvironments)
+            if Top(spot) > machines
+                other.Push(spot)
+    if other.Length
+        return {where: "outra", items: other}
+    return {where: whole ? "não" : "", items: []}
 }
 
 ; ---------- imagem ----------

@@ -22,17 +22,15 @@
 ;   SidebarRow(hwnd, title)            linha da barra lateral com exatamente este título {x, y} ou false
 ;   SessionMenu(hwnd)                  "⋯" ao lado do título da sessão                   {x, y} ou false
 ;   Archived(hwnd)                     a sessão na tela está arquivada                   true ou false
-;   DraftChips(hwnd, voice, labels)    botões embaixo do campo, no rascunho              Map texto → {x, y}
-;   EnvironmentChip(hwnd, voice, names) botão do ambiente, no rascunho                   {x, y, label, full, loose}, false (mais de um) ou ""
-;   Chosen(hwnd, chip, label)          este texto já é a escolha, na linha do botão      true ou false
-;   NoRepository(hwnd, chip)           a linha prova que não há repositório escolhido    true ou false
-;   RowButtons(hwnd, chip)             os outros botões que abrem lista, nessa linha     [{x, y}]
+;   Place(hwnd, voice, name)           onde a sessão nova vai nascer, pelos botões embaixo do campo, no rascunho:
+;     {button} o que abre a lista de ambientes · {zero} mostra "Começar do zero" · {run} o botão "Executar em", ao lado dele, ou ""
+;     {holds} o ambiente mostrado é name? "certo", "talvez" ou "" · {crowded} há na linha outro seletor, desconhecido
+;     {seen} lido só pelo OCR · {sign} muda quando algum dos dois muda.  false: mais de um candidato · "": nada à vista
 ; Para o lista.ahk, que lê menus e seletores abertos:
 ;   Everything(hwnd, popups)           tudo que a janela mostra, com nome e tipo         [] sem a UI Automation
 ;   ListState(button)                  0 fechada, 1 aberta, "" não diz
 ;   Focused(hwnd)                      o elemento com o foco do teclado, nesta janela    {key, type} ou ""
 ;   FocusOn(button)                    põe o foco do teclado no botão                    true só com a certeza
-;   Visible(hwnd, button)              o texto escrito no botão, lido na tela            texto ou ""
 ;   SidebarEdge(hwnd)                  onde a barra lateral termina, em x
 
 ; ============================== CONFIGURAÇÃO ==============================
@@ -40,11 +38,16 @@
 ; Textos da interface (como aparecem no app em português). O OCR procura cada um como trecho,
 ; menos os de CentralWholeLabels, que têm de ser a linha inteira.
 global CentralZeroLabel     := "Começar do zero"    ; item do seletor e chip de "sem repositório"
-global CentralCloudLabel    := "Nuvem"              ; ambiente de nuvem, em "Ambiente: Nuvem" e no grupo do seletor
-; A-CONFIRMAR-NO-APP: os títulos dos grupos de ambientes. O seletor do app abre com "Recentes", sem grupos; eles podem estar
-; em "Ambientes", ainda não visto. A documentação em inglês fala em "Cloud" e "Local" e cita SSH, WSL e "Other machines".
-; Um título errado aqui faz parar ou perguntar, não criar.
-global CentralGroupLabels   := [CentralCloudLabel, "Local", "SSH", "WSL", "Outras máquinas"]
+global CentralCloudLabel    := "Nuvem"              ; em "Executar em", o botão à direita de "Começar do zero"
+; A lista do primeiro botão tem "Ambientes >". Lá dentro, vistos no app 20.10192.0.0: "Automático", os ambientes de nuvem e "Novo
+; ambiente"; depois, sob "Outras máquinas", os computadores e as opções de adicionar mais. Um texto errado aqui faz parar ou perguntar.
+global CentralEnvironmentsLabel := "Ambientes"
+global CentralAutomaticLabel    := "Automático"
+global CentralNewLabel          := "Novo ambiente"
+global CentralMachinesLabel     := "Outras máquinas"
+; Opções dessas listas: nunca são o nome de um ambiente.
+global CentralNotEnvironments := [CentralZeroLabel, CentralCloudLabel, "Local", CentralEnvironmentsLabel, CentralAutomaticLabel, CentralNewLabel, CentralMachinesLabel,
+    "Adicionar conexão SSH", "Adicionar um computador", "Pastas", "Repositórios", "Abrir uma pasta", "Recentes"]
 global CentralRenameLabel   := "Mudar o nome"       ; item do menu ⋯ da sessão
 global CentralCopyLinkLabel := "Copiar link"        ; item do menu ⋯ da sessão
 global CentralPinLabel      := "Fixar"              ; item do menu ⋯ da sessão (linha inteira, para não casar "Desafixar")
@@ -166,20 +169,35 @@ class CentralScreenFinder {
         return false
     }
 
-    DraftChips(hwnd, voice, labels) => this.Labels(labels, hwnd, -99999, voice.y + CentralPx(CentralChipRowTop, hwnd), 99999, voice.y + CentralPx(CentralChipRowBottom, hwnd))
-
-    ; Na linha do próprio botão do ambiente: a distância até o botão de voz pode mudar com o layout.
-    Chosen(hwnd, chip, label) {
-        half := CentralPx(18, hwnd), edge := this.SidebarEdge(hwnd)
-        try for line in this.Read(hwnd, -99999, chip.y - half, 99999, chip.y + half)
-            if InStr(line.text, label) && line.x > edge
-                return true
-        return false
+    ; Sem a UI Automation só dá para reconhecer os textos esperados.
+    Place(hwnd, voice, name) {
+        zero := "", cloud := "", own := "", run := ""
+        try lines := this.Read(hwnd, -99999, voice.y + CentralPx(CentralChipRowTop, hwnd), 99999, voice.y + CentralPx(CentralChipRowBottom, hwnd))
+        catch
+            return ""
+        for line in lines {
+            text := CentralBare(line.text)
+            if at := InStr(text, CentralZeroLabel) {   ; the two buttons may be read as one line
+                zero := {x: line.x + Min(line.w // 2, CentralPx(40, hwnd)), y: line.y + line.h // 2, w: CentralPx(80, hwnd), h: line.h}
+                left := line.x + line.w * (at + StrLen(CentralZeroLabel)) // StrLen(text), end := line.x + line.w
+                text := CentralBare(SubStr(text, at + StrLen(CentralZeroLabel))), line := {x: left, y: line.y, w: end - left, h: line.h}
+                zero.end := left
+            }
+            if text = CentralCloudLabel
+                cloud := this.Center(line)
+            else if name != "" && text = name
+                own := this.Center(line)
+        }
+        if !zero && !own
+            return ""
+        if zero && !cloud && !own   ; another name beside it: its list says whether it is in the cloud
+            for line in lines
+                if line.x >= zero.end - CentralPx(10, hwnd) && line.x < zero.end + CentralPx(60, hwnd) && Abs(line.y + line.h // 2 - zero.y) < line.h && !run
+                    run := this.Center(line), run.name := CentralBare(line.text)
+        if zero && (cloud || own)
+            run := cloud || own, run.name := cloud ? CentralCloudLabel : name
+        return {button: zero || own, zero: !!zero, run: run, holds: own ? "certo" : "", crowded: false, seen: true, sign: !!zero "|" (run ? run.name : "")}
     }
-
-    NoRepository(hwnd, chip) => false
-
-    RowButtons(hwnd, chip) => []
 
     Everything(hwnd, popups := "") => []
 
@@ -190,24 +208,6 @@ class CentralScreenFinder {
     FocusOn(button) => false
 
     SidebarEdge(hwnd) => 0
-
-    ; O texto escrito no botão, ou "".
-    Visible(hwnd, button) {
-        try for line in this.Read(hwnd, button.x - button.w // 2, button.y - button.h // 2, button.x + button.w // 2, button.y + button.h // 2)
-            if (text := CentralBare(line.text)) != ""
-                return text
-        return ""
-    }
-
-    ; Só reconhece um dos nomes dados: sem a UI Automation não dá para saber qual texto é o do ambiente.
-    EnvironmentChip(hwnd, voice, names) {
-        found := []
-        try for line in this.Read(hwnd, -99999, voice.y + CentralPx(CentralChipRowTop, hwnd), 99999, voice.y + CentralPx(CentralChipRowBottom, hwnd))
-            for name in names
-                if CentralBare(line.text) = name
-                    chip := this.Center(line), chip.label := name, chip.full := name, chip.loose := false, found.Push(chip)
-        return found.Length ? (found.Length = 1 ? found[1] : false) : ""
-    }
 
     ; ---------- como a tela é lida ----------
 

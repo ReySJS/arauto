@@ -59,74 +59,45 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
         return row ? {x: row.x - 7 * row.w, y: row.y} : false
     }
 
-    ; O texto dos chips continua vindo do OCR. Onde houver um único botão de ambiente embaixo do texto, ele é o alvo.
-    DraftChips(hwnd, voice, labels) {
-        found := super.DraftChips(hwnd, voice, labels)
-        for button in this.Buttons(hwnd)   ; what the OCR did not read
-            for label in labels
-                if !found.Has(label) && button.usable && Abs(button.y - voice.y) < CentralPx(CentralChipRowBottom, hwnd)
-                    && (InStr(button.name, CentralZeroLabel) && label = CentralZeroLabel || this.IsEnvironment(button.name, label))
-                    found[label] := button
-        if beside := this.BesideZero(hwnd)
-            for label in labels
-                if label != CentralZeroLabel && CentralNameHolds(beside.name, label) = "certo"
-                    found[label] := beside
-        for label, chip in found {
-            point := chip   ; a loop variable cannot be read inside the function below
-            button := this.One(hwnd, "ambiente", (b, n) => b.expand && InStr(b.name, n.environment, true) = 1
-                && Abs(point.x - b.x) <= b.w / 2 + 4 && Abs(point.y - b.y) <= b.h / 2 + 4)
-            if button
-                found[label] := button
+    ; Os botões que dizem onde a sessão nasce, embaixo do campo de mensagem. Vistos no app 20.10192.0.0, sempre com um destes:
+    ;   "Começar do zero" e, à direita, "Nuvem" ou o nome de um ambiente;  ou só o ambiente, em "Ambiente: <nome>".
+    ; O primeiro abre a lista de pastas, repositórios e ambientes; o da direita, "Executar em", que não tem os ambientes.
+    ; Com uma pasta ou um repositório o nome do botão não é conhecido: vale o primeiro da linha, só para abrir a lista.
+    Place(hwnd, voice, name) {
+        named := [], zeros := [], others := [], edge := this.SidebarEdge(hwnd)
+        for b in this.Buttons(hwnd) {
+            if !b.usable || !b.expand || b.top || b.x <= edge || this.IsExtra(b.name)
+                continue
+            if CentralEnvironmentIn(b.name) != ""
+                named.Push(b)
+            else if RegExMatch(CentralBare(b.name), "\Q" CentralZeroLabel "\E$")
+                zeros.Push(b)
+            else if b.y > voice.y + CentralPx(CentralChipRowTop, hwnd) && b.y < voice.y + CentralPx(CentralChipRowBottom, hwnd)
+                others.Push(b)
         }
-        return found
-    }
-
-    IsEnvironment(name, label) {
-        for language, names in CentralNames
-            if name == names.environment label
-                return true
-        return false
-    }
-
-    ; Na linha do botão do ambiente, qualquer elemento com o texto; um pouco mais longe, só um seletor que o mostre.
-    Chosen(hwnd, chip, label) {
-        if this.ListState(chip) = 1   ; the open list shows the same text
+        if named.Length > 1 || zeros.Length > 1 {
+            this.Note("onde a sessão nasce: mais de um candidato, não aciono nenhum")
             return false
-        edge := this.SidebarEdge(hwnd), row := Max(CentralPx(14, hwnd), chip.HasOwnProp("h") ? chip.h // 2 : 0)
-        for b in this.Everything(hwnd)
-            if b.usable && b.x > edge && InStr(b.name, label) && (Abs(b.y - chip.y) <= row || b.expand && Abs(b.y - chip.y) <= CentralPx(120, hwnd))
-                return true
-        return super.Chosen(hwnd, chip, label)
+        }
+        first := zeros.Length ? zeros[1] : named.Length ? named[1] : ""
+        if !first {
+            for b in others
+                first := !first || b.x < first.x ? b : first
+            if !first
+                return super.Place(hwnd, voice, name)
+        }
+        run := zeros.Length ? this.BesideZero(hwnd) : "", crowded := false
+        for b in this.Row(hwnd, first)
+            if b.expand && b.name != "" && !this.IsExtra(b.name) && Abs(b.x - first.x) > 6 && !(run && Abs(b.x - run.x) <= 6)
+                crowded := true
+        shown := named.Length ? named[1] : run, holds := ""
+        if shown && name != ""
+            holds := (own := CentralEnvironmentIn(shown.name)) != "" ? (own = name ? "certo" : "") : CentralNameHolds(shown.name, name)
+        return {button: first, zero: zeros.Length = 1, run: run, holds: holds, crowded: crowded, seen: false, sign: first.name "|" (run ? run.name : "")}
     }
 
-    ; Prova só com tudo explicado: o botão de adicionar repositório está na linha e nada nela tem nome desconhecido, que
-    ; poderia ser um repositório. A-CONFIRMAR-NO-APP: esse botão foi visto numa sessão aberta, não no rascunho.
-    NoRepository(hwnd, chip) {
-        adds := false
-        for b in this.Row(hwnd, chip) {
-            if b.name = "" || Abs(b.x - chip.x) < 6
-                continue
-            text := CentralListName(b.name)
-            if text = "Adicionar repositório" || text = "Selecionar repositório"
-                adds := true
-            else if InStr(text, "[oculto") && !RegExMatch(b.name, "i)^(claude )?(opus|sonnet|haiku|fable) [\d.]+$")
-                return false
-        }
-        return adds
-    }
-
-    RowButtons(hwnd, chip) {
-        found := []
-        for b in this.Row(hwnd, chip) {
-            if !b.expand || Abs(b.x - chip.x) < 6 || CentralListName(b.name) = "Adicionar" || RegExMatch(b.name, "i)\b(opus|sonnet|haiku|fable)\b")
-                continue
-            at := found.Length + 1
-            while at > 1 && Abs(found[at - 1].x - chip.x) > Abs(b.x - chip.x)
-                at--
-            found.InsertAt(at, b)   ; nearest first
-        }
-        return found
-    }
+    ; Na mesma linha, os botões que não dizem onde a sessão nasce.
+    IsExtra(name) => RegExMatch(name, "i)(*UCP)^\W*adicionar\b|\bmodelo\b|\b(opus|sonnet|haiku|fable)\b")
 
     Row(hwnd, chip) {
         found := [], edge := this.SidebarEdge(hwnd)
@@ -216,9 +187,8 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
         return edge
     }
 
-    ; Com uma pasta ou um repositório, o rascunho tem um botão só, "Ambiente: <nome>", que abre a lista de tudo. Com "Começar do
-    ; zero" escolhido são dois: um que termina em "Começar do zero" e, logo à direita, outro que não começa por "Ambiente: "
-    ; (visto no app 20.3155.2.0; o texto inteiro dele ainda não é conhecido). Devolve esse outro, ou false.
+    ; O botão à direita de "Começar do zero", que diz onde a sessão roda: mostra "Nuvem" ou o nome do ambiente, e o nome dele não
+    ; começa por "Ambiente: " (o texto inteiro ainda não é conhecido). false se não houver.
     BesideZero(hwnd) {
         zeros := [], edge := this.SidebarEdge(hwnd)
         for b in this.Buttons(hwnd)
@@ -234,30 +204,6 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
         if !best || gap > CentralPx(40, hwnd) || CentralListName(best.name) = "Adicionar" || RegExMatch(best.name, "i)\b(opus|sonnet|haiku|fable)\b")
             return false
         return best
-    }
-
-    ; "Ambiente: Nuvem" foi visto numa sessão aberta e "Ambiente: <nome do ambiente>" no rascunho; label traz o que vier depois de "Ambiente: ", e quem chama decide.
-    ; full é o nome inteiro do botão. loose: não dá para ter certeza de que label é o nome do ambiente, e quem confirma é a pessoa.
-    EnvironmentChip(hwnd, voice, names) {
-        prefix := ""
-        button := this.One(hwnd, "ambiente do rascunho", (b, n) => b.expand && InStr(b.name, n.environment, true) = 1 && (prefix := n.environment) != "")
-        if button {
-            button.label := Trim(SubStr(button.name, StrLen(prefix) + 1)), button.full := button.name, button.loose := false
-            return button
-        }
-        if button == false
-            return false
-        if button := this.BesideZero(hwnd) {
-            button.full := button.name, button.loose := true, button.label := CentralBare(RegExReplace(button.name, "^.*:\s+"))
-            for sure in ["certo", "talvez"]
-                for name in names
-                    if button.loose && CentralNameHolds(button.name, name) = sure {
-                        button.label := name, button.loose := sure != "certo"
-                        return button
-                    }
-            return button
-        }
-        return super.EnvironmentChip(hwnd, voice, names)
     }
 
     ; Aciona pelo próprio botão. Sem elemento (achado por imagem ou OCR), clica.
@@ -469,6 +415,14 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
         } catch as err
             CentralLog("Nomes não guardados: " this.Short(err))
     }
+}
+
+; O que vem depois de "Ambiente: " no nome de um botão, ou "".
+CentralEnvironmentIn(name) {
+    for language, names in CentralNames
+        if InStr(name, names.environment, true) = 1
+            return Trim(SubStr(name, StrLen(names.environment) + 1))
+    return ""
 }
 
 ; O nome do ambiente dentro do nome de um botão: "certo" quando é tudo ou está separado do resto por pontuação, "talvez" quando só
