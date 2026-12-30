@@ -11,7 +11,7 @@ Sem opções extras sai só o zip portátil (.ahk, precisa do AutoHotkey v2 inst
   --ahk1 e --ahk2exe     também os dois .exe compilados (o Ahk2Exe é um script de AutoHotkey v1)
   --iscc                 também o instalador; precisa do --ahk-fonte
   --com-mudancas         falha se o CHANGELOG.md não tiver a seção desta versão (o workflow exige numa tag);
-                         tendo, o que mudou sai em MUDANCAS.md, para a página da versão
+                         tendo, o que mudou em cada versão sai em mudancas/<versão>.md, para a página dela
   --ahk-fonte            o zip oficial do código-fonte da mesma versão do AutoHotkey, para publicar junto dos .exe
 Os arquivos do repositório não são alterados, fora o --textos. Fora do Windows, os .exe rodam pelo Wine (variável WINE64).
 """
@@ -244,7 +244,9 @@ def main():
                 sys.exit("O Inno Setup falhou")
 
     if points:
-        (out / "MUDANCAS.md").write_text("".join(f"- {point}\n" for point in points), "utf-8", newline="\n")
+        (out / "mudancas").mkdir()
+        for version, points in changes().items():
+            (out / "mudancas" / f"{version}.md").write_text("".join(f"- {point}\n" for point in points), "utf-8", newline="\n")
     lines = [f"{hashlib.sha256((out / f).read_bytes()).hexdigest()}  {f}\n" for f in made]
     (out / "SHA256SUMS.txt").write_text("".join(lines), "ascii", newline="\n")
     print("".join(lines), end="")

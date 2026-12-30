@@ -60,6 +60,11 @@ jobs:
           ref: 43d88872a04f4a7040e496bf9e4024c57bc868a3
           path: _antes/0.1.5
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: b430a04b63a33faf459ea95e84ec77261c1dd7bc
+          path: _antes/0.1.6
+          persist-credentials: false
 
       # Compilador oficial de .ahk para .exe, em código-fonte, preso a um commit conferido
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -126,9 +131,9 @@ jobs:
           # Outra mais nova, do mesmo código, para o programa se atualizar de verdade nos testes
           python instalador/gerar.py --versao 9.9.9 --saida _nova --ahk-fonte _ahk2-fonte.zip @ferramentas
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($v in '0.0.1', '0.1.0', '0.1.1', '0.1.3', '0.1.4', '0.1.5') {
+          foreach ($v in '0.0.1', '0.1.0', '0.1.1', '0.1.3', '0.1.4', '0.1.5', '0.1.6') {
             $extras = $ferramentas
-            if ($v -in '0.1.3', '0.1.4', '0.1.5') { $extras += '--ahk-fonte', '_ahk2-fonte.zip' }   # exigido desde a 0.1.2
+            if ($v -in '0.1.3', '0.1.4', '0.1.5', '0.1.6') { $extras += '--ahk-fonte', '_ahk2-fonte.zip' }   # exigido desde a 0.1.2
             python "_antes/$v/instalador/gerar.py" --versao $v --saida "_antes/$v/saida" @extras
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
@@ -245,6 +250,13 @@ jobs:
             $p
           }
           function Conferir($ok, $texto) { if ($ok) { "ok: $texto" } else { throw "falhou: $texto" } }
+          # O WebView2 leva alguns segundos para soltar a pasta depois que o programa fecha
+          function Limpar {
+            foreach ($vez in 1..30) {
+              if (-not (Test-Path $dados)) { return }
+              try { Remove-Item $dados -Recurse -Force -ErrorAction Stop; return } catch { if ($vez -eq 30) { throw }; Start-Sleep 1 }
+            }
+          }
           function Somas { ($minhas | ForEach-Object { if (Test-Path "$dados\$_") { (Get-FileHash "$dados\$_").Hash } else { "sem $_" } }) -join ' ' }
           function Desinstalar($nome) {
             Rodar (Get-ChildItem "$app\unins*.exe")[0].FullName $nome
@@ -301,8 +313,8 @@ jobs:
           Conferir ($p.WaitForExit(5000)) 'fechou no fim'
 
           # Uma versão anterior já configurada, com o código do ambiente e as escolhas do holograma. A nova entra por cima, com ela aberta
-          foreach ($v in '0.0.1', '0.1.0', '0.1.1', '0.1.3', '0.1.4', '0.1.5') {
-            Remove-Item $dados -Recurse -Force
+          foreach ($v in '0.0.1', '0.1.0', '0.1.1', '0.1.3', '0.1.4', '0.1.5', '0.1.6') {
+            Limpar
             New-Item $dados -ItemType Directory | Out-Null
             Rodar (Resolve-Path "_antes/$v/saida/$v/$env:EXE-$v-instalador.exe").Path "instalar-$v"
             Start-Sleep 5
@@ -327,7 +339,7 @@ jobs:
           }
 
           # Quem nunca usou nada disso: nenhuma pasta de dados antes de abrir
-          Remove-Item $dados -Recurse -Force
+          Limpar
           Rodar $setup instalar-do-zero
           $p = Abrir 'Janela de configuração aberta'
           Desinstalar desinstalar-do-zero
@@ -361,7 +373,7 @@ jobs:
             Clear-DnsClientCache
             python instalador/teste/atualizar-de-verdade.py --ahk _ahk2/AutoHotkey64.exe --cert "$env:RUNNER_TEMP\teste.pem" --chave "$env:RUNNER_TEMP\teste.key" `
               --exe $env:EXE --dados "$env:LOCALAPPDATA\$env:PASTA" --app "$env:LOCALAPPDATA\Programs\$env:EXE" `
-              --agora "saida/$env:VERSAO/$env:EXE-$env:VERSAO-instalador.exe" --nova "_nova/9.9.9/$env:EXE-9.9.9-instalador.exe" --antiga "_antes/0.1.5/saida/0.1.5/$env:EXE-0.1.5-instalador.exe"
+              --agora "saida/$env:VERSAO/$env:EXE-$env:VERSAO-instalador.exe" --nova "_nova/9.9.9/$env:EXE-9.9.9-instalador.exe" --antiga "_antes/0.1.6/saida/0.1.6/$env:EXE-0.1.6-instalador.exe"
             $codigo = $LASTEXITCODE
           } finally {
             [IO.File]::WriteAllBytes($hosts, $antes)
@@ -378,7 +390,7 @@ jobs:
             saida/*/*.zip
             saida/*/*-instalador.exe
             saida/*/SHA256SUMS.txt
-            saida/*/MUDANCAS.md
+            saida/*/mudancas/*.md
           if-no-files-found: error
           retention-days: 14
 
@@ -412,7 +424,7 @@ jobs:
           fontes=(AutoHotkey-*-codigo-fonte.zip)
           fonte="${fontes[0]}"
           if [ "${#fontes[@]}" != 1 ] || [ ! -f "$fonte" ]; then echo "Falta o código-fonte do AutoHotkey"; exit 1; fi
-          if [ ! -s MUDANCAS.md ]; then echo "Falta o que mudou nesta versão"; exit 1; fi
+          if [ ! -s "mudancas/$VERSAO.md" ]; then echo "Falta o que mudou nesta versão"; exit 1; fi
           soma=$(sha256sum "$instalador" | cut -d ' ' -f 1)
           {
             echo "O $NOME cria no app do Claude a sua **Central**: uma sessão fixa do Claude Code com quem você conversa por voz e que cuida das outras. Ela diz o andamento das sessões, manda recados, abre sessões novas e traz as perguntas uma por vez. As instruções dela mandam pedir o seu \"sim\" antes de publicar, apagar ou arquivar."
@@ -427,7 +439,7 @@ jobs:
             echo
             echo "## O que mudou"
             echo
-            cat MUDANCAS.md
+            cat "mudancas/$VERSAO.md"
             echo
             echo "## Sobre o arquivo"
             echo
@@ -449,3 +461,26 @@ jobs:
           na_pagina=$(gh release view "$TAG" --json assets --jq '.assets[].name' | LC_ALL=C sort)
           esperado=$(printf '%s\n' "$instalador" "$fonte" | LC_ALL=C sort)
           if [ "$na_pagina" != "$esperado" ]; then printf 'Arquivos inesperados na página:\n%s\n' "$na_pagina"; exit 1; fi
+      # Só a descrição muda, e só quando está diferente do CHANGELOG.md
+      - name: Refazer a página das versões anteriores
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSAO: ${{ needs.montar.outputs.versao }}
+        run: |
+          cd "pacotes/$VERSAO"
+          nova="Use a [mais nova](https://github.com/$GH_REPO/releases/latest) e instale por cima: a sua configuração fica."
+          for arquivo in mudancas/*.md; do
+            versao=$(basename "$arquivo" .md)
+            if [ "$versao" = "$VERSAO" ] || ! gh release view "v$versao" > /dev/null 2>&1; then continue; fi
+            aviso="Esta versão não está mais disponível para baixar."
+            arquivos=$(gh release view "v$versao" --json assets --jq '.assets[].name')
+            if [[ "$arquivos" == *-instalador.exe* ]]; then aviso="Esta não é a versão mais nova."; fi
+            printf '%s %s\n\n## O que mudou\n\n' "$aviso" "$nova" | cat - "$arquivo" > ../pagina.md
+            agora=$(gh release view "v$versao" --json body --jq .body | tr -d '\r')
+            if [ "$agora" = "$(cat ../pagina.md)" ]; then echo "$versao: já estava igual"; continue; fi
+            gh release edit "v$versao" --notes-file ../pagina.md --latest=false
+          done
+          ultima=$(gh release view --json tagName --jq .tagName)
+          if [ "$ultima" != "$TAG" ]; then echo "A mais nova na página é a $ultima, e não a $TAG"; exit 1; fi

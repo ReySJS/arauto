@@ -4,6 +4,10 @@ A versão mais nova vem primeiro. Os números seguem o [SemVer](https://semver.o
 
 O programa mostra estes pontos em "Configurar…" quando há versão nova, e a página de cada versão também os traz. Formato: `## 1.2.3 - 2026-12-31` e uma linha `- ponto` para cada mudança; sem a data, a versão não foi publicada.
 
+## 0.1.7
+- Na posição livre, o holograma pode ser arrastado a qualquer momento, sem voltar ao menu. O clique curto continua passando por ele.
+- As sessões que a Central cria mandam avisos completos, com o que decidir e o passo a passo, e ela só fala com você quando tem o conteúdo.
+
 ## 0.1.6 - 2026-12-30
 - O holograma aparece em prints e gravações de tela.
 - Posição livre: arraste o holograma para onde quiser, em qualquer monitor, e ele lembra o lugar. Se a tela mudar, ele volta para a parte visível.
