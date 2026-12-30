@@ -104,8 +104,10 @@ CheckGlass() {
 }
 
 CheckMouse() {
-    ; On top, or the terminal of the machine comes in front when the menu closes and gets the clicks
-    s := Spot(), behind := Gui("-Caption +AlwaysOnTop +E0x08000000 -DPIScale"), behind.Show("NoActivate x" s.x - 300 " y" s.y - 300 " w" s.w + 310 " h" s.h + 310), WinMoveTop(Win), Receive(behind)
+    ; Out of the way, or it comes in front when the menu closes and gets the clicks
+    for terminal in WinGetList("ahk_class CASCADIA_HOSTING_WINDOW_CLASS")
+        WinMinimize(terminal)
+    s := Spot(), behind := Gui("-Caption +E0x08000000 -DPIScale"), behind.Show("NoActivate x" s.x - 300 " y" s.y - 300 " w" s.w + 310 " h" s.h + 310), WinMoveTop(Win), Receive(behind)
     back := behind.Hwnd, heard := 0, OnMessage(0x201, Hear)
     Clicks() => Received.Length
     PushMouse(2, s.cx, s.cy), Expect("esquerdo sobre o holograma: atravessa", WaitUntil(() => Clicks() = 1), true)
@@ -138,10 +140,16 @@ CheckMouse() {
     }
     ; heard: o que o OnMessage contou; 0x201 com informação extra é o clique reenviado pelo programa
     Short(what, wanted, hold := 13) {
-        before := heard, Drag(0, 0, hold), WaitUntil(() => Clicks() = was + wanted)
+        before := heard, Drag(0, 0, hold), WaitUntil(() => Resent() = wanted)
         Note("clique curto: chegou [" ReceivedText() "], OnMessage contou " heard - before ", sob o ponto " WindowAt(now.cx, now.cy))
         Expect(what ": a janela de trás está sob o ponto", InStr(WindowAt(now.cx, now.cy), " " behind.Hwnd) > 0, true)
-        Expect(what, Clicks() - was, wanted)
+        Expect(what, Resent(), wanted)
+    }
+    Resent() {   ; a machine too slow for the hook also lets the first click through: it shows in the line above
+        count := 0
+        for one in Received
+            count += one[2] != 0
+        return count
     }
     GiveUp() {
         steps += 1

@@ -108,9 +108,9 @@ CheckBar() {
     (
         Persistent
         SetTimer(ExitApp, -120000)
-        tray := DllCall("FindWindow", "str", "Shell_TrayWnd", "ptr", 0, "ptr"), WinGetPos(, , &w, &h, tray)
+        tray := DllCall("FindWindow", "str", "Shell_TrayWnd", "ptr", 0, "ptr"), WinGetPos(, , &w, &h, tray), kept := []
         loop 3 {
-            block := Gui("-Caption +E0x08000000 -DPIScale"), block.BackColor := "803020"
+            block := Gui("-Caption +E0x08000000 -DPIScale"), block.BackColor := "803020", kept.Push(block)
             DllCall("SetWindowLongPtr", "ptr", block.Hwnd, "int", -16, "ptr", 0x40000000, "ptr"), DllCall("SetParent", "ptr", block.Hwnd, "ptr", tray)
             DllCall("SetWindowPos", "ptr", block.Hwnd, "ptr", 0, "int", w * (A_Index - 1) // 3, "int", 0, "int", w // 3 + 1, "int", h, "uint", 0x50)
         }
