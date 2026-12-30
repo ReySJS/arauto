@@ -21,8 +21,11 @@ InWine := !!DllCall("GetProcAddress", "ptr", DllCall("GetModuleHandle", "str", "
 if InWine   ; no WebView2 there: the window alone is enough
     SetTimer(StartWebView, 0), SetTimer(CheckStarted, 0)
 SetTimer(() => (Note("FALHOU: o teste não terminou"), ExitApp(3)), InWine ? -55000 : Reopened ? -60000 : -170000)
-if !InWine
-    Expect("o desenho abriu", WaitUntil(() => Ready && OutlineSeen, 40000), true)
+if !InWine {   ; over a black desktop the program cannot tell whether the edge is smooth
+    backdrop := Gui("-Caption +E0x08000000 -DPIScale"), backdrop.BackColor := "808080"
+    backdrop.Show("NoActivate x0 y0 w" A_ScreenWidth " h" A_ScreenHeight)
+    Expect("o desenho abriu", WaitUntil(() => Ready && OutlineSeen, 40000), true), backdrop.Destroy()
+}
 if Reopened
     CheckReopened()
 else {

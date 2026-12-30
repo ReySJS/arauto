@@ -21,8 +21,7 @@ OnExit((*) => DirDelete(EnvGet("LOCALAPPDATA"), true))
 #Include *i janela-sobre.ahk
 #Include *i atualizacao.ahk
 #Include *i atualizar.ahk
-global Logged := []
-Log(text) => Logged.Push(text)
+Log(text) => 0
 StartsWithWindows() => false
 SetStartWithWindows(on) => 0
 MarkProgramItems() => 0

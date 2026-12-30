@@ -19,7 +19,8 @@ else
 ExitApp(Bad ? 1 : 0)
 
 Notice() => AboutFields["Situacao"].Text
-Click(key) => (Press(AboutFields[key].Hwnd), Sleep(50))
+; The first pause lets a window that has just opened finish: a click in that same instant can be lost
+Click(key) => (Sleep(200), Press(AboutFields[key].Hwnd), Sleep(50))
 Wait(ready, seconds := 30) {
     limit := A_TickCount + seconds * 1000
     while !(ok := ready()) && A_TickCount < limit
@@ -54,20 +55,8 @@ Falha(name) {
         , "InstaladorFalha", "O instalador parou antes de terminar", "Devagar", "O instalador parou antes de terminar", "NaoAbre", "O Windows não deixou abrir o instalador")
     if name = "SemDisco"
         FileAppend("no lugar da pasta", UpdateFolder)
-    if EnvGet("SONDA")
-        Sonda(name)
     ShowAbout(), Expect("antes", Notice(), "A 0.1.6 está disponível.")
-    Click("Atualizar"), Expect("começou", started := UpdatePhase != "" || Said.Length, true)
-    if !started {   ; did the click not arrive, or was it undone?
-        lines := ""
-        for line in Logged
-            lines .= line "; "
-        FileAppend("registro: " lines "botão: " AboutFields["Atualizar"].Text ", ligado " AboutFields["Atualizar"].Enabled ", crítico " A_IsCritical ", novidades " UpdateNews.state "`n", "*", "UTF-8")
-        Sleep(1000), late := UpdatePhase != "" || Said.Length
-        if !late
-            Click("Atualizar")
-        FileAppend("depois de 1 s: " (late ? "começou sozinho" : "não; segundo clique: " (UpdatePhase != "" || Said.Length ? "começou" : "nada")) "`n", "*", "UTF-8")
-    }
+    Click("Atualizar"), Expect("começou", UpdatePhase != "" || Said.Length, true)
     Expect("terminou", Wait(() => UpdatePhase = "" && Said.Length), true)
     Expect("diz por quê [" Last() "]", !!InStr(Last(), "Não atualizei. ") && !!InStr(Last(), why[name]), true)
     Expect("diz em que versão continua", !!InStr(Last(), "continua na versão 0.1.4"), true)
@@ -213,35 +202,4 @@ Textos() {
     Expect("texto gigante tem limite (" StrLen(text) " letras, " A_TickCount - start " ms)", StrLen(text) < 21000 && InStr(text, "Tem mais na página da versão.") && A_TickCount - start < 1500, true)
 
     Repeat(text, times) => StrReplace(Format("{:" times "}", ""), " ", text)
-}
-
-Sonda(name) {
-    global Trace := []
-    OnMessage(0x111, (w, l, *) => (Trace.Push("comando " Format("{:X}", w) " " A_TickCount), ""))
-    if Mod(StrLen(name), 2)
-        DllCall("SetWindowsHookEx", "int", 3, "ptr", CallbackCreate(Seen3, "Fast", 3), "ptr", 0, "uint", DllCall("GetCurrentThreadId"), "ptr")
-    lost := 0
-    stop := A_TickCount + 110000
-    while A_TickCount < stop {
-        n := A_Index, Trace := [], Wait(() => UpdateNews.state != "lendo"), UpdateNews.state := "falhou", ShowAbout()
-        AboutFields["Atualizar"].OnEvent("Click", (*) => Trace.Push("evento " A_TickCount " fase[" UpdatePhase "]"))
-        if Mod(n, 3)
-            DllCall("Sleep", "uint", n * 3)
-        Trace.Push("clica " A_TickCount " " UpdateNews.state), Click("Atualizar"), ok := UpdatePhase != "" || Said.Length
-        if !ok {
-            lost++, line := ""
-            for one in Trace
-                line .= one "; "
-            FileAppend("PERDEU " n ": " line " fim " A_TickCount " " UpdateNews.state "`n", "*", "UTF-8")
-        }
-        Wait(() => UpdatePhase = "" && (Said.Length || !ok)), Said.Length := 0, CloseAbout()
-    }
-    FileAppend("perdidos " lost " de " n ", gancho " Mod(StrLen(name), 2) "`n", "*", "UTF-8")
-    Seen3(code, removed, at) {
-        number := NumGet(at, 8, "uint")
-        if number >= 0x400 && number < 0x8000
-            Trace.Push((removed ? "tirou " : "olhou ") Format("{:X}", number) " " NumGet(at, 16, "ptr") " " A_TickCount)
-        return DllCall("CallNextHookEx", "ptr", 0, "int", code, "ptr", removed, "ptr", at, "ptr")
-    }
-    ExitApp(0)
 }
