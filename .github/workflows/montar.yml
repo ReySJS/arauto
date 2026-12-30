@@ -159,6 +159,14 @@ jobs:
           python instalador/teste/aviso-de-versao.py --ahk _ahk2/AutoHotkey64.exe --pasta "saida/$env:VERSAO/_montagem/portatil"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
+      - name: Sonda do clique
+        env:
+          SONDA: 1
+          VERSAO: ${{ steps.versao.outputs.versao }}
+        run: |
+          python instalador/teste/atualizar-simulado.py --ahk _ahk2/AutoHotkey64.exe --pasta "saida/$env:VERSAO/_montagem/portatil" --falso "$env:SystemRoot\System32\where.exe" --partes SemSoma OutroArquivo Rascunho SemDetalhes Recusado Cortado SomaErrada Grande
+          exit 0
+
       - name: Testar "Atualizar agora" e o que mudou, com respostas e instalador simulados
         env:
           VERSAO: ${{ steps.versao.outputs.versao }}
