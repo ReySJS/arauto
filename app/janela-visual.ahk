@@ -3,6 +3,8 @@
 ; janela-visual: a aparência de todas as janelas do programa, num lugar só: cantos redondos, botões, caixas de marcar e
 ; campos, nas cores escolhidas pela pessoa (cores.ahk). Os controles são os comuns do Windows, só pintados: teclado e leitor
 ; de tela os tratam como tais.
+; As caixas de marcar, as bolas e as listas são pintadas aqui do começo ao fim (TakePaint), sem contar com o tema: o AutoHotkey
+; tira o tema de uma caixa de marcar com cor de texto, e sem tema o Windows não oferece a pintura a ninguém (NM_CUSTOMDRAW).
 ; Com o alto contraste do Windows ligado nada é pintado, e ficam as cores e os controles do sistema.
 ; A janela em si é um retângulo sem barra de título. Os cantos redondos, a borda e a sombra são de outra janela, logo atrás e
 ; um pouco maior, com transparência em cada ponto: por isso são lisos também no Windows 10, que não arredonda janelas.
@@ -13,6 +15,7 @@ class AppWindow extends Gui {
     static Open := Map()   ; by window handle
     static Rim := 5, Shadow := 14, Radius := 14   ; at 100% scale; the square corners of the window stay inside the round ones
     static Token := 0
+    static Procedure := 0, Painters := Map()   ; control handle => what paints it
 
     ; settings, todos opcionais: owner (janela dona), topmost, passive (o clique passa e ela não recebe o foco), hidden (fora das
     ; capturas de tela)
@@ -33,6 +36,7 @@ class AppWindow extends Gui {
             DllCall("gdiplus\GdiplusStartup", "ptr*", &token := 0, "ptr", input, "ptr", 0), AppWindow.Token := token
             for message, action in Map(0x14, "Erase", 0x201, "Press", 0x47, "Moved", 0x02, "Gone")
                 OnMessage(message, ObjBindMethod(AppWindow, "On" action), 20)
+            OnExit((*) => AppWindow.CloseAll())   ; while the script can still answer for its controls
         }
         this.Font()
     }
@@ -62,14 +66,14 @@ class AppWindow extends Gui {
         this.Font()
     }
 
-    ; width: 110, ou a do ButtonWidth para um texto maior.
-    Button(place, text, action, main := false, width := 110) {
+    ; width: 110, ou a do ButtonWidth para um texto maior. on: a cor em volta.
+    Button(place, text, action, main := false, width := 110, on := "back") {
         this.Font("s10 w600")
         control := this.AddButton(place " h36 w" width, text)
         this.Font()
         control.OnEvent("Click", action)
         if !this.plain
-            control.OnNotify(-12, (control, info) => this.PaintButton(main, control, info))   ; NM_CUSTOMDRAW
+            control.OnNotify(-12, (control, info) => this.PaintButton(main, on, control, info))   ; NM_CUSTOMDRAW
         return control
     }
 
@@ -83,7 +87,7 @@ class AppWindow extends Gui {
     Mark(type, options, text, on := "back") {
         control := this.Add%type%(options " h24", text)
         if !this.plain
-            control.OnNotify(-12, (control, info) => this.PaintMark(type = "Radio", on, control, info))
+            AppWindow.TakePaint(control, (hdc, box) => this.PaintMark(type = "Radio", on, control, hdc, box))
         return control
     }
 
@@ -91,7 +95,7 @@ class AppWindow extends Gui {
     Swatch(options, text, fill, on := "back") {
         control := this.AddRadio(options " h30", text)
         if !this.plain
-            control.OnNotify(-12, (control, info) => this.PaintSwatch(fill, on, control, info))
+            AppWindow.TakePaint(control, (hdc, box) => this.PaintSwatch(fill, on, control, hdc, box))
         return control
     }
 
@@ -104,7 +108,7 @@ class AppWindow extends Gui {
             this.SetFont("s10")
             look := " Background" this.Hex("back")
             if choices
-                control := this.AddComboBox(x "+7 y+" gap + 5 " w" wide - 14 look, choices)
+                control := this.AddComboBox(x "+7 y+" gap + 5 " w" wide - 14 " -E0x200 -Border" look, choices)
             else
                 control := this.AddEdit(x "+11 y+" gap + 7 " w" wide - (rows > 1 ? 16 : 22) (rows > 1 ? " r" rows : " h20") " -E0x200 -Border" look (rows > 1 ? " Multi WantReturn VScroll" : ""), text)
             control.GetPos(&cx, &cy, , &ch)
@@ -115,8 +119,10 @@ class AppWindow extends Gui {
             this.fields.Push(field), this.below := field.at[2] + high
             if this.colors.dark
                 this.DressBars()
-            if choices
-                AppWindow.CropList(control)
+            if choices   ; behind the part to write in, only the ground
+                AppWindow.CropList(control), AppWindow.TakePaint(control, (hdc, box) => AppWindow.Fill(hdc, box, this.colors.%control.Enabled ? "back" : "soft"%))
+            if rows > 1
+                AppWindow.FitBar(control, rows), control.OnEvent("Change", (*) => AppWindow.FitBar(control, rows))
             for event in ["Focus", "LoseFocus"]
                 control.OnEvent(event, (*) => this.Refresh(field))
         }
@@ -196,6 +202,11 @@ class AppWindow extends Gui {
     Destroy() {
         AppWindow.OnGone(0, 0, 0, this.Hwnd)
         super.Destroy()
+    }
+
+    static CloseAll() {
+        for hwnd, window in AppWindow.Open.Clone()
+            window.Destroy()
     }
 
     ; ---------- desenho ----------
@@ -294,48 +305,105 @@ class AppWindow extends Gui {
         return 0
     }
 
-    ; Da lista fica à mostra só a parte em que se escreve: a moldura e a seta são as daqui.
+    ; Da lista fica à mostra só a parte em que se escreve, medida pela própria janela dela: a moldura e a seta são as daqui.
     static CropList(control) {
-        info := Buffer(64, 0), NumPut("uint", 64, info)   ; COMBOBOXINFO
-        if DllCall("GetComboBoxInfo", "ptr", control.Hwnd, "ptr", info)
-            DllCall("SetWindowRgn", "ptr", control.Hwnd, "ptr", DllCall("CreateRectRgnIndirect", "ptr", info.Ptr + 4, "ptr"), "int", 1)
+        whole := Buffer(16), part := Buffer(16)
+        if !(inner := DllCall("GetWindow", "ptr", control.Hwnd, "uint", 5, "ptr"))   ; GW_CHILD
+            return
+        DllCall("GetWindowRect", "ptr", control.Hwnd, "ptr", whole), DllCall("GetWindowRect", "ptr", inner, "ptr", part)
+        DllCall("OffsetRect", "ptr", part, "int", -NumGet(whole, 0, "int"), "int", -NumGet(whole, 4, "int"))
+        DllCall("SetWindowRgn", "ptr", control.Hwnd, "ptr", DllCall("CreateRectRgnIndirect", "ptr", part, "ptr"), "int", 1)
+    }
+
+    ; A barra de rolagem é a do Windows. Ela só aparece quando o texto passa das linhas do campo.
+    static FitBar(control, rows) {
+        Show(on) => DllCall("ShowScrollBar", "ptr", control.Hwnd, "int", 1, "int", on)
+        Show(false)
+        if SendMessage(0xBA, 0, 0, control) > rows   ; EM_GETLINECOUNT
+            Show(true)
+    }
+
+    ; ---------- controles pintados aqui ----------
+
+    ; O controle continua o do Windows em tudo (nome, papel, estado, teclado); só a pintura deixa de ser dele.
+    static TakePaint(control, paint) {
+        if !AppWindow.Procedure
+            AppWindow.Procedure := CallbackCreate(ObjBindMethod(AppWindow, "OnControl"), , 6)
+        AppWindow.Painters[control.Hwnd] := paint
+        DllCall("uxtheme\SetWindowTheme", "ptr", control.Hwnd, "ptr", 0, "ptr", 0)   ; without it, Windows would also draw outside WM_PAINT
+        DllCall("comctl32\SetWindowSubclass", "ptr", control.Hwnd, "ptr", AppWindow.Procedure, "uptr", 1, "uptr", 0)
+    }
+
+    static OnControl(hwnd, message, wParam, lParam, id, data) {
+        static changes := Map(0x07, 1, 0x08, 1, 0x0A, 1, 0x0C, 1, 0x30, 1, 0xF1, 1, 0xF3, 1, 0x128, 1, 0x14F, 1, 0x201, 1, 0x202, 1, 0x203, 1, 0x215, 1, 0x2A3, 1, 0x31A, 1)
+        if paint := AppWindow.Painters.Get(hwnd, 0) {
+            switch message {
+                case 0x14: return 1                     ; WM_ERASEBKGND: all in the painting
+                case 0x85: return 0                     ; WM_NCPAINT: no border of its own
+                case 0x0F:                              ; WM_PAINT
+                    info := Buffer(72, 0), hdc := DllCall("BeginPaint", "ptr", hwnd, "ptr", info, "ptr")
+                    AppWindow.PaintWhole(hwnd, hdc, paint), DllCall("EndPaint", "ptr", hwnd, "ptr", info)
+                    return 0
+                case 0x318:                             ; WM_PRINTCLIENT
+                    AppWindow.PaintWhole(hwnd, wParam, paint)
+                    return 0
+                case 0x82:                              ; WM_NCDESTROY
+                    AppWindow.Painters.Delete(hwnd)
+                    DllCall("comctl32\RemoveWindowSubclass", "ptr", hwnd, "ptr", AppWindow.Procedure, "uptr", id)
+            }
+        }
+        result := DllCall("comctl32\DefSubclassProc", "ptr", hwnd, "uint", message, "ptr", wParam, "ptr", lParam, "ptr")
+        if paint && changes.Has(message)
+            DllCall("InvalidateRect", "ptr", hwnd, "ptr", 0, "int", 0)
+        return result
+    }
+
+    ; Desenha à parte e copia pronto, sem piscar. O que é de um controle de dentro fica de fora.
+    static PaintWhole(hwnd, hdc, paint) {
+        box := Buffer(16), DllCall("GetClientRect", "ptr", hwnd, "ptr", box), w := NumGet(box, 8, "int"), h := NumGet(box, 12, "int")
+        if child := DllCall("GetWindow", "ptr", hwnd, "uint", 5, "ptr") {
+            inner := Buffer(16), DllCall("GetWindowRect", "ptr", child, "ptr", inner), DllCall("MapWindowPoints", "ptr", 0, "ptr", hwnd, "ptr", inner, "uint", 2)
+            DllCall("ExcludeClipRect", "ptr", hdc, "int", NumGet(inner, 0, "int"), "int", NumGet(inner, 4, "int"), "int", NumGet(inner, 8, "int"), "int", NumGet(inner, 12, "int"))
+        }
+        copy := DllCall("CreateCompatibleDC", "ptr", hdc, "ptr"), bitmap := DllCall("CreateCompatibleBitmap", "ptr", hdc, "int", w, "int", h, "ptr")
+        old := DllCall("SelectObject", "ptr", copy, "ptr", bitmap, "ptr")
+        paint(copy, box)
+        DllCall("BitBlt", "ptr", hdc, "int", 0, "int", 0, "int", w, "int", h, "ptr", copy, "int", 0, "int", 0, "uint", 0xCC0020)
+        DllCall("SelectObject", "ptr", copy, "ptr", old), DllCall("DeleteObject", "ptr", bitmap), DllCall("DeleteDC", "ptr", copy)
     }
 
     ; O Windows avisa antes de desenhar cada parte do botão; aqui ele é desenhado inteiro.
-    PaintButton(main, control, lParam) {
+    PaintButton(main, on, control, lParam) {
         if NumGet(lParam, 24, "uint") != 1   ; CDDS_PREPAINT
             return 0
         state := NumGet(lParam, 64, "uint"), hdc := NumGet(lParam, 32, "ptr"), box := lParam + 40, colors := this.colors
         hot := state & 0x41, focus := state & 0x10, solid := 0xFF000000, px := A_ScreenDPI / 96
-        AppWindow.Fill(hdc, box, colors.back)
+        AppWindow.Fill(hdc, box, colors.%on%)
         x := NumGet(box, 0, "int"), y := NumGet(box, 4, "int"), w := NumGet(box, 8, "int") - x, h := NumGet(box, 12, "int") - y
         AppWindow.Paint(hdc, Draw)
         AppWindow.Write(hdc, box, control, main ? colors.mainText : colors.text, 0x825)   ; centered, one line, "&" as it is
         return 4   ; CDRF_SKIPDEFAULT
 
         Draw(graphics) {
-            fill := solid | (main ? hot ? colors.mainHot : colors.main : hot ? colors.softHot : colors.soft)
+            fill := solid | (main ? hot ? colors.mainHot : colors.main : hot ? colors.softHot : on = "soft" ? colors.back : colors.soft)
             AppWindow.Round(graphics, [x, y, w, h], 8 * px, fill, main ? fill : solid | (focus ? colors.focus : colors.rim), (focus ? 2 : 1) * px)
             if main && focus
                 AppWindow.Round(graphics, [x + 2 * px, y + 2 * px, w - 4 * px, h - 4 * px], 6 * px, fill, solid | colors.mainText, 2 * px)
         }
     }
 
-    PaintMark(dot, on, control, lParam) {
-        if NumGet(lParam, 24, "uint") != 1
-            return 0
-        state := NumGet(lParam, 64, "uint"), hdc := NumGet(lParam, 32, "ptr"), box := lParam + 40, colors := this.colors
+    PaintMark(dot, on, control, hdc, box) {
+        focus := DllCall("GetFocus", "ptr") = control.Hwnd, colors := this.colors
         solid := 0xFF000000, px := A_ScreenDPI / 96, checked := SendMessage(0xF0, 0, 0, control) = 1   ; BM_GETCHECK
         AppWindow.Fill(hdc, box, colors.%on%)
         x := NumGet(box, 0, "int") + 2 * px, side := 18 * px, y := (NumGet(box, 4, "int") + NumGet(box, 12, "int") - side) / 2
         AppWindow.Paint(hdc, Draw)
         AppWindow.Write(hdc, box, control, colors.text, 0x824, Round(30 * px))
-        return 4
 
         Draw(graphics) {
-            if state & 0x10   ; the focus: a ring around the mark
+            if focus   ; the focus: a ring around the mark
                 AppWindow.Round(graphics, [x - 2 * px, y - 2 * px, side + 4 * px, side + 4 * px], (dot ? 11 : 7) * px, solid | colors.%on%, solid | colors.focus, 1.5 * px)
-            inset := state & 0x10 ? 1.5 * px : 0
+            inset := focus ? 1.5 * px : 0
             AppWindow.Round(graphics, [x + inset, y + inset, side - 2 * inset, side - 2 * inset], (dot ? 9 : 5) * px
                 , solid | (checked ? colors.main : colors.back), solid | (checked ? colors.focus : colors.field), px)
             if checked && dot
@@ -345,19 +413,16 @@ class AppWindow extends Gui {
         }
     }
 
-    PaintSwatch(color, on, control, lParam) {
-        if NumGet(lParam, 24, "uint") != 1
-            return 0
-        state := NumGet(lParam, 64, "uint"), hdc := NumGet(lParam, 32, "ptr"), box := lParam + 40, colors := this.colors
+    PaintSwatch(color, on, control, hdc, box) {
+        focus := DllCall("GetFocus", "ptr") = control.Hwnd, colors := this.colors
         solid := 0xFF000000, px := A_ScreenDPI / 96, checked := SendMessage(0xF0, 0, 0, control) = 1
         AppWindow.Fill(hdc, box, colors.%on%)
         x := NumGet(box, 0, "int"), y := NumGet(box, 4, "int"), w := NumGet(box, 8, "int") - x, h := NumGet(box, 12, "int") - y
         AppWindow.Paint(hdc, Draw)
         AppWindow.Write(hdc, box, control, colors.text, 0x824, Round(31 * px))
-        return 4
 
         Draw(graphics) {
-            if state & 0x10
+            if focus
                 AppWindow.Round(graphics, [x, y, w, h], 8 * px, solid | colors.%on%, solid | colors.focus, 1.5 * px)
             left := x + 5 * px, top := y + h / 2 - 10 * px
             if checked   ; a ring around the ball, besides the tick in it
