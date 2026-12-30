@@ -21,6 +21,8 @@ global CentralNames := Map(
     "português", {voice: "Falar com o Claude", hangUp: "Encerrar chamada", dictate: "Ditar", more: "Mais opções para ", hideSidebar: "Ocultar barra lateral", environment: "Ambiente: "}
 )
 
+global CentralRunFrame := 14         ; ver CentralInFrame
+
 global CentralPageTimeout := 4000    ; espera a página aparecer na primeira consulta (ms)
 global CentralPageRetry   := 10000   ; se não apareceu, só tenta de novo depois disto (ms)
 
@@ -92,7 +94,7 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
                 crowded := true
         shown := named.Length ? named[1] : run, holds := ""
         if shown && name != ""
-            holds := (own := CentralEnvironmentIn(shown.name)) != "" ? (own = name ? "certo" : "") : CentralNameHolds(shown.name, name)
+            holds := (own := CentralEnvironmentIn(shown.name)) != "" ? (own = name ? "certo" : "") : CentralNameHolds(shown.name, name) || (CentralInFrame(shown.name, name) ? "talvez" : "")
         return {button: first, zero: zeros.Length = 1, run: run, holds: holds, crowded: crowded, seen: false, sign: first.name "|" (run ? run.name : "")}
     }
 
@@ -211,7 +213,9 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
         if !target.HasOwnProp("element")
             return super.Press(target)
         try {
-            if target.invoke
+            if !target.invoke && target.HasOwnProp("select") && target.select
+                ComCall(3, this.Pattern(target, 10010, "{A8EFA66A-0FDA-421A-9194-38021F3578EA}"))   ; Select
+            else if target.invoke
                 ComCall(3, this.Pattern(target, CentralAccessibilityFinder.INVOKE, "{FB377FBE-8EA6-46D5-9C73-6499642D3059}"))   ; Invoke
             else {
                 pattern := this.Pattern(target, CentralAccessibilityFinder.EXPAND, "{619BE086-1F4E-4EE4-BAFA-210128738730}")
@@ -426,14 +430,28 @@ CentralEnvironmentIn(name) {
 }
 
 ; O nome do ambiente dentro do nome de um botão: "certo" quando é tudo ou está separado do resto por pontuação, "talvez" quando só
-; um espaço os separa (pode ser o fim ou o começo de outro nome, maior) e "" quando não está.
+; um espaço os separa (pode ser o fim ou o começo de outro nome, maior) e "" quando não está. Maiúsculas não contam, como na lista.
 CentralNameHolds(full, name) {
     full := CentralBare(full), quoted := "\Q" name "\E"
     if name = "" || InStr(name, "\E")
         return ""
-    if full == name || RegExMatch(full, "(*UCP)[:;,(\[\x{2013}\x{2014}\x{B7}]\s*" quoted "$") || RegExMatch(full, "(*UCP)^" quoted "\s*[:;,(\x{2013}\x{2014}\x{B7}]")
+    if full = name || RegExMatch(full, "i)(*UCP)[:;,(\[\x{2013}\x{2014}\x{B7}]\s*" quoted "$") || RegExMatch(full, "i)(*UCP)^" quoted "\s*[:;,(\x{2013}\x{2014}\x{B7}]")
         return "certo"
-    return RegExMatch(full, "(*UCP)(?<![\w-])" quoted "$") || RegExMatch(full, "(*UCP)^" quoted "(?![\w-])") ? "talvez" : ""
+    return RegExMatch(full, "i)(*UCP)(?<![\w-])" quoted "$") || RegExMatch(full, "i)(*UCP)^" quoted "(?![\w-])") ? "talvez" : ""
+}
+
+; No app 20.10192.0.0 o botão ao lado de "Começar do zero" tem 14 letras além de "Nuvem" ou do nome do ambiente, sempre as mesmas 14.
+CentralInFrame(full, name) => name != "" && InStr(full, name, true) && StrLen(CentralBare(full)) - StrLen(name) = CentralRunFrame
+
+; O botão mostra este nome, e não outro que termine igual? Só com dois sinais: o nome separado do resto, as 14 letras de sempre em
+; volta dele, o texto na tela igual ao nome.
+CentralButtonProves(hwnd, button, name) {
+    if !button.HasOwnProp("name") || !button.HasOwnProp("element") || name = "" || !InStr(button.name, name, true)
+        return false
+    holds := CentralNameHolds(button.name, name), frame := CentralInFrame(button.name, name)
+    if holds = "certo" && frame
+        return true
+    return (holds != "" || frame) && CentralSeenText(hwnd, button) = name
 }
 
 ; O nome que pode ser guardado, ou "". Do ambiente e das sessões fica só o começo, que é da interface.
