@@ -173,7 +173,6 @@ function createHologram(canvas, {color = '#3db4ff', size = 180, reducedMotion, r
 const SHAPES = {
   pill:     {w: 164, h: 56,  orb: 58,  cx: 28, cy: 28, gain: .55, rim: '#3a5c8f', detail: {shell: 62, core: 10, dot: 1.45}},
   porthole: {w: 128, h: 128, orb: 106, cx: 64, cy: 64, gain: 1,  rim: '#8397ae', detail: {shell: 96, core: 20, dot: 1.2}},
-  pod:      {w: 88,  h: 144, orb: 75,  cx: 44, cy: 72, gain: .6, rim: '#70859c', detail: {shell: 74, core: 14, dot: 1.35}},
 };
 // lit: sphere, marks and sound. The capsule's own colours are written in blue; the others keep their lightness and
 // take this hue, with this share of the chroma, so the contrast stays the same.
@@ -202,16 +201,10 @@ function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
   })(COLORS[color]);
 
   // --- outlines, in window px ---
-  function chamfer(x, y, w, h, c) {
-    const p = new Path2D();
-    [[x + c, y], [x + w - c, y], [x + w, y + c], [x + w, y + h - c], [x + w - c, y + h], [x + c, y + h], [x, y + h - c], [x, y + c]]
-      .forEach(([a, b], i) => i ? p.lineTo(a, b) : p.moveTo(a, b));
-    p.closePath(); return p;
-  }
   const round = (x, y, w, h, r) => { const p = new Path2D(); p.roundRect(x, y, w, h, r); return p; };
   const disc = (x, y, r) => { const p = new Path2D(); p.arc(x, y, r, 0, TAU); return p; };
-  const cutOf = () => shape === 'porthole' ? disc(64, 64, 64) : shape === 'pill' ? round(0, 0, 164, 56, 28) : chamfer(0, 0, 88, 144, 18);
-  const chamberOf = () => shape === 'porthole' ? disc(64, 64, 50.5) : shape === 'pill' ? disc(28, 28, 24.5) : chamfer(11, 24, 66, 96, 12);
+  const cutOf = () => shape === 'porthole' ? disc(64, 64, 64) : round(0, 0, 164, 56, 28);
+  const chamberOf = () => shape === 'porthole' ? disc(64, 64, 50.5) : disc(28, 28, 24.5);
   const snap = v => Math.round(v * scale) / scale;             // to whole screen pixels
   const bar = (x, y, w, h) => { const a = snap(x), b = snap(y); ctx.fillRect(a, b, Math.max(1 / scale, snap(w)), Math.max(1 / scale, snap(y + h) - b)); };
 
@@ -221,18 +214,13 @@ function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
     x.setTransform(scale, 0, 0, scale, pad, pad);
     const body = paint => { x.save(); x.beginPath(); x.rect(0, 0, S.w, S.h); x.clip(); paint(); x.restore(); };
     if (shape === 'porthole') body(() => { x.fillStyle = tint('#1b2430'); x.fillRect(0, 0, 128, 128); });
-    else if (shape === 'pill') body(() => { x.fillStyle = tint('#0f2140'); x.fillRect(0, 0, 164, 56); });
-    else body(() => {
-      x.fillStyle = tint('#3d4e61'); x.fillRect(0, 0, 88, 144);
-      x.fillStyle = tint('#4c5f74'); x.fillRect(0, 0, 88, 18);
-      x.fillStyle = tint('#334253'); x.fillRect(0, 126, 88, 18);
-    });
+    else body(() => { x.fillStyle = tint('#0f2140'); x.fillRect(0, 0, 164, 56); });
     // The rim's colour runs on outside the outline, so neither the soft edge nor a cut window can eat it
     x.strokeStyle = tint(S.rim); x.lineWidth = rim * 2; x.stroke(cut);
     const around = new Path2D(); around.rect(-9, -9, S.w + 18, S.h + 18); around.addPath(cut);
     x.fillStyle = tint(S.rim); x.fill(around, 'evenodd');
-    x.fillStyle = tint({porthole: '#080f1a', pill: '#070f1e', pod: '#070e19'}[shape]); x.fill(chamber);
-    if (shape !== 'pill') { x.strokeStyle = tint(shape === 'pod' ? '#202c39' : '#0a111b'); x.lineWidth = 1.5; x.stroke(chamber); }
+    x.fillStyle = tint({porthole: '#080f1a', pill: '#070f1e'}[shape]); x.fill(chamber);
+    if (shape === 'porthole') { x.strokeStyle = tint('#0a111b'); x.lineWidth = 1.5; x.stroke(chamber); }
     // Last, and only once: alpha becomes the outline's coverage and no other colour is mixed into the edge
     if (smooth) { x.globalCompositeOperation = 'destination-in'; x.fillStyle = '#000'; x.fill(cut); }
   }
@@ -290,27 +278,6 @@ function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
         const h = 2 + Math.min(1, v) * (two ? 6 : 14) + sweep * (two ? 2 : 4);
         lamp(.38 + (1 - mix.idle) * .12 + v * 1.4 + sweep * .7); ctx.fillStyle = lit;
         bar(x0 + i * step, y - h / 2, 2, h);
-      }
-    },
-    // Slats close over the sphere at rest and open for the conversation; side rungs show the level
-    pod() {
-      ctx.save(); ctx.clip(chamber);
-      const n = 8, pitch = 12;
-      for (let i = 0; i < n; i++) {
-        const run = Math.max(0, Math.cos((clock * .45 - i / n) * TAU)) ** 3;
-        const shut = mix.idle * .7 + mix.listening * .1 + mix.thinking * (.1 + run * .42);
-        const h = pitch * shut; if (h < .4) continue;
-        lamp(1); ctx.fillStyle = tint('#2b3948'); bar(11, 24 + i * pitch, 66, h);
-        ctx.fillStyle = tint('#5a6f86'); bar(11, 24 + i * pitch, 66, Math.min(1, h));
-      }
-      ctx.restore();
-      const v = now() * (mix.listening + mix.speaking);
-      for (let i = 0; i < 13; i++) {
-        const k = Math.abs(i - 6), y = 35 + i * 6, on = v * 7.5 > k ? 1 : 0, run = mix.thinking * Math.max(0, Math.cos((clock * .45 - (y - 24) / 96) * TAU)) ** 3;
-        for (const x of [4, 80]) {
-          lamp(1); ctx.fillStyle = tint('#25313e'); bar(x, y, 4, 2);
-          lamp(Math.max(on * (.55 + .45 * mix.speaking), run * .9, k ? 0 : .45)); ctx.fillStyle = lit; bar(x, y, 4, 2);
-        }
       }
     },
   };

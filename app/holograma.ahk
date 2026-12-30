@@ -35,7 +35,7 @@ global ChoiceFile := ProductData "\holograma.ini"
 
 global States := [["idle", "Repouso"], ["listening", "Ouvindo"], ["thinking", "Pensando"], ["speaking", "Falando"]]
 ; key, name in the menu, size in px at 100% scale (the page draws the same sizes)
-global Capsules := [["pill", "Pílula", 164, 56], ["porthole", "Escotilha", 128, 128], ["pod", "Casulo", 88, 144]]
+global Capsules := [["pill", "Pílula", 164, 56], ["porthole", "Escotilha", 128, 128]]
 ; names known to the page; no orange, too close to the send button of the Claude app
 global Colors := [["blue", "Azul"], ["gold", "Dourado"], ["green", "Verde"], ["violet", "Violeta"], ["white", "Branco"]]
 global Sizes := [["normal", "Normal"], ["large", "Grande"]]
@@ -434,11 +434,7 @@ CutWindow(w, h) {
     if Smooth
         return WinSetRegion(, Win)
     p := EdgePad
-    if Capsule = "pod" {
-        c := Round(18 * w / 88), r := p + w, b := p + h
-        WinSetRegion(p + c "-" p " " r - c "-" p " " r "-" p + c " " r "-" b - c " " r - c "-" b " " p + c "-" b " " p "-" b - c " " p "-" p + c, Win)
-    } else
-        WinSetRegion(p "-" p " W" w + 1 " H" h + 1 (Capsule = "pill" ? " R" h "-" h : " E"), Win)
+    WinSetRegion(p "-" p " W" w + 1 " H" h + 1 (Capsule = "pill" ? " R" h "-" h : " E"), Win)
 }
 
 ; Smooth: every pixel of the window counts with its own transparency. Three layers have to be empty for that: the

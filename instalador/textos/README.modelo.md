@@ -25,11 +25,11 @@ Isso vem das instruções que o {NOME} escreve para a Central. São orientaçõe
 
 **Win+Alt+C** traz a Central para a frente, ou a cria se ela não existir. No canto da tela, uma esfera de partículas acompanha a conversa: repouso, ouvindo, pensando e falando. Enquanto a Central abre, ela gira depressa, e a pílula diz em que passo está.
 
-![O holograma nas três cápsulas, passando por carregando, ouvindo, pensando, falando e repouso](docs/animacao.gif)
+![O holograma nas duas cápsulas, passando por carregando, ouvindo, pensando, falando e repouso](docs/animacao.gif)
 
 ## Do seu jeito
 
-Você escolhe como a Central chama você, o idioma, o jeito de falar e regras extras. No holograma, são três cápsulas (pílula, escotilha e casulo) e cinco cores, no ícone perto do relógio.
+Você escolhe como a Central chama você, o idioma, o jeito de falar e regras extras. No holograma, são duas cápsulas (pílula e escotilha) e cinco cores, no ícone perto do relógio.
 
 ![Os cinco estados em cada cápsula: repouso, ouvindo, pensando, falando e carregando](docs/estados.png)
 
