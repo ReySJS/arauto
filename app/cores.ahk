@@ -52,10 +52,10 @@ MixColors(from, to, share) {
 ; Sobre esta cor se lê melhor o branco que o preto?
 ReadsWhite(color) => 0.299 * (color >> 16) + 0.587 * (color >> 8 & 0xFF) + 0.114 * (color & 0xFF) < 128
 
-; A cor como a página do holograma a recebe.
+; A cor como a página do holograma a recebe. deep: a mesma, para se ler sobre a barra de tarefas clara.
 HologramColor(color) {
     c := LookItem(LookColors, color)
-    return '{"lit":"#' Format("{:06x}", c.lit) '"' (c.HasOwnProp("hue") ? ',"hue":' c.hue ',"chroma":' Format("{:.2f}", c.chroma) : "") "}"
+    return '{"lit":"#' Format("{:06x}", c.lit) '","deep":"#' Format("{:06x}", c.focus) '"' (c.HasOwnProp("hue") ? ',"hue":' c.hue ',"chroma":' Format("{:.2f}", c.chroma) : "") "}"
 }
 
 LookFile() => ProductData "\holograma.ini"
@@ -85,29 +85,44 @@ SaveLook(look) {
 }
 
 ; O desenho do programa (holograma.ico, que é azul) na cor dada, com size px. Uma vez feito, fica guardado.
-LookIcon(color, size) {
+; marked: com o ponto da versão nova.
+LookIcon(color, size, marked := false) {
     static made := Map()
-    if made.Has(name := color " " size)
+    if made.Has(name := color " " size " " marked)
         return made[name]
     icon := DllCall("LoadImage", "ptr", 0, "str", A_ScriptDir "\holograma.ico", "uint", 1, "int", size, "int", size, "uint", 0x10, "ptr")
     c := LookItem(LookColors, color)
-    return made[name] := icon && c.HasOwnProp("hue") ? TintIcon(icon, c.lit, size) : icon
+    if icon && c.HasOwnProp("hue")
+        icon := PaintIcon(icon, size, TintDot.Bind(c.lit))
+    return made[name] := icon && marked ? PaintIcon(icon, size, MarkDot.Bind(size)) : icon
 }
 
 ; Cada ponto do ícone é o fundo escuro, mais a luz azul, mais um pouco de branco: troca só a luz.
-TintIcon(icon, lit, size) {
+TintDot(lit, dot, *) {
+    light := Max(0, ((dot & 0xFF) - 27) / 228), white := Max(0, (dot >> 16 & 0xFF) - 10 - 51 * light) / 194
+    return light ? dot & 0xFF000000 | MixColors(MixColors(0x0A0E1B, lit, Min(1, light)), 0xFFFFFF, Min(1, white)) : dot
+}
+
+; Um ponto branco com anel escuro no canto de cima, à direita.
+MarkDot(size, dot, x, y) {
+    unit := size / 16, away := Sqrt((x + 0.5 - 12.2 * unit) ** 2 + (y + 0.5 - 3.8 * unit) ** 2)
+    ring := Max(0, Min(1, 3.8 * unit - away + 0.5)), white := Max(0, Min(1, 2.7 * unit - away + 0.5))
+    if !ring
+        return dot
+    alpha := dot >> 24 & 0xFF, under := alpha ? dot & 0xFFFFFF : 0x10131C
+    return Round(alpha + (255 - alpha) * ring) << 24 | MixColors(MixColors(under, 0x10131C, ring), 0xFFFFFF, white)
+}
+
+; Um ícone novo, com cada ponto trocado por change(ponto, x, y).
+PaintIcon(icon, size, change) {
     info := Buffer(32, 0), head := Buffer(40, 0), bits := Buffer(4 * size * size)
     if !DllCall("GetIconInfo", "ptr", icon, "ptr", info)
         return icon
     NumPut("uint", 40, "int", size, "int", -size, "ushort", 1, "ushort", 32, head)
     mask := NumGet(info, 16, "ptr"), bitmap := NumGet(info, 24, "ptr"), screen := DllCall("GetDC", "ptr", 0, "ptr")
     if DllCall("GetDIBits", "ptr", screen, "ptr", bitmap, "uint", 0, "uint", size, "ptr", bits, "ptr", head, "uint", 0) {
-        loop size * size {
-            at := 4 * (A_Index - 1), dot := NumGet(bits, at, "uint")
-            light := Max(0, ((dot & 0xFF) - 27) / 228), white := Max(0, (dot >> 16 & 0xFF) - 10 - 51 * light) / 194
-            if light
-                NumPut("uint", dot & 0xFF000000 | MixColors(MixColors(0x0A0E1B, lit, Min(1, light)), 0xFFFFFF, Min(1, white)), bits, at)
-        }
+        loop size * size
+            at := A_Index - 1, NumPut("uint", change(NumGet(bits, 4 * at, "uint"), Mod(at, size), at // size), bits, 4 * at)
         DllCall("SetDIBits", "ptr", screen, "ptr", bitmap, "uint", 0, "uint", size, "ptr", bits, "ptr", head, "uint", 0)
         icon := DllCall("CreateIconIndirect", "ptr", info, "ptr")
     }
