@@ -13,7 +13,6 @@ global CentralPromptFile  := ProductData "\prompt.txt"
 global CentralRulesFile   := ProductData "\regras.txt"
 global CentralLinkFile    := ProductData "\link.txt"
 global CentralPromptModel := A_ScriptDir "\prompt-modelo.txt"
-global CentralOldPromptModel := A_ScriptDir "\prompt-modelo-antigo.txt"  ; o modelo até a 0.1.1
 ; config.ini key, placeholder in prompt-modelo.txt
 global CentralPromptKeys := [["Nome", "{NOME}"], ["Tratamento", "{TRATAMENTO}"], ["Idioma", "{IDIOMA}"], ["Persona", "{PERSONA}"], ["EnvironmentName", "{AMBIENTES}"]]
 
@@ -27,7 +26,6 @@ CentralLoadConfig() {
     values := ReadPairs(CentralConfigFile)
     if problem := CentralEnvironmentProblem(values)
         throw Error(problem)
-    CentralRefreshPrompt()
     return {environmentId: values.Get("EnvironmentId", ""), environmentName: values.Get("EnvironmentName", ""), prompt: CentralReadPrompt()}
 }
 
@@ -77,7 +75,7 @@ CentralWriteRules(text) {
 CentralTidyRules(text) => RTrim(RegExReplace(StrReplace(text, "`r"), "^(?:[ \t]*\n)+"), " `t`n")
 
 ; Instruções da Central com as respostas da janela. Sem nome, "" (não dá para montar).
-CentralComposePrompt(answers, model := CentralPromptModel) {
+CentralComposePrompt(answers) {
     values := answers.Clone()
     if values.Get("Nome", "") = ""
         return ""
@@ -85,7 +83,7 @@ CentralComposePrompt(answers, model := CentralPromptModel) {
         values["Tratamento"] := values["Nome"]
     if values.Get("EnvironmentName", "") = ""
         values["EnvironmentName"] := CentralSameEnvironment
-    text := StrReplace(FileRead(model, "UTF-8"), "`r")
+    text := StrReplace(FileRead(CentralPromptModel, "UTF-8"), "`r")
     for pair in CentralPromptKeys
         text := StrReplace(text, pair[2], values.Get(pair[1], ""))
     text := Trim(text, " `t`n")
@@ -96,21 +94,11 @@ CentralComposePrompt(answers, model := CentralPromptModel) {
 }
 
 ; O prompt.txt existe e não é o que a janela montaria com estas respostas: foi escrito ou mudado à mão.
-CentralPromptIsHandmade(values, model := CentralPromptModel) {
+CentralPromptIsHandmade(values) {
     if !FileExist(CentralPromptFile)
         return false
     current := Trim(StrReplace(FileRead(CentralPromptFile, "UTF-8"), "`r"), " `t`n")
-    return current != "" && !(current == CentralComposePrompt(values, model))
-}
-
-; Depois de uma atualização, instruções montadas pelo modelo antigo passam para o atual, e a próxima Central já nasce com
-; as regras novas. As escritas ou mudadas à mão não mudam. Uma falha aqui não impede o uso: ficam as que já existem.
-CentralRefreshPrompt() {
-    try {
-        values := CentralSavedAnswers()
-        if FileExist(CentralPromptFile) && values.Get("Nome", "") != "" && CentralPromptIsHandmade(values) && !CentralPromptIsHandmade(values, CentralOldPromptModel)
-            CentralWritePrompt(CentralComposePrompt(values), false)
-    }
+    return current != "" && !(current == CentralComposePrompt(values))
 }
 
 ; Troca o prompt.txt; um texto feito à mão fica guardado em prompt-anterior.txt.
