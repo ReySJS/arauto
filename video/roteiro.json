@@ -1,0 +1,94 @@
+{
+  "voz": {
+    "servico": "Gemini API (texto em fala)",
+    "modelo": "gemini-3.8-flash-tts",
+    "voz": "Algieba",
+    "chave": "GEMINI_API_KEY",
+    "ouvinte": "gemini-3.8-flash",
+    "estilo": "an original software assistant: elegant, calm and composed adult male, with a light dry irony and a hint of a smile; neutral Brazilian Portuguese, natural and conversational, unhurried but flowing; not an advertisement, no foreign accent, not imitating any known character or actor. Leave a clear one-second silence between paragraphs."
+  },
+  "falas": [
+    { "texto": "Você abre uma sessão do Claude Code. Depois outra, e mais uma.",
+      "tomada": "tomada-1", "de": 0, "ate": 4.33, "em": 0.4,
+      "legendas": [
+        { "de": 0, "ate": 2.141, "texto": "Você abre uma sessão do Claude Code." },
+        { "de": 2.502, "ate": 4.329, "texto": "Depois outra, e mais uma." }
+      ] },
+    { "texto": "Qual já terminou? E qual está parada, esperando você?",
+      "tomada": "tomada-1", "de": 5.3, "ate": 8.476, "em": 5.5,
+      "legendas": [
+        { "de": 5.301, "ate": 5.993, "texto": "Qual já terminou?" },
+        { "de": 6.376, "ate": 8.476, "texto": "E qual está parada, esperando você?" }
+      ] },
+    { "texto": "O Arauto cria a Central: uma sessão só pra cuidar das outras.",
+      "tomada": "tomada-1", "de": 9.282, "ate": 13.637, "em": 9.4,
+      "legendas": [
+        { "de": 9.282, "ate": 13.637, "texto": "O Arauto cria a Central:\numa sessão só pra cuidar das outras." }
+      ] },
+    { "texto": "Três teclas, de qualquer lugar do Windows, e é só falar com ela.",
+      "tomada": "tomada-1", "de": 14.437, "ate": 17.927, "em": 14.8,
+      "legendas": [
+        { "de": 14.437, "ate": 17.927, "texto": "Três teclas, de qualquer lugar do Windows,\ne é só falar com ela." }
+      ] },
+    { "texto": "Na primeira vez, você responde a poucas perguntas, e a pílula mostra cada passo da criação.",
+      "tomada": "tomada-1", "de": 18.744, "ate": 24.323, "em": 20.0,
+      "legendas": [
+        { "de": 18.744, "ate": 21.44, "texto": "Na primeira vez, você responde\na poucas perguntas," },
+        { "de": 21.826, "ate": 24.323, "texto": "e a pílula mostra\ncada passo da criação." }
+      ] },
+    { "texto": "Pergunte o que está em andamento, e ela responde.",
+      "tomada": "tomada-1", "de": 25.18, "ate": 27.724, "em": 28.5,
+      "legendas": [
+        { "de": 25.18, "ate": 27.724, "texto": "Pergunte o que está em andamento,\ne ela responde." }
+      ] },
+    { "texto": "Mande um recado, e ela entrega na sessão certa.",
+      "tomada": "tomada-1", "de": 28.428, "ate": 30.981, "em": 32.5,
+      "legendas": [
+        { "de": 28.428, "ate": 30.981, "texto": "Mande um recado,\ne ela entrega na sessão certa." }
+      ] },
+    { "texto": "Tarefa nova? Ela propõe, você aprova, e ela abre a sessão.",
+      "tomada": "tomada-1", "de": 31.698, "ate": 35.747, "em": 36.2,
+      "legendas": [
+        { "de": 31.698, "ate": 35.747, "texto": "Tarefa nova? Ela propõe, você aprova,\ne ela abre a sessão." }
+      ] },
+    { "texto": "Quando essa sessão termina, ou precisa de uma decisão, ela avisa.",
+      "tomada": "tomada-1", "de": 36.564, "ate": 40.26, "em": 41.2,
+      "legendas": [
+        { "de": 36.564, "ate": 40.26, "texto": "Quando essa sessão termina,\nou precisa de uma decisão, ela avisa." }
+      ] },
+    { "texto": "As perguntas chegam uma de cada vez, e a sua resposta volta pra quem perguntou.",
+      "tomada": "tomada-1", "de": 41.1, "ate": 45.307, "em": 46.0,
+      "legendas": [
+        { "de": 41.1, "ate": 43.002, "texto": "As perguntas chegam uma de cada vez," },
+        { "de": 43.356, "ate": 45.307, "texto": "e a sua resposta volta\npra quem perguntou." }
+      ] },
+    { "texto": "Antes de publicar, apagar ou arquivar, ela pergunta. Quem decide é você.",
+      "tomada": "tomada-1", "de": 46.0, "ate": 51.337, "em": 52.2,
+      "legendas": [
+        { "de": 46.0, "ate": 49.54, "texto": "Antes de publicar, apagar ou arquivar,\nela pergunta." },
+        { "de": 50.078, "ate": 51.337, "texto": "Quem decide é você." }
+      ] },
+    { "texto": "No canto da tela, o holograma mostra se ela está ouvindo, pensando ou falando.",
+      "tomada": "tomada-1", "de": 52.124, "ate": 56.742, "em": 58.5,
+      "legendas": [
+        { "de": 52.124, "ate": 56.742, "texto": "No canto da tela, o holograma mostra\nse ela está ouvindo, pensando ou falando." }
+      ] },
+    { "texto": "E você escolhe a cor, o fundo, o formato, como ela chama você, e o jeito de falar.",
+      "tomada": "tomada-2", "de": 0.252, "ate": 6.085, "em": 64.2,
+      "legendas": [
+        { "de": 0.252, "ate": 3.558, "texto": "E você escolhe a cor, o fundo, o formato," },
+        { "de": 3.684, "ate": 6.085, "texto": "como ela chama você,\ne o jeito de falar." }
+      ] },
+    { "texto": "O Arauto é gratuito, de código aberto. Um projeto da comunidade, não oficial.",
+      "tomada": "tomada-1", "de": 62.827, "ate": 67.895, "em": 70.6,
+      "legendas": [
+        { "de": 62.827, "ate": 65.254, "texto": "O Arauto é gratuito, de código aberto." },
+        { "de": 65.734, "ate": 67.895, "texto": "Um projeto da comunidade, não oficial." }
+      ] },
+    { "texto": "Baixe, e boa conversa!",
+      "tomada": "tomada-1", "de": 68.624, "ate": 70.29, "em": 76.4,
+      "legendas": [
+        { "de": 68.624, "ate": 70.29, "texto": "Baixe, e boa conversa!" }
+      ] }
+  ]
+}
