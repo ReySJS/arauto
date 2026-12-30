@@ -2,9 +2,16 @@
 
 A versão mais nova vem primeiro. Os números seguem o [SemVer](https://semver.org/lang/pt-BR/): o primeiro muda quando algo deixa de funcionar como antes, o segundo quando entra uma novidade e o terceiro nos acertos. Antes da 1.0.0, uma novidade pode vir também no terceiro número. As datas são as da publicação, no horário de Brasília.
 
-O programa mostra estes pontos em "Configurar…" quando há versão nova, e a página de cada versão também os traz. Formato: `## 1.2.3 - 2026-12-31` e uma linha `- ponto` para cada mudança; sem a data, a versão não foi publicada.
+O programa mostra estes pontos em "Sobre…" quando há versão nova, e a página de cada versão também os traz. Formato: `## 1.2.3 - 2026-12-31` e uma linha `- ponto` para cada mudança; sem a data, a versão não foi publicada.
 
-## 0.1.7
+## 0.1.7 - 2026-12-30
+- O holograma tem um desenho só, sem fundo e sem borda. O visual volta ao de fábrica nesta versão; a cor e o tamanho continuam os seus.
+- Ele pode ficar na barra de tarefas, que é o lugar de fábrica, livre ou em um dos quatro cantos. Se não houver espaço na barra, vai para o canto e avisa.
+- Configurar tem duas abas. Em "Visual", você escolhe o lugar, o texto, a voz, o fundo, a borda, a transparência, o tamanho e as cores, e a mudança aparece na hora.
+- O menu ficou só com o básico.
+- A janela nova "Sobre…" reúne a versão, as atualizações, o que mudou, o diagnóstico, os medidores de som e as licenças.
+- Havendo versão nova, ela aparece no alto do menu e em um ponto no holograma e no ícone. Quem desliga o aviso não vê nenhum deles.
+- As janelas do programa não ficam mais presas ao abrir, à espera de um clique que se perdia.
 - Na posição livre, o holograma pode ser arrastado a qualquer momento, sem voltar ao menu. O clique curto continua passando por ele.
 - As sessões que a Central cria mandam avisos completos, com o que decidir e o passo a passo, e ela só fala com você quando tem o conteúdo.
 
