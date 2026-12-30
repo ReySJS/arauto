@@ -33,9 +33,9 @@ for name in screen
 listed := ""
 for name in ["Pastas, repositórios, ambientes", "Recentes", "✎ Começar do zero", "Começar do zero em Quintal", "Girassol Azul", "zuleica/orçamento", "Ambiente: Horta Nova", "Nuvem"]
     listed .= CentralDescribe({type: 50011, name: name, invoke: true, expand: false, select: false, toggle: false, chosen: false}) "; "
-; Com o ambiente do rascunho conhecido, o nome dele some e só as palavras de interface em volta ficam
+; Com o ambiente do rascunho conhecido, o nome dele some; em volta ficam as palavras do app, a pontuação e a contagem do resto
 CentralHiddenName := "Horta Nova"
-for name in ["Onde executar: Horta Nova", "Horta Nova Quintal", "Editar Horta Nova", "Horta Nova, ambiente de nuvem com Girassol"]
+for name in ["Onde executar: Horta Nova", "Horta Nova Quintal", "Editar Horta Nova", "Horta Nova, ambiente de nuvem com Girassol", "Horta Nova Rede limitada do Quintal, configurações", "Zuleica (zuleica@exemplo.com): Horta Nova"]
     listed .= CentralListName(name) "; "
 CentralHiddenName := ""
 WritePairs(CentralNamesFile, Map("lista_teste", listed))
@@ -47,7 +47,7 @@ for private in ["Zuleica", "Prado", "Zuzu", "pirata", "Girassol", "Horta", "segr
     if InStr(text, private)
         problems .= "vazou: " private "`n"
 for expected in ["Falar com o Claude", "Voice mode", "Mais opções para (título)", "Ambiente: (nome)", "Ambiente: Nuvem", "2 · conferir o ambiente", "Windows ", "escala", "item de menu [Invoke] Começar do zero;",
-    "Começar do zero (+0 antes, +11 depois)", "[oculto 13]", "Ambiente: [oculto 10]", "Pastas, repositórios, ambientes", "Onde executar: (nome)", "Editar (nome)", "[oculto 42: ambiente, nuvem]"]
+    "Começar do zero em [7]", "item de menu [Invoke] [13];", "Ambiente: [10]", "[17];", "(nome) [7]", "(nome) Rede limitada do [7], configurações", "[7] ([19]): (nome)", "Pastas, repositórios, ambientes", "Onde executar: (nome)", "Editar (nome)", "(nome), ambiente de nuvem com [8]"]
     if !InStr(text, expected)
         problems .= "faltou: " expected "`n"
 DirDelete(EnvGet("LOCALAPPDATA"), true)

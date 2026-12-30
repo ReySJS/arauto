@@ -128,17 +128,19 @@ jobs:
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
 
-      - name: Testar que o diagnóstico não leva dados da pessoa
+      - name: Testar a lista de ambientes e que o diagnóstico não leva dados da pessoa
         env:
           VERSAO: ${{ steps.versao.outputs.versao }}
         run: |
           $pasta = "$env:RUNNER_TEMP\diagnostico"
           Copy-Item "saida/$env:VERSAO/_montagem/portatil" $pasta -Recurse
-          Copy-Item instalador/teste/diagnostico-sem-dados.ahk $pasta
-          $p = Start-Process _ahk2/AutoHotkey64.exe "/ErrorStdOut=UTF-8 `"$pasta\diagnostico-sem-dados.ahk`"" -PassThru -RedirectStandardOutput "$pasta\saida.txt"
-          $fim = $p.WaitForExit(30000)
-          Get-Content "$pasta\saida.txt" -Encoding utf8
-          if (-not $fim -or $p.ExitCode) { throw 'O teste do diagnóstico falhou' }
+          foreach ($teste in 'lista-de-ambientes', 'diagnostico-sem-dados') {
+            Copy-Item "instalador/teste/$teste.ahk" $pasta
+            $p = Start-Process _ahk2/AutoHotkey64.exe "/ErrorStdOut=UTF-8 `"$pasta\$teste.ahk`"" -PassThru -RedirectStandardOutput "$pasta\$teste.txt"
+            $fim = $p.WaitForExit(30000)
+            Get-Content "$pasta\$teste.txt" -Encoding utf8
+            if (-not $fim -or $p.ExitCode) { throw "O teste $teste falhou" }
+          }
 
       - name: Testar o aviso de versão nova, com respostas simuladas
         env:
