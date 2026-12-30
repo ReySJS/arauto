@@ -149,8 +149,8 @@ jobs:
             if (-not $fim) { $p.Kill() }
             $texto = Get-Content "$pasta\saida.txt" -Raw -Encoding utf8
             Write-Host "== $nome`n$texto"
-            if (-not $fim) { throw "O teste da $nome não terminou" }
-            @{ codigo = $p.ExitCode; texto = $texto }
+            if (-not $fim) { Write-Host "O teste da $nome não terminou" }
+            @{ codigo = if ($fim) { $p.ExitCode } else { 99 }; texto = $texto }
           }
           $antes = Olhar '_antes/0.1.3/saida/0.1.3/_montagem/portatil' '0.1.3'
           $agora = Olhar "saida/$env:VERSAO/_montagem/portatil" 'esta'

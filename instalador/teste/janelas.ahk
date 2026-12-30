@@ -95,7 +95,7 @@ Key(code) {
 CheckReader() {
     id := Buffer(16), DllCall("ole32\CLSIDFromString", "str", "{618736E0-3C3D-11CF-810C-00AA00389B71}", "ptr", id)
     for item in [["window blue", "Azul", 45, 1], ["window violet", "Violeta", 45, 0], ["HologramaAparte", "Outra cor no holograma", 44, 1], ["Iniciar", "Iniciar com o Windows", 44, 0]] {
-        said := "sem resposta"
+        said := "sem resposta", FileAppend("perguntando: " item[2] "`n", "*", "UTF-8")
         if !DllCall("oleacc\AccessibleObjectFromWindow", "ptr", SettingsFields[item[1]].Hwnd, "uint", 0xFFFFFFFC, "ptr", id, "ptr*", &found := 0)
             reader := ComValue(9, found), said := reader.accName(0) ", papel " reader.accRole(0) ", marcada " (reader.accState(0) & 0x10 ? 1 : 0)
         Expect("leitor de tela: " item[2], said, item[2] ", papel " item[3] ", marcada " item[4])

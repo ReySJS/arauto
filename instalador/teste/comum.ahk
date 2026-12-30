@@ -6,6 +6,12 @@
 EnvSet("LOCALAPPDATA", A_Temp "\teste-janelas-" ProcessExist())
 try DirDelete(EnvGet("LOCALAPPDATA"), true)   ; left by a run that was stopped
 DirCreate(EnvGet("LOCALAPPDATA"))
+; Sem isto, um erro abre uma janela que ninguém vê, e o teste só para no prazo
+OnError(TestUnexpected)
+TestUnexpected(problem, *) {
+    FileAppend("FALHOU: erro no teste: " problem.Message " | " problem.What " | " problem.Extra " | " problem.File ":" problem.Line "`n", "*", "UTF-8")
+    ExitApp(2)
+}
 OnExit((*) => DirDelete(EnvGet("LOCALAPPDATA"), true))
 #Include "produto.ahk"
 #Include "configuracao.ahk"
