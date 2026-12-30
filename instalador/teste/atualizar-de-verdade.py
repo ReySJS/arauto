@@ -197,6 +197,8 @@ def main():
     before = configure()
     start(program)
     check(wait(lambda: window()[0], 60) and window()[1].startswith(old), f"a {old} está aberta")
+    # Up to 0.1.7, closing while the drawing opens leaves an error message in the way
+    check(wait(lambda: "Desenho aberto" in told(), 60), "com o desenho aberto")
     pid, setup_file = window()[0], a.agora
     code = start(setup_file.resolve(), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/REABRIR=1").wait(180)
     check(code == 0 and wait(lambda: window()[0] not in (0, pid), 60), "instalou e abriu de novo")

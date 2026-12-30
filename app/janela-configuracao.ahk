@@ -12,14 +12,17 @@ global SettingsBefore := Map()                       ; the answers when the wind
 global SettingsLook := 0                             ; the colours being tried
 global SettingsHologram := 0, SettingsHologramBefore := 0   ; the choices of the hologram: in the window, and when it opened
 global SettingsTried := false                        ; the hologram is showing choices that were not saved
+global SettingsLoose := ""                           ; the place marked for outside the taskbar, seen or not
 
-global SettingsPlaces := [["free", "Livre"], ["taskbar", "Barra de tarefas"], ["top-left", "Superior esquerdo"], ["top-right", "Superior direito"]
+global SettingsWheres := [["taskbar", "Na barra de tarefas"], ["loose", "Fora da barra de tarefas"]]
+global SettingsSides := [["right", "Lado direito"], ["left", "Lado esquerdo"]]
+global SettingsPlaces := [["free", "Livre"], ["top-left", "Superior esquerdo"], ["top-right", "Superior direito"]
     , ["bottom-left", "Inferior esquerdo"], ["bottom-right", "Inferior direito"]]
 global SettingsBodies := [["none", "Sem fundo"], ["glass", "Translúcido"], ["full", "Cheio"]]
 global SettingsSizes := [["normal", "Normal"], ["large", "Grande"]]
 
 ShowSettings(*) {
-    global SettingsWindow, SettingsLook, SettingsHologram, SettingsHologramBefore, SettingsBefore, SettingsTried := false
+    global SettingsWindow, SettingsLook, SettingsHologram, SettingsHologramBefore, SettingsLoose := HologramLoose(), SettingsBefore, SettingsTried := false
     if SettingsWindow
         return SettingsWindow.Show()
     before := Critical("On")   ; nothing uses the window while it is half made
@@ -97,66 +100,76 @@ AddCentralPage(left, right, top) {
 
 AddVisualPage(left, right, top) {
     x := left, y := top
-    Group("Lugar do holograma", 3), Radios("place", SettingsPlaces, 2), End()
-    Group("Mostrar com a esfera", 2), Check("words", "Estado e passos escritos"), Check("voice", "Acompanhar a voz"), End()
-    Group("Fundo do holograma", 2), Radios("body", SettingsBodies, 3), Check("border", "Borda"), y -= 28, Check("see", "Esfera translúcida", 166), End()
-    SettingsFields["TituloTamanho"] := Group("Tamanho", 1), Radios("size", SettingsSizes, 3), End(), bottom := y
+    Group("Local do holograma", 1), Choose("where", SettingsWheres, [[0, 0, 152], [152, 0, 184]]), End()
+    Group("Posicionamento", 2), Choose("side", SettingsSides, [[0, 0, 152], [0, 1, 152]]), y -= 56   ; one of the two is seen (ShowPlaces)
+    Choose("place", SettingsPlaces, [[0, 0, 64], [64, 0, 146], [210, 0, 130], [64, 1, 146], [210, 1, 130]]), End()
+    Group("Mostrar com a esfera", 1), Check("words", "Estado e passos escritos", 0, 188), Check("voice", "Acompanhar a voz", 188, 148), y += 28, End()
+    Group("Fundo do holograma", 2), Choose("body", SettingsBodies, thirds := [[0, 0, 112], [112, 0, 112], [224, 0, 112]])
+    Check("border", "Borda", 0, 112), Check("see", "Esfera translúcida", 112, 148), y += 28, End()
+    SettingsFields["TituloTamanho"] := Group("Tamanho", 1), Choose("size", SettingsSizes, thirds), End(), bottom := y
     x := right, y := top
     Group("Cor do holograma", 3), Swatches("hologram", LookColors, "main"), End()
-    Group("Cor das janelas", 1), Check("same", "Igual à do holograma"), Swatches("window", LookColors, "main")
+    Group("Cor das janelas", 1), Check("same", "Igual à do holograma", 0, 172), y += 28, Swatches("window", LookColors, "main")
     y -= 84, End(), SettingsPages["Visual"].last := [Group("Fundo das janelas", 1), Swatches("ground", LookGrounds, "back")*]
     if SettingsWindow.plain
-        OnPage("Visual", SettingsWindow.Label("x" right " y" y + 14 + 84 " w360", "Com o alto contraste do Windows ligado, as janelas usam as cores dele."))
-    return Max(bottom, y + 14 + 84)
+        OnPage("Visual", SettingsWindow.Label("x" right " y" y + 12 + 84 " w360", "Com o alto contraste do Windows ligado, as janelas usam as cores dele."))
+    return Max(bottom, y + 12 + 84)
 
     ; O nome do grupo e a área de apoio com esta quantidade de linhas.
     Group(title, rows) {
-        OnPage("Visual", SettingsWindow.Panel(x, y, 360, 36 + 28 * rows))
-        y += 30
+        OnPage("Visual", SettingsWindow.Panel(x, y, 360, 34 + 28 * rows))
+        y += 28
         return OnPage("Visual", SettingsWindow.Title("x" x + 14 " y" y - 22 " w332", title, "soft"))
     }
-    End() => y += 14
-    Radios(name, list, columns) {
-        for one in list {
-            control := SettingsWindow.Mark("Radio", Cell(A_Index, columns), one[2], "soft")
+    End() => y += 12
+    ; cells: de cada opção, onde começa, em que linha e a largura, das 340 do grupo
+    Choose(name, list, cells) {
+        for i, one in list {
+            control := SettingsWindow.Mark("Radio", Cell(cells[i]*) (i = 1 ? " Group" : ""), one[2], "soft")
             SettingsFields[name " " one[1]] := OnPage("Visual", control), control.OnEvent("Click", (*) => TryLook())
         }
-        y += 28 * Ceil(list.Length / columns)
+        y += 28 * (cells[list.Length][2] + 1)
     }
     Swatches(name, items, tone) {
         made := []
-        for item in items {
-            control := OnPage("Visual", SettingsWindow.Swatch(Cell(A_Index, 3, 2), item.name, item.%tone%, "soft"))
+        for i, item in items {
+            control := OnPage("Visual", SettingsWindow.Swatch(Cell(112 * Mod(i - 1, 3), (i - 1) // 3, 112) (i = 1 ? " Group" : ""), item.name, item.%tone%, "soft"))
             SettingsFields[name " " item.key] := control, control.OnEvent("Click", (*) => TryLook()), made.Push(control)
         }
         y += 28 * Ceil(items.Length / 3)
         return made
     }
-    Check(name, text, over := 0) {
-        SettingsFields[name] := OnPage("Visual", SettingsWindow.Mark("Checkbox", "x" x + 14 + over " y" y " w" (name = "border" ? 160 : 332 - over), text, "soft"))
-        SettingsFields[name].OnEvent("Click", (*) => TryLook()), y += 28
+    Check(name, text, over, wide) {
+        SettingsFields[name] := OnPage("Visual", SettingsWindow.Mark("Checkbox", Cell(over, 0, wide), text, "soft"))
+        SettingsFields[name].OnEvent("Click", (*) => TryLook())
     }
-    ; up: a bola de cor é um pouco maior que a marca das outras opções
-    Cell(i, columns, up := 0) => "x" x + 14 - up + 332 // columns * Mod(i - 1, columns) " y" y - up + 28 * ((i - 1) // columns) " w" 332 // columns (i = 1 ? " Group" : "")
+    Cell(over, row, wide) => "x" x + 12 + over " y" y + 28 * row " w" wide - 4
+}
+
+; Na barra de tarefas, o lado; fora dela, o lugar.
+ShowPlaces() {
+    for name, items in Map("side", SettingsSides, "place", SettingsPlaces)
+        for item in items
+            SettingsFields[name " " item[1]].Visible := (name = "side") = (SettingsHologram.place = "taskbar")
 }
 
 ; As cores das janelas só aparecem se não forem a do holograma, e empurram o grupo de baixo.
 ShowWindowColors() {
-    page := SettingsPages["Visual"], more := SettingsLook.apart ? 84 : 0
+    ShowPlaces(), page := SettingsPages["Visual"], more := SettingsLook.apart ? 84 : 0
     for item in LookColors
         SettingsFields["window " item.key].Visible := SettingsLook.apart
-    panels := page.panels, panels[-2].at[4] := 64 + more, panels[-1].at[2] := panels[-2].at[2] + 72 + more
+    panels := page.panels, panels[-2].at[4] := 62 + more, panels[-1].at[2] := panels[-2].at[2] + 68 + more
     for control in page.last
-        control.Move(, panels[-1].at[2] + (A_Index = 1 ? 8 : 28))
+        control.Move(, panels[-1].at[2] + (A_Index = 1 ? 6 : 28))
     SettingsWindow.Repaint()
 }
 
 ; O que está marcado na aba Visual passa a valer nas janelas e no holograma, sem gravar.
 TryLook() {
-    global SettingsLook, SettingsHologram
+    global SettingsLook, SettingsHologram, SettingsLoose := Marked("place", SettingsPlaces)
     was := SettingsLook, apart := !SettingsFields["same"].Value, hologram := Marked("hologram", LookColors)
     SettingsLook := {hologram: hologram, window: apart && was.apart ? Marked("window", LookColors) : hologram, ground: Marked("ground", LookGrounds), apart: apart}
-    made := {place: Marked("place", SettingsPlaces), body: Marked("body", SettingsBodies), size: Marked("size", SettingsSizes)}
+    made := {place: SettingsFields["where taskbar"].Value ? "taskbar" : SettingsLoose, side: Marked("side", SettingsSides), body: Marked("body", SettingsBodies), size: Marked("size", SettingsSizes)}
     for name in ["words", "voice", "border", "see"]
         made.%name% := !!SettingsFields[name].Value
     before := SettingsHologram, SettingsHologram := made
@@ -190,19 +203,22 @@ MarkLook() {
     for name, items in Map("window", LookColors, "ground", LookGrounds, "hologram", LookColors)
         for item in items
             Put(name " " item.key, item.key = SettingsLook.%name%)
-    for name, items in Map("place", SettingsPlaces, "body", SettingsBodies, "size", SettingsSizes)
+    for name, items in Map("side", SettingsSides, "body", SettingsBodies, "size", SettingsSizes)
         for item in items
             Put(name " " item[1], item[1] = SettingsHologram.%name%)
     for name in ["words", "voice", "border", "see"]
         Put(name, SettingsHologram.%name%)
     Put("same", !SettingsLook.apart), inBar := SettingsHologram.place = "taskbar"
+    Put("where taskbar", inBar), Put("where loose", !inBar)
+    for item in SettingsPlaces
+        Put("place " item[1], item[1] = (inBar ? SettingsLoose : SettingsHologram.place))
     for one in SettingsSizes
         if SettingsFields["size " one[1]].Enabled = inBar
             SettingsFields["size " one[1]].Enabled := !inBar
     title := "Tamanho" (inBar ? " (na barra, a altura dela manda)" : "")
     if SettingsFields["TituloTamanho"].Text != title
         SettingsFields["TituloTamanho"].Text := title
-    if SettingsFields["Abas"].Value = 2 && SettingsFields["window " DefaultColor].Visible != SettingsLook.apart
+    if SettingsFields["Abas"].Value = 2 && (SettingsFields["window " DefaultColor].Visible != SettingsLook.apart || SettingsFields["side right"].Visible != inBar)
         ShowWindowColors()
 
     Put(key, on) {   ; only what changed: a screen reader stays where it was

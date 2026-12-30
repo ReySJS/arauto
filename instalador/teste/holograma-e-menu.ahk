@@ -44,6 +44,9 @@ CheckPlaces() {
     Expect("só a esfera: centro e canto", InsideCapsule(28, 28, 56, 56) "" InsideCapsule(4, 4, 56, 56), "10")
     c := HologramChoices(), Expect("arquivo antigo: o desconhecido vira o de fábrica", c.place " " c.words c.voice " " c.body " " c.border c.see " " c.size, "bottom-right 11 none 00 normal")
     c := HologramFactory(), Expect("de fábrica", c.place " " c.words c.voice " " c.body " " c.border c.see " " c.size, "taskbar 11 none 00 normal")
+    ; The drawing that was still opening is refused when the program closes: no message may hold it
+    global Closing := true
+    OnController(0x80004004, 0), Closing := false, Expect("fechar durante a abertura não vira erro", Broken, false)
     far := SpotIn(5000, -300, 164, 56, 0, 0, 1920, 1040), Expect("fora da tela vira a borda", far.x = 1 && far.y = 0, true)
     MonitorGetWorkArea(MonitorGetPrimary(), &left, &top, &right, &bottom)
     global FreeSpot
@@ -196,14 +199,14 @@ CheckReopened() {
 }
 ; A janela Configurar com o holograma de verdade: experimentar, desistir, voltar ao de fábrica e salvar.
 CheckSettings() {
-    ShowSettings(), Pick("place top-left"), Expect("Configurar: experimentar vale na hora", Where " " ReadChoices().place, "top-left bottom-right")
+    ShowSettings(), Pick("place bottom-right", 0), Pick("place top-left"), Expect("Configurar: experimentar vale na hora", Where " " ReadChoices().place, "top-left bottom-right")
     Pick("words", 0), Pick("size large"), s := Spot(), Expect("e o tamanho também", Round((s.h - 2 * EdgePad) * 96 / A_ScreenDPI), 84)
     CloseSettings(), Expect("fechar sem salvar volta tudo", Where " " Choices.words " " Choices.size, "bottom-right 1 normal")
     ShowSettings(), Pick("body full"), Pick("border", 1), FactoryLook(), c := HologramChoices()
-    Expect("voltar ao de fábrica mostra", c.place " " c.words c.voice " " c.body " " c.border c.see " " c.size, "taskbar 11 none 00 normal"), Expect("sem gravar", ReadChoices().place, "bottom-right")
+    Expect("voltar ao de fábrica mostra", c.place " " c.side " " c.words c.voice " " c.body " " c.border c.see " " c.size, "taskbar right 11 none 00 normal"), Expect("sem gravar", ReadChoices().place, "bottom-right")
     for name in ["Idioma", "Persona"]   ; as saved: with new answers it would ask about the instructions
         SettingsFields[name].Text := ""
-    Pick("place top-right"), Pick("voice", 0), Expect("salvar", SaveSettings(true), true), Sleep(300)
+    Pick("where taskbar", 0), Pick("where loose"), Pick("place bottom-right", 0), Pick("place top-right"), Pick("voice", 0), Expect("salvar", SaveSettings(true), true), Sleep(300)
     c := ReadChoices(), Expect("fica gravado e à vista", c.place " " c.words c.voice " " Where, "top-right 10 top-right")
     UpdateMenu("9.9.9"), Expect("versão nova: a marca", Marked, true), UpdateMenu(""), Expect("sem versão nova: sem marca", Marked, false)
     HologramApply({place: "bottom-right", voice: 1})

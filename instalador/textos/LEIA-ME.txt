@@ -32,7 +32,7 @@ também ficam:
   botão de voz se não houver chamada em andamento.
 - Iniciar com o Windows (desligado até você marcar).
 - Mostrar o holograma.
-Em "Configurar…", a aba Visual muda o lugar do holograma (barra de tarefas, um
+Em "Configurar…", a aba Visual muda o local do holograma (barra de tarefas, um
 dos cantos ou livre, para arrastar), o que ele mostra, o fundo, a borda, o
 tamanho e as cores, e também a cor e o fundo das janelas.
 Em "Sobre…" ficam a versão instalada, o que mudou, os medidores de som e "Copiar
