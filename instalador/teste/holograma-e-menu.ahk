@@ -119,8 +119,7 @@ CheckMouse() {
     for message in [0x201, 0x204]
         OnMessage(message, Counted)
     PushMouse(2, s.cx, s.cy), Expect("esquerdo sobre a cápsula: atravessa", WaitUntil(() => Clicks = 1), true)
-    Note("no canto: " Under(s.x + EdgePad + 1, s.y + EdgePad + 1) "; no centro: " Under(s.cx, s.cy))
-    PushMouse(8, s.x + EdgePad + 1, s.y + EdgePad + 1), Note("depois: " Under(s.x + EdgePad + 1, s.y + EdgePad + 1)), Expect("direito no canto, fora do desenho: atravessa", WaitUntil(() => Clicks = 2), true)
+    PushMouse(8, s.x + EdgePad + 1, s.y + EdgePad + 1), Expect("direito no canto, fora do desenho: atravessa", WaitUntil(() => Clicks = 2), true)
     Expect("e não abre o menu", MenuWindow.Chain.Length, 0)
     Expect("a cápsula está à vista", OverAt(s.cx, s.cy), true)
     PushMouse(8, s.cx, s.cy), Expect("direito sobre a cápsula: abre o menu", WaitUntil(() => MenuWindow.Chain.Length = 1), true)
@@ -129,12 +128,9 @@ CheckMouse() {
     PushMouse(2, s.x - 280, s.y - 280), Expect("clique fora: fecha", WaitUntil(() => !MenuWindow.Chain.Length), true)
 
     StartMoving(), Sleep(200), was := Clicks
-    DllCall("SetCursorPos", "int", s.cx, "int", s.cy), Sleep(60), MouseButton(2), Sleep(80)
-    loop 10
-        DllCall("SetCursorPos", "int", s.cx - 20 * A_Index, "int", s.cy - 15 * A_Index), Sleep(25)
-    Sleep(80), MouseButton(4)
-    Expect("arrastado, fica onde foi solto", WaitUntil(() => !Moving) " " Corner, "1 free"), now := Spot()
-    Note("foi de " s.x "," s.y " a " now.x "," now.y "`n" SubStr(FileRead(LogFile, "UTF-8"), -1500))
+    ; From a timer: while the capsule is dragged, whoever pressed the button waits
+    steps := 0, SetTimer(DragStep, 25)
+    Expect("arrastado, fica onde foi solto", WaitUntil(() => steps > 14 && !Moving) " " Corner, "1 free"), now := Spot()
     Expect("no ponto certo", Abs(now.x - s.x + 200) < 4 && Abs(now.y - s.y + 150) < 4, true)
     Expect("arrastar não clica no que está atrás", Clicks, was)
     StartMoving(), Press(0x25), Press(0x26), Sleep(100), mid := Spot(), Expect("setas movem", mid.x - now.x "," mid.y - now.y, "-10,-10")
@@ -142,16 +138,17 @@ CheckMouse() {
     StartMoving(), Press(0x27), Press(0x0D), Expect("Enter confirma", WaitUntil(() => !Moving) " " (Spot().x - now.x), "1 10")
     behind.Destroy(), ChooseCorner("bottom-right"), Sleep(300)
 
+    DragStep() {
+        steps += 1, moves := Max(0, Min(steps - 3, 10))
+        DllCall("SetCursorPos", "int", s.cx - 20 * moves, "int", s.cy - 15 * moves)
+        if steps = 2 || steps = 15
+            MouseButton(steps = 2 ? 2 : 4), steps = 15 && SetTimer(DragStep, 0)
+    }
     Counted(wParam, lParam, message, hwnd) {
         global Clicks
         if hwnd = back
             Clicks += 1
     }
-}
-Under(x, y) {
-    window := DllCall("WindowFromPoint", "int64", x & 0xFFFFFFFF | y << 32, "ptr"), root := DllCall("GetAncestor", "ptr", window, "uint", 2, "ptr")
-    try return WinGetClass(root) " " WinGetProcessName(root) (root = Win.Hwnd ? " (a cápsula)" : "")
-    return "nada"
 }
 OverAt(x, y) => (DllCall("SetCursorPos", "int", x, "int", y), Sleep(80), OverCapsule())
 MouseButton(event) => DllCall("mouse_event", "uint", event, "int", 0, "int", 0, "uint", 0, "uptr", 0)

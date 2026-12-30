@@ -497,7 +497,6 @@ StopMoving() {
     global Moving
     if !Moving
         return
-    Log("Parou de mover: " StrReplace(Error("").Stack, "`r`n", " < "))
     hint := Moving.hint, Moving := 0, SetTimer(StopMoving, 0)
     if hint
         hint.Destroy()
@@ -526,7 +525,6 @@ DragCapsule(*) {
             MoveCapsule(Moving.x := x + dx, Moving.y := y + dy)
         Sleep(10)
     }
-    Log("Arrastou: " moved " " (Moving ? 1 : 0) " " DragEnded("?") " " byHand)
     if moved && Moving
         DropCapsule()
 }
