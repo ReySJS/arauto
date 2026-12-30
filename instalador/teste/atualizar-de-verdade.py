@@ -149,6 +149,10 @@ def main():
     setup(a.antiga)
     before, asked[:] = configure(), []
     pid = open_and_click(old)
+    wait(lambda: f"Atualização: pronta, {new}" in told() or "não deu" in told(), 180)
+    if "Não consegui gravar o arquivo" in told():   # up to 0.1.5, reading the news could delete the folder of the download
+        print("a primeira tentativa parou, como a 0.1.5 pode fazer; clicando de novo", flush=True)
+        window("aviso")
     check(wait(lambda: f"Atualização: pronta, {new}" in told(), 180), "atualizou e abriu de novo")
     again, version = window()
     check(again and again != pid and version.startswith(new) and sums() == before, f"o que está aberto é a {new}, com a mesma configuração")

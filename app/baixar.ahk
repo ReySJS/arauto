@@ -33,10 +33,16 @@ DownloadTask(args) {
         if args.Length > 4
             item.most := Min(item.most, Integer(args[5]))
         temp := item.path ".parte"
-        try {
-            DirCreate(UpdateFolder), file := FileOpen(temp, "w")
-        } catch
-            return 23
+        loop {   ; the folder may be on its way out, after an earlier download
+            try {
+                DirCreate(UpdateFolder), file := FileOpen(temp, "w")
+                break
+            } catch {
+                if A_Index = 10
+                    return 23
+                Sleep(100)
+            }
+        }
         code := Download(item.address, item.most, Save, () => !DllCall("IsWindow", "ptr", owner))
         file.Close()
         if !code {

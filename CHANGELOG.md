@@ -11,6 +11,7 @@ O programa mostra estes pontos em "Configurar…" quando há versão nova, e a p
 - O botão direito no holograma abre o menu do programa. O clique esquerdo continua passando por ele.
 - O menu tem o visual das outras janelas, com as suas cores, no holograma e no ícone perto do relógio.
 - O holograma sempre acompanha a conversa: os estados fixos saíram do menu.
+- "Atualizar agora" não para mais no começo com o aviso de que não conseguiu gravar o arquivo.
 
 ## 0.1.5 - 2026-12-30
 - "Atualizar agora": um clique baixa, confere, instala por cima e abre o Arauto de novo. A sua configuração fica. Vale em Configurar, no menu do ícone e no aviso perto do relógio.
