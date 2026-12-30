@@ -115,13 +115,18 @@ CheckGlass() {
 }
 
 CheckMouse() {
-    s := Spot(), behind := Gui("-Caption +AlwaysOnTop +E0x08000000 -DPIScale"), behind.Show("NoActivate x" s.x - 300 " y" s.y - 300 " w" s.w + 310 " h" s.h + 310), WinMoveTop(Win)
+    s := Spot(), behind := Gui("-Caption +AlwaysOnTop +E0x08000000 -DPIScale"), behind.Show("NoActivate x" s.x - 300 " y" s.y - 300 " w" s.w + 310 " h" s.h + 310), WinMoveTop(Win), back := behind.Hwnd
     for message in [0x201, 0x204]
         OnMessage(message, Counted)
     PushMouse(2, s.cx, s.cy), Expect("esquerdo sobre a cápsula: atravessa", WaitUntil(() => Clicks = 1), true)
     PushMouse(8, s.x + EdgePad + 1, s.y + EdgePad + 1), Expect("direito no canto, fora do desenho: atravessa", WaitUntil(() => Clicks = 2), true)
     Expect("e não abre o menu", MenuWindow.Chain.Length, 0)
-    Note("a cápsula está à vista: " OverAt(s.cx, s.cy))
+    if !OverAt(s.cx, s.cy) {
+        above := Win.Hwnd
+        while above := DllCall("GetWindow", "ptr", above, "uint", 3, "ptr")
+            if DllCall("IsWindowVisible", "ptr", above)
+                WinGetPos(&x, &y, &w, &h, above), Note("acima da cápsula: " WinGetClass(above) " " WinGetProcessName(above) " " x "," y " " w "x" h " " Format("{:x}", WinGetExStyle(above)))
+    }
     PushMouse(8, s.cx, s.cy), Expect("direito sobre a cápsula: abre o menu", WaitUntil(() => MenuWindow.Chain.Length = 1), true)
     Expect("e não atravessa", Clicks, 2)
     Expect("o menu fica em uso", WaitUntil(() => MenuWindow.Chain.Length && WinActive(MenuWindow.Chain[1].Hwnd)), true)
@@ -144,7 +149,7 @@ CheckMouse() {
 
     Counted(wParam, lParam, message, hwnd) {
         global Clicks
-        if hwnd = behind.Hwnd
+        if hwnd = back
             Clicks += 1
     }
 }

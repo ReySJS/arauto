@@ -21,6 +21,7 @@ class MenuWindow extends AppWindow {
                 OnMessage(message, ObjBindMethod(MenuWindow, "On" action), 5)
         }
         MenuWindow.Before := DllCall("GetForegroundWindow", "ptr"), MenuWindow.Seen := false
+        DllCall("GetCursorPos", "int64*", &point := 0), MenuWindow.LastPoint := point
         menu := MenuWindow(items, x, y, 0), menu.Put(x, x, y)
         menu.Appear(), menu.Activate()
         SetTimer(MenuWindow.Watching, 40)

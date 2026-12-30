@@ -460,15 +460,12 @@ OverCapsule() {
     left := NumGet(box, 0, "int") + EdgePad, top := NumGet(box, 4, "int") + EdgePad
     if !InsideCapsule(x - left, y - top, NumGet(box, 8, "int") - EdgePad - left, NumGet(box, 12, "int") - EdgePad - top)
         return false
+    ; The capsule lets the click through, so this is the window that would get it: is it above the capsule?
+    under := DllCall("WindowFromPoint", "int64", x & 0xFFFFFFFF | y << 32, "ptr"), under := under && DllCall("GetAncestor", "ptr", under, "uint", 2, "ptr")
     above := Win.Hwnd
-    while A_Index < 100 && above := DllCall("GetWindow", "ptr", above, "uint", 3, "ptr") {   ; GW_HWNDPREV
-        if !DllCall("IsWindowVisible", "ptr", above) || DllCall("GetWindowLong", "ptr", above, "int", -20, "int") & 0x20
-            continue
-        DllCall("dwmapi\DwmGetWindowAttribute", "ptr", above, "uint", 14, "uint*", &cloaked := 0, "uint", 4)
-        DllCall("GetWindowRect", "ptr", above, "ptr", box)
-        if !cloaked && DllCall("PtInRect", "ptr", box, "int64", x & 0xFFFFFFFF | y << 32)
+    while under && A_Index < 1000 && above := DllCall("GetWindow", "ptr", above, "uint", 3, "ptr")   ; GW_HWNDPREV
+        if above = under
             return false
-    }
     return true
 }
 
