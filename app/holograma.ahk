@@ -443,7 +443,7 @@ ListenToMouse() {
     HotIf((*) => OverCapsule())
     Hotkey("RButton", (*) => (KeyWait("RButton", "T2"), OpenMenu()))
     HotIf((*) => Moving && OverCapsule())
-    Hotkey("LButton", DragCapsule)
+    Hotkey("LButton", DragCapsule), Hotkey("LButton Up", (*) => DragEnded())
     HotIf((*) => Moving)
     for key, step in Map("Left", [-10, 0], "Right", [10, 0], "Up", [0, -10], "Down", [0, 10])
         Hotkey(key, ((x, y, *) => MoveCapsule(Moving.x += x, Moving.y += y)).Bind(step*))
@@ -509,9 +509,16 @@ MoveCapsule(x, y) {
         ComCall(23, Controller)   ; NotifyParentWindowPositionChanged
 }
 
+; Um clique feito por outro programa, como os de acesso remoto, não conta como botão apertado na mão.
+DragEnded(ended := true) {
+    static done := true
+    return ended = "?" ? done : done := ended
+}
+
 DragCapsule(*) {
+    DragEnded(false), byHand := GetKeyState("LButton", "P")
     DllCall("GetCursorPos", "ptr", from := Buffer(8)), WinGetPos(&x, &y, , , Win), moved := false
-    while GetKeyState("LButton", "P") && Moving {
+    while Moving && !DragEnded("?") && (!byHand || GetKeyState("LButton", "P")) {
         DllCall("GetCursorPos", "ptr", now := Buffer(8))
         dx := NumGet(now, 0, "int") - NumGet(from, 0, "int"), dy := NumGet(now, 4, "int") - NumGet(from, 4, "int")
         if moved := moved || Abs(dx) + Abs(dy) > 4

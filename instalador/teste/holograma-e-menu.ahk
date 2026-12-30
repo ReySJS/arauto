@@ -119,7 +119,8 @@ CheckMouse() {
     for message in [0x201, 0x204]
         OnMessage(message, Counted)
     PushMouse(2, s.cx, s.cy), Expect("esquerdo sobre a cápsula: atravessa", WaitUntil(() => Clicks = 1), true)
-    PushMouse(8, s.x + EdgePad + 1, s.y + EdgePad + 1), Expect("direito no canto, fora do desenho: atravessa", WaitUntil(() => Clicks = 2), true)
+    Note("no canto: " Under(s.x + EdgePad + 1, s.y + EdgePad + 1) "; no centro: " Under(s.cx, s.cy))
+    PushMouse(8, s.x + EdgePad + 1, s.y + EdgePad + 1), Note("depois: " Under(s.x + EdgePad + 1, s.y + EdgePad + 1)), Expect("direito no canto, fora do desenho: atravessa", WaitUntil(() => Clicks = 2), true)
     Expect("e não abre o menu", MenuWindow.Chain.Length, 0)
     Expect("a cápsula está à vista", OverAt(s.cx, s.cy), true)
     PushMouse(8, s.cx, s.cy), Expect("direito sobre a cápsula: abre o menu", WaitUntil(() => MenuWindow.Chain.Length = 1), true)
@@ -128,12 +129,10 @@ CheckMouse() {
     PushMouse(2, s.x - 280, s.y - 280), Expect("clique fora: fecha", WaitUntil(() => !MenuWindow.Chain.Length), true)
 
     StartMoving(), Sleep(200), was := Clicks
-    DllCall("SetCursorPos", "int", s.cx, "int", s.cy), Sleep(60), MouseButton(2), Sleep(80), held := GetKeyState("LButton", "P")
+    DllCall("SetCursorPos", "int", s.cx, "int", s.cy), Sleep(60), MouseButton(2), Sleep(80)
     loop 10
         DllCall("SetCursorPos", "int", s.cx - 20 * A_Index, "int", s.cy - 15 * A_Index), Sleep(25)
     Sleep(80), MouseButton(4)
-    if Moving
-        Note("o botão, ao arrastar: " held)
     Expect("arrastado, fica onde foi solto", WaitUntil(() => !Moving) " " Corner, "1 free"), now := Spot()
     Expect("no ponto certo", Abs(now.x - s.x + 200) < 4 && Abs(now.y - s.y + 150) < 4, true)
     Expect("arrastar não clica no que está atrás", Clicks, was)
@@ -147,6 +146,11 @@ CheckMouse() {
         if hwnd = back
             Clicks += 1
     }
+}
+Under(x, y) {
+    window := DllCall("WindowFromPoint", "int64", x & 0xFFFFFFFF | y << 32, "ptr"), root := DllCall("GetAncestor", "ptr", window, "uint", 2, "ptr")
+    try return WinGetClass(root) " " WinGetProcessName(root) (root = Win.Hwnd ? " (a cápsula)" : "")
+    return "nada"
 }
 OverAt(x, y) => (DllCall("SetCursorPos", "int", x, "int", y), Sleep(80), OverCapsule())
 MouseButton(event) => DllCall("mouse_event", "uint", event, "int", 0, "int", 0, "uint", 0, "uptr", 0)
