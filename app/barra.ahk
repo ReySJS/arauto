@@ -184,7 +184,7 @@ BarWatch() {
     tray := BarWindow(), BarListen(tray)
     DllCall("GetWindowRect", "ptr", tray, "ptr", box := Buffer(16, 0))
     now := tray " " NumGet(box, 0, "int") "," NumGet(box, 4, "int") "," NumGet(box, 8, "int") "," NumGet(box, 12, "int")
-    if now != last || A_TickCount - read > Max(BarReadMs, 50 * BarCost)
+    if now != last || A_TickCount - read > Max(BarReadMs, Min(15000, 50 * BarCost))
         last := now, read := A_TickCount, Place()
     if BarState = "in"
         BarKeep(tray)
@@ -223,10 +223,7 @@ BarOnScreen(tray) {
 BarCovered(tray) {
     WinGetPos(&x, &y, , &h, Win), at := x + h // 2 & 0xFFFFFFFF | (y + h // 2) << 32   ; the middle of the sphere
     under := DllCall("WindowFromPoint", "int64", at, "ptr"), under := under && DllCall("GetAncestor", "ptr", under, "uint", 2, "ptr")
-    if !under || under = tray
-        return false
-    DllCall("GetWindowThreadProcessId", "ptr", under, "uint*", &owner := 0)
-    return owner != ProcessExist()   ; the program's own menu does not count
+    return under && under != tray && !MenuWindow.Holds(under)   ; the program's own menu does not count
 }
 
 ; O Windows avisa na hora quando a barra se mexe ou outra janela vem para a frente.

@@ -1,6 +1,6 @@
 ﻿#Requires AutoHotkey v2.0 64-bit
 
-; Prova o aviso de versão nova (app/atualizacao.ahk) e a faixa dele em Configurar, com um GitHub de mentira neste computador.
+; Prova o aviso de versão nova (app/atualizacao.ahk) e a janela Sobre, com um GitHub de mentira.
 ; Quem abre é o aviso-de-versao.py, que copia a pasta portátil e cria o servidor. Argumentos: porta e parte.
 ; O programa não tem entrada que troque o endereço: quem troca é este arquivo, que não vai nos pacotes.
 
@@ -14,8 +14,8 @@ ExitApp(Bad ? 1 : 0)
 At(answer) {
     global UpdateAddress := "http://127.0.0.1:" A_Args[1] "/" answer
 }
-Row() => StrReplace(SettingsFields["Versao"].Text, "`n", " / ")
-Click() => (Press(SettingsFields["Procurar"].Hwnd), Sleep(50))   ; the time for it to be handled
+Row() => AboutFields["Versao"].Text " / " AboutFields["Situacao"].Text
+Click() => (Press(AboutFields["Procurar"].Hwnd), Sleep(50))   ; the time for it to be handled
 Beat() {
     global WorstBeat := Max(WorstBeat, A_TickCount - LastBeat), LastBeat := A_TickCount
 }
@@ -53,7 +53,7 @@ Numeros() {
 
 ; O botão, com cada resposta
 Botao() {
-    Configured(), ShowSettings(), unknown := "Não deu para conferir agora.", same := "Você já tem a mais nova."
+    Configured(), ShowAbout(), unknown := "Não deu para conferir agora.", same := "Você já tem a mais nova."
     Expect("antes de procurar", Row(), "Versão 0.1.9 / Instalada neste computador.")
     for pair in [["igual", same], ["antiga", same], ["404", unknown], ["403", unknown], ["500", unknown], ["lixo", unknown], ["vazia", unknown], ["rascunho", unknown],
         ["previa", unknown], ["estranha", unknown], ["engano", same], ["corta", unknown]] {
@@ -64,10 +64,11 @@ Botao() {
     Expect("nenhum aviso até aqui", Told.Length, 0), Expect("nada no menu", InMenu, "")
     At("nova"), Click(), Wait()
     Expect("nova", Row(), "Versão 0.1.9 / A 0.1.10 está disponível.")
-    Expect("a coluna da versão nova se abre", SideShown("Versao"), true), Expect("e o botão passa a escondê-la", SettingsFields["Procurar"].Text, "Esconder a versão nova")
+    Expect("aparece o botão de atualizar", AboutFields["Atualizar"].Visible " " AboutFields["Mudancas"].Visible, "1 1"), Expect("e ainda dá para procurar", AboutFields["Procurar"].Visible, 1)
+    At("404"), Click(), Wait(), Expect("falhar depois não esconde a que já se sabe", Row(), "Versão 0.1.9 / " unknown " A 0.1.10 está disponível.")
     Expect("no menu do ícone", InMenu, "0.1.10"), Expect("quem viu na janela não recebe aviso", Told.Length, 0)
     Expect("a página não veio da resposta", UpdatePage, RealPage)
-    CloseSettings()
+    CloseAbout()
 }
 
 ; A consulta sozinha: depois de configurado, uma vez por dia, com um aviso por versão
@@ -77,32 +78,40 @@ Sozinha() {
     Configured(), At("nova"), Reopen()
     Expect("primeira abertura avisa", Told.Length, 1), Expect("a versão avisada", Told.Length ? Told[1] : "", "0.1.10"), Expect("no menu", InMenu, "0.1.10")
     At("segunda-no-dia"), Reopen(), Expect("no mesmo dia, o menu continua", InMenu, "0.1.10"), Expect("sem outro aviso", Told.Length, 1)
-    ShowSettings(), Expect("a faixa está em Configurar", Row(), "Versão 0.1.9 / A 0.1.10 está disponível."), CloseSettings()
+    ShowAbout(), Expect("está na Sobre", Row(), "Versão 0.1.9 / A 0.1.10 está disponível."), CloseAbout()
     Forget(), At("nova"), Reopen(), Expect("no outro dia, a mesma versão não avisa de novo", Told.Length, 1)
     Forget(), At("maisnova"), Reopen(), Expect("outra versão avisa", Told.Length, 2), Expect("a outra versão", Told.Length ? Told[Told.Length] : "", "0.2.0")
     Forget(), At("404-sozinha"), Reopen(), Expect("falha em silêncio", Told.Length, 2), Expect("e o que já se sabia fica", InMenu, "0.2.0")
-    ShowSettings(), Expect("sem erro na faixa", Row(), "Versão 0.1.9 / A 0.2.0 está disponível."), CloseSettings()
+    ShowAbout(), Expect("sem erro na Sobre", Row(), "Versão 0.1.9 / A 0.2.0 está disponível."), CloseAbout()
     At("depois-da-falha"), Reopen()   ; the server must not see this one
     Forget(), At("corta"), Reopen(), Expect("sem resposta nenhuma, em silêncio", Told.Length, 2)
     At("maisnova"), Reopen()   ; and this time it asks again on the same day
     UpdateInstalled := "0.2.0", Reopen(), Expect("depois de atualizar, nada no menu", InMenu, "")
+    ShowAbout(), Expect("e a Sobre diz que é a mais nova", Row(), "Versão 0.2.0 / Você já tem a mais nova."), CloseAbout()
 }
 
 Desligada() {
-    Configured(), ShowSettings(), Expect("vem ligada", SettingsFields["AvisarVersao"].Value, 1)
-    SettingsFields["AvisarVersao"].Value := 0, At("desligada"), SaveSettings(), Sleep(3500)
-    Expect("gravada desligada", ReadPairs(CentralConfigFile).Get("AvisarVersao", ""), "0")
+    Configured(), ShowAbout(), Expect("vem ligada", AboutFields["AvisarVersao"].Value, 1)
+    Warn(false), At("desligada"), Sleep(3500)
+    Expect("gravada desligada", ReadPairs(CentralConfigFile).Get("AvisarVersao", ""), "0"), CloseAbout()
     Reopen(), Expect("desligada, não consulta", FileExist(UpdateFile), "")
-    ShowSettings(), Expect("continua desmarcada", SettingsFields["AvisarVersao"].Value, 0)
+    ShowAbout(), Expect("continua desmarcada", AboutFields["AvisarVersao"].Value, 0)
     At("igual"), Click(), Wait(), Expect("o botão funciona", Row(), "Versão 0.1.9 / Você já tem a mais nova.")
-    SettingsFields["AvisarVersao"].Value := 1, Forget(), At("nova"), SaveSettings(), Sleep(3500), Wait()
-    Expect("ligada de novo, consulta", Told.Length, 1)
+    At("nova"), Click(), Wait(), Expect("e acha a nova", Row(), "Versão 0.1.9 / A 0.1.10 está disponível."), Expect("sem linha no menu nem aviso", "[" InMenu "] " Told.Length, "[] 0")
+    Warn(true), Expect("ligada de novo, a linha aparece na hora", InMenu, "0.1.10")
+    Warn(false), Expect("desligada, ela some na hora", InMenu, "")
+    Warn(true), Forget(), At("maisnova"), Sleep(3500), Wait(), Expect("ligada, consulta e avisa", Told.Length " " InMenu, "1 0.2.0")
+
+    Warn(on) {
+        if AboutFields["AvisarVersao"].Value != on
+            Press(AboutFields["AvisarVersao"].Hwnd), AboutFields["AvisarVersao"].Value := on, Sleep(100)
+    }
 }
 
 ; O GitHub não responde: desiste em cerca de 10 s, e o programa segue atendendo
 Lenta() {
     global UpdateAddress
-    Configured(), ShowSettings(), At("lenta"), start := A_TickCount, Click()
+    Configured(), ShowAbout(), At("lenta"), start := A_TickCount, Click()
     Expect("clicar não espera a resposta", A_TickCount - start < 1000, true)
     worst := Wait(), took := A_TickCount - start
     Expect("desistiu no prazo (" took " ms)", took > 7000 && took < 13000, true)

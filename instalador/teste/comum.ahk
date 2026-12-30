@@ -1,4 +1,4 @@
-﻿; comum: o que os testes das janelas têm em comum. Junta a janela Configurar sem o resto do programa,
+﻿; comum: o que os testes das janelas têm em comum. Junta as janelas Configurar e Sobre sem o resto do programa,
 ; com uma pasta de dados temporária.
 
 #Warn All, Off
@@ -18,6 +18,7 @@ OnExit((*) => DirDelete(EnvGet("LOCALAPPDATA"), true))
 #Include "diagnostico.ahk"
 #Include "janela-pergunta.ahk"
 #Include "janela-configuracao.ahk"
+#Include *i janela-sobre.ahk
 #Include *i atualizacao.ahk
 #Include *i atualizar.ahk
 Log(text) => 0
@@ -27,6 +28,17 @@ MarkProgramItems() => 0
 OpenCentral(*) => 0
 SendColor(key := "") => 0
 UseLook(look) => SaveLook(look)
+ToggleDiagnostics(*) => 0
+; O holograma de mentira: o que está gravado, o que está à mostra e o que foi pedido a ele
+global Kept := {place: "taskbar", words: true, voice: true, body: "none", border: false, see: false, size: "normal"}, Seen := Kept.Clone(), Asked := ""
+HologramChoices() => Kept.Clone()
+HologramFactory() => {place: "taskbar", words: true, voice: true, body: "none", border: false, see: false, size: "normal"}
+HologramApply(choices, save := true) {
+    global Seen := choices.Clone(), Kept := save ? choices.Clone() : Kept, Asked .= save ? "gravar " : "mostrar "
+}
+HologramSaved() {
+    global Seen := Kept.Clone(), Asked .= "voltar "
+}
 global Told := [], Said := [], Noted := [], Busy := false, InMenu := "", Bad := 0
 UpdateTell(version) => Told.Push(version)
 UpdateSay(title, text, trouble := false) => Said.Push(title ". " text)

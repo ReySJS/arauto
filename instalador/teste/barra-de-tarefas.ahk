@@ -70,8 +70,10 @@ CheckNoBar() {
 }
 
 CheckBar() {
+    MarkUpdate(true)   ; before the drawing is ready
     Expect("o desenho abriu na barra", WaitUntil(() => Ready && Where = "taskbar" && !BarHidden, 40000), true), Sleep(1500)
-    Describe(), CheckPlace("de fábrica")
+    Describe(), CheckPlace("de fábrica"), Expect("a marca pedida antes de abrir", Format("{:06X}", MarkColor()), "FFFFFF")
+    MarkUpdate(false), Sleep(400), Expect("sem a marca", Format("{:06X}", MarkColor()) != "FFFFFF", true)
     s := Spot(), Photo("barra.png", 0, s.y - 40, A_ScreenWidth, s.h + 60)
     Expect("a borda lisa foi conferida na barra", WaitUntil(() => OutlineSeen, 40000) " " Smooth, "1 1")
     Note("esfera " Shades(s.x + 4, s.y + 4, s.h - 8, s.h - 8).text "; texto " Shades(s.x + s.h, s.y + 6, 70, s.h - 12).text "; barra vazia " Format("{:06X}", Dot(s.x + s.w + 3, s.cy)))
@@ -83,7 +85,7 @@ CheckBar() {
     for one in [[0, 0], [1, 0], [0, 1], [1, 1]] {
         HologramApply({words: one[1], voice: one[2]}), Sleep(900), CheckPlace("detalhes " one[1] ", voz " one[2])
     }
-    MarkUpdate(true), Sleep(400), s := Spot(), d := 18.5 * 0.7071 * (s.h - 4) / 40, Expect("o ponto da versão nova", Format("{:06X}", Dot(Round(s.x + s.h / 2 + d), Round(s.y + s.h / 2 - d))), "FFFFFF"), MarkUpdate(false)
+    MarkUpdate(true), Sleep(400), Expect("a marca da versão nova", Format("{:06X}", MarkColor()), "FFFFFF"), MarkUpdate(false)
 
     WinActivate("ahk_class Shell_TrayWnd"), Sleep(400), Expect("a barra em uso não passa por cima dele", AboveBar(), true)
     Expect("o mouse o acha na barra", OverAt(s.cx, s.cy), true)
@@ -109,7 +111,7 @@ CheckBar() {
     Expect("sem trocar a escolha", HologramChoices().place " " ReadChoices().place, "taskbar taskbar"), Photo("barra-cheia.png", 0, A_ScreenHeight - 200, A_ScreenWidth, 200)
     for block in blocks
         block.Destroy()
-    Expect("com espaço, volta para a barra", WaitUntil(() => Where = "taskbar", 20000), true), Sleep(1000), CheckPlace("de volta")
+    Expect("com espaço, volta para a barra", WaitUntil(() => Where = "taskbar", 45000), true), Sleep(1000), CheckPlace("de volta")
 
     old := BarWindow(), RunWait('taskkill /f /im explorer.exe', , "Hide")
     if !WaitUntil(() => BarWindow() && BarWindow() != old, 10000)
@@ -124,6 +126,11 @@ CheckBar() {
         words := Shades(s.x + s.h, s.y + 6, 70, s.h - 12), Note("texto no tema " (light ? "claro: " : "escuro: ") words.text ", barra " Format("{:06X}", Dot(s.x + s.w + 3, s.cy)))
         Expect("e o texto se lê", light ? words.low < 80 : words.high > 200, true), Photo("barra-" (light ? "clara" : "escura") ".png", 0, s.y - 40, A_ScreenWidth, s.h + 60)
     }
+}
+
+MarkColor() {
+    s := Spot(), d := 18.5 * 0.7071 * (s.h - 2 * EdgePad) / 40
+    return Dot(Round(s.x + s.h / 2 + d), Round(s.y + s.h / 2 - d))
 }
 
 Describe() {

@@ -21,6 +21,7 @@ global StartKey := "HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
 #Include "holograma.ahk"
 #Include "janela-pergunta.ahk"
 #Include "janela-configuracao.ahk"
+#Include "janela-sobre.ahk"
 #Include "atualizacao.ahk"
 #Include "atualizar.ahk"
 
@@ -36,10 +37,6 @@ if problem := CentralConfigProblem() {
 
 ; ============================== BANDEJA ==============================
 
-CopyDiagnosticFromTray(*) {
-    Notify(CopyDiagnostic() ? "Diagnóstico copiado. Cole onde quiser enviar." : "Não consegui copiar. Tente de novo.")
-}
-
 ; O menu do programa, onde está o mouse. No ícone, usado pelo teclado, é o ícone que diz onde.
 OpenMenu(fromIcon := false) {
     StopMoving()
@@ -53,30 +50,31 @@ OpenMenu(fromIcon := false) {
 }
 
 ProgramItems() {
-    items := UpdateOffered = "" ? [] : [{text: "Atualizar para a versão " UpdateOffered, run: UpdateNow}, ""]
-    items.Push({text: "Abrir a Central", hint: "Win+Alt+C", run: OpenCentral},
-        {text: "Ligar a voz ao abrir a Central", run: () => CentralSetOption("LigarVoz", !CentralOption("LigarVoz")), on: CentralOption("LigarVoz")}, "")
-    items.Push(HologramItems()*)   ; holograma.ahk
-    items.Push("", {text: "Configurar…", run: ShowSettings},
-        {text: "Iniciar com o Windows", run: () => SetStartWithWindows(!StartsWithWindows()), on: StartsWithWindows()},
-        {text: "Medidores de som", run: ToggleDiagnostics, on: !!Diag},
-        {text: "Copiar diagnóstico", run: CopyDiagnosticFromTray}, "",
-        {text: "Sair", run: () => ExitApp()})
+    items := UpdateOffered = "" ? [] : [{text: "Atualizar para a " UpdateOffered, run: ShowAbout, lead: true}, ""]
+    voice := CentralOption("LigarVoz"), starts := StartsWithWindows()
+    items.Push({text: "Abrir a Central", hint: "Win+Alt+C", run: OpenCentral}, {text: "Configurar…", run: ShowSettings}, "",
+        {text: "Ligar a voz ao abrir a Central", run: () => (CentralSetOption("LigarVoz", !voice), SettingsTell("LigarVoz", !voice)), on: voice},
+        {text: "Mostrar o holograma", run: ToggleVisible, on: Visible},
+        {text: "Iniciar com o Windows", run: () => (SetStartWithWindows(!starts), SettingsTell("Iniciar", !starts)), on: starts}, "",
+        {text: "Sobre…", run: ShowAbout}, {text: "Sair", run: () => ExitApp()})
     return items
 }
 
-; O item da versão nova, no alto do menu; "" o tira.
+; A versão nova no alto do menu e o ponto no ícone e no holograma; "" tira tudo.
 UpdateMenu(version) {
-    global UpdateOffered := version
+    global UpdateOffered
+    if (version = "") != (UpdateOffered = "")
+        MarkUpdate(version != "")   ; holograma.ahk
+    UpdateOffered := version
 }
 
 ; Uma vez por versão.
-UpdateTell(version) => Notify("Versão " version " disponível. Clique aqui para atualizar, ou veja o que mudou em Configurar.", UpdateNow)
+UpdateTell(version) => Notify("A versão " version " está disponível. Clique aqui para ver o que mudou e atualizar.", ShowAbout)
 
 ; O que a atualização tem a dizer, numa janela. trouble: não deu, e a página da versão é a saída.
 UpdateSay(title, text, trouble := false) {
     buttons := trouble ? [["Abrir a página", "page"], ["Fechar", ""]] : [["Entendi", ""]]
-    if AskPerson(title, text, buttons, {trouble: trouble, safe: buttons.Length, owner: SettingsWindow}) = "page"
+    if AskPerson(title, text, buttons, {trouble: trouble, safe: buttons.Length, owner: AboutWindow}) = "page"
         UpdateOpenPage()
 }
 

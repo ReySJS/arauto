@@ -20,7 +20,7 @@ CoordMode("Mouse", "Screen"), CoordMode("Pixel", "Screen")
 InWine := !!DllCall("GetProcAddress", "ptr", DllCall("GetModuleHandle", "str", "ntdll", "ptr"), "astr", "wine_get_version", "ptr")
 if InWine   ; no WebView2 there: the window alone is enough
     SetTimer(StartWebView, 0), SetTimer(CheckStarted, 0)
-SetTimer(() => (Note("FALHOU: o teste não terminou"), ExitApp(3)), InWine ? -40000 : Reopened ? -60000 : -170000)
+SetTimer(() => (Note("FALHOU: o teste não terminou"), ExitApp(3)), InWine ? -55000 : Reopened ? -60000 : -170000)
 if !InWine
     Expect("o desenho abriu", WaitUntil(() => Ready && OutlineSeen, 40000), true)
 if Reopened
@@ -29,7 +29,7 @@ else {
     CheckPlaces()
     if !InWine
         CheckCaptures(), CheckGlass(), CheckMouse()
-    CheckMenu()
+    CheckMenu(), CheckSettings()
     if !InWine
         Reopen()
 }
@@ -181,59 +181,71 @@ CheckReopened() {
     Expect("reaberto: no mesmo lugar", Where " " Spot().x "," Spot().y, "free " EnvGet("ULTIMO_LUGAR"))
     CheckAgain("reaberto: arrasta sem o menu", -70, -50), CheckAgain("reaberto: e de novo", 50, 30)
 }
+; A janela Configurar com o holograma de verdade: experimentar, desistir, voltar ao de fábrica e salvar.
+CheckSettings() {
+    ShowSettings(), Pick("place top-left"), Expect("Configurar: experimentar vale na hora", Where " " ReadChoices().place, "top-left bottom-right")
+    Pick("words", 0), Pick("size large"), s := Spot(), Expect("e o tamanho também", Round((s.h - 2 * EdgePad) * 96 / A_ScreenDPI), 84)
+    CloseSettings(), Expect("fechar sem salvar volta tudo", Where " " Choices.words " " Choices.size, "bottom-right 1 normal")
+    ShowSettings(), Pick("body full"), Pick("border", 1), FactoryLook(), c := HologramChoices()
+    Expect("voltar ao de fábrica mostra", c.place " " c.words c.voice " " c.body " " c.border c.see " " c.size, "taskbar 11 none 00 normal"), Expect("sem gravar", ReadChoices().place, "bottom-right")
+    for name in ["Idioma", "Persona"]   ; as saved: with new answers it would ask about the instructions
+        SettingsFields[name].Text := ""
+    Pick("place top-right"), Pick("voice", 0), Expect("salvar", SaveSettings(true), true), Sleep(300)
+    c := ReadChoices(), Expect("fica gravado e à vista", c.place " " c.words c.voice " " Where, "top-right 10 top-right")
+    UpdateMenu("9.9.9"), Expect("versão nova: a marca", Marked, true), UpdateMenu(""), Expect("sem versão nova: sem marca", Marked, false)
+    HologramApply({place: "bottom-right", voice: 1})
+
+    Pick(name, value := 1) {
+        SettingsFields[name].Value := value, TryLook()
+    }
+}
+
 CheckMenu() {
     chain := MenuWindow.Chain, MonitorGetWorkArea(MonitorGetPrimary(), &left, &top, &right, &bottom)
+    UpdateMenu("9.9.9"), Expect("com versão nova, a primeira linha", Texts(), "Atualizar para a 9.9.9||Abrir a Central|Configurar…||Ligar a voz ao abrir a Central|Mostrar o holograma|Iniciar com o Windows||Sobre…|Sair|")
     for point in [[left, top], [right - 1, top], [left, bottom - 1], [right - 1, bottom - 1]] {
-        OpenAt(point*), chain[1].OpenSub(IndexOf(chain[1], "Cor")), out := ""
-        for menu in chain {
-            s := Spot(menu), rim := menu.Around()
-            if s.x - rim < left || s.y - rim < top || s.x + s.w + rim > right || s.y + s.h + rim > bottom
-                out .= A_Index ": " s.x "," s.y " " s.w "x" s.h "; "
-        }
-        Expect("cabe na tela aberto em " point[1] "," point[2] ", com submenu", chain.Length " " out, "2 "), MenuWindow.Dismiss()
+        OpenAt(point*), s := Spot(chain[1]), rim := chain[1].Around()
+        Expect("cabe na tela aberto em " point[1] "," point[2] " [" s.x "," s.y " " s.w "x" s.h "]", s.x - rim >= left && s.y - rim >= top && s.x + s.w + rim <= right && s.y + s.h + rim <= bottom, true), MenuWindow.Dismiss()
     }
     Expect("fechado, não sobra janela", chain.Length " " (WinExist("Menu do " ProductName) ? 1 : 0), "0 0")
-    texts := ""
-    for item in ProgramItems()
-        texts .= IsObject(item) ? item.text "|" : ""
-    Expect("sem estados forçados no menu", !!RegExMatch(texts, "Automático|Repouso|Ouvindo|Pensando|Falando"), false)
 
     for ground in LookGrounds {
         SaveLook({hologram: "blue", window: "blue", ground: ground.key, apart: false})
-        OpenAt(right - 60, bottom - 40), menu := chain[1], WaitUntil(() => WinActive(menu.Hwnd))
-        i := IndexOf(menu, A_Index = 1 ? "Posição" : A_Index = 2 ? "Cor" : "Fundo"), menu.Light(i), menu.OpenSub(i), chain[2].Light(2), Sleep(400), box := Spot(menu)
-        Photo("menu-" ground.key ".png", box.x - 260, box.y - 20, box.w + 300, box.h + 40)
-        Expect("fundo do menu: " ground.name, Dot(box.x + 6, box.y + menu.controls[2].top + 2), ground.back)
-        if !InWine {
-            s := Spot(chain[2].controls[2])   ; the submenu is in sight without being the window in use
-            Expect("submenu à vista: " ground.name, Dot(s.x + s.w - 14, s.cy), ground.softHot)
-        }
+        OpenAt(right - 60, bottom - 40), menu := chain[1], WaitUntil(() => WinActive(menu.Hwnd)), menu.Light(3), Sleep(400), box := Spot(menu)
+        Photo("menu-" ground.key ".png", box.x - 20, box.y - 20, box.w + 40, box.h + 40)
+        s := Spot(menu.controls[4]), Expect("fundo do menu: " ground.name, Dot(s.x + s.w - 14, s.cy), ground.back)
+        s := Spot(menu.controls[1]), Expect("versão nova em destaque: " ground.name, Dot(s.x + s.w - 14, s.cy), LookItem(LookColors, "blue").main)
         MenuWindow.Dismiss(), Sleep(100)
     }
     SaveLook({hologram: "blue", window: "blue", ground: "white", apart: false})
+    OpenAt(right - 60, bottom - 40), menu := chain[1], WaitUntil(() => WinActive(menu.Hwnd)), Press(0x28), Press(0x0D)
+    Expect("a linha da versão nova abre a Sobre", WaitUntil(() => AboutWindow), true), CloseAbout()
+    UpdateMenu(""), Expect("sem versão nova, sem a linha", SubStr(Texts(), 1, 27), "Abrir a Central|Configurar…")
 
     OpenAt(right - 60, bottom - 40), menu := chain[1]
     Expect("aberto, recebe o teclado", WaitUntil(() => WinActive(menu.Hwnd)), true)
     Press(0x28), Expect("seta para baixo: o primeiro", menu.hot, 1)
     Press(0x26), Expect("seta para cima: dá a volta", menu.controls[menu.hot].item.text, "Sair")
-    Press(0x50), Expect("letra: o item que começa com ela", menu.controls[menu.hot].item.text, "Posição")
-    Press(0x27), Expect("seta para a direita: entra no submenu", chain.Length " " (chain.Length = 2 ? chain[2].hot : ""), "2 1")
-    Sleep(200), box := Spot(menu), Photo("menu-teclado.png", box.x - 260, box.y - 20, box.w + 300, box.h + 40)
-    Press(0x25), Expect("seta para a esquerda: volta", chain.Length " " menu.controls[menu.hot].item.text, "1 Posição")
-    Press(0x0D), Press(0x28), Press(0x0D), Expect("Enter escolhe e fecha", WaitUntil(() => !chain.Length && Choices.place = "bottom-left"), true)
-    MenuWindow.Dismiss(), HologramApply({place: "bottom-right"})
+    Press(0x4D), Expect("letra: o item que começa com ela", menu.controls[menu.hot].item.text, "Mostrar o holograma")
+    Sleep(200), box := Spot(menu), Photo("menu-teclado.png", box.x - 20, box.y - 20, box.w + 40, box.h + 40)
+    was := CentralOption("LigarVoz"), Press(0x26), Press(0x0D), Expect("Enter escolhe e fecha", WaitUntil(() => !chain.Length && CentralOption("LigarVoz") != was), true)
+    CentralSetOption("LigarVoz", was)
     OpenAt(right - 60, bottom - 40), menu := chain[1], WaitUntil(() => WinActive(menu.Hwnd)), Press(0x1B), Expect("Esc fecha", chain.Length, 0)
 
     if !InWine {
-        OpenAt(right - 60, bottom - 40), menu := chain[1], WaitUntil(() => WinActive(menu.Hwnd)), s := Spot(menu.controls[IndexOf(menu, "Tamanho")])
-        DllCall("SetCursorPos", "int", s.cx - 9, "int", s.cy), Sleep(60), DllCall("SetCursorPos", "int", s.cx, "int", s.cy)
-        Expect("parar o mouse num item abre o submenu", WaitUntil(() => chain.Length = 2), true)
-        s := Spot(chain[2].controls[2]), PushMouse(2, s.cx, s.cy), Expect("o clique escolhe", WaitUntil(() => !chain.Length && Choices.size = "large"), true), HologramApply({size: "normal"})
+        OpenAt(right - 60, bottom - 40), menu := chain[1], WaitUntil(() => WinActive(menu.Hwnd)), s := Spot(menu.controls[IndexOf(menu, "Configurar…")])
+        PushMouse(2, s.cx, s.cy), Expect("o clique escolhe", WaitUntil(() => !chain.Length && SettingsWindow), true), CloseSettings()
         CheckReader(), MenuWindow.Dismiss()
         PostMessage(0x404, 0, 0x205, , A_ScriptHwnd), Expect("botão direito no ícone: o mesmo menu", WaitUntil(() => chain.Length = 1), true), MenuWindow.Dismiss()
     }
 
     OpenAt(x, y) => MenuWindow.Popup(ProgramItems(), x, y)
+    Texts() {
+        said := ""
+        for item in ProgramItems()
+            said .= (IsObject(item) ? item.text : "") "|"
+        return said
+    }
     IndexOf(menu, text) {
         for i, control in menu.controls
             if control.item.text = text
@@ -243,7 +255,7 @@ CheckMenu() {
     CheckReader() {
         OpenAt(right - 60, bottom - 40), menu := chain[1]
         DllCall("LoadLibrary", "str", "oleacc", "ptr"), DllCall("ole32\CLSIDFromString", "str", "{618736E0-3C3D-11CF-810C-00AA00389B71}", "ptr", id := Buffer(16))
-        for one in [["Mostrar o holograma", "Mostrar o holograma, 44, 1"], ["Cor", "Cor, submenu, 43, 0"]] {
+        for one in [["Mostrar o holograma", "Mostrar o holograma, 44, 1"], ["Abrir a Central", "Abrir a Central, Win+Alt+C, 43, 0"]] {
             DllCall("oleacc\AccessibleObjectFromWindow", "ptr", menu.controls[IndexOf(menu, one[1])].Hwnd, "uint", 0xFFFFFFFC, "ptr", id, "ptr*", &found := 0)
             reader := ComValue(9, found), Expect("leitor de tela: " one[1], reader.accName(0) ", " reader.accRole(0) ", " (reader.accState(0) & 0x10 ? 1 : 0), one[2])
         }
