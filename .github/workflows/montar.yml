@@ -191,22 +191,6 @@ jobs:
           if ($antes.texto -notmatch 'FALHOU: [^\n]*em volta de cada opção') { throw 'O teste não acusou o fundo branco da 0.1.3' }
           if ($antes.texto -notmatch 'FALHOU: [^\n]*marcas de cantos lisos') { Write-Host '::warning::O teste não acusou as marcas serrilhadas da 0.1.3' }
       # Com o programa inteiro aberto: o mouse e o teclado são de verdade, e o que está na tela é conferido
-      - name: Clique curto como era
-        continue-on-error: true
-        env:
-          VERSAO: ${{ steps.versao.outputs.versao }}
-        run: |
-          git fetch -q --deepen 200 origin claude/holograma-livre
-          $pasta = "$env:RUNNER_TEMP\antigo"
-          Copy-Item "saida/$env:VERSAO/_montagem/portatil" $pasta -Recurse
-          python instalador/teste/clique-antigo.py $pasta
-          if ($LASTEXITCODE) { throw 'Não montou' }
-          foreach ($vez in 1..2) {
-            $p = Start-Process _ahk2/AutoHotkey64.exe "/ErrorStdOut=UTF-8 `"$pasta\holograma-e-menu.ahk`"" -PassThru -RedirectStandardOutput "$pasta\saida.txt"
-            if (-not $p.WaitForExit(100000)) { $p.Kill() }
-            Get-Content "$pasta\saida.txt" -Encoding utf8 | Select-String 'antigo|livre|FALHOU|logo depois'
-            Get-ChildItem $env:TEMP -Filter registro.log -Recurse -ErrorAction Ignore | Where-Object FullName -match 'teste-holograma' | ForEach-Object { Get-Content $_ -Encoding utf8 | Select-String 'reenvi|arrasto'; Remove-Item $_ -ErrorAction Ignore }
-          }
       - name: Testar o holograma, o menu e a barra de tarefas
         env:
           VERSAO: ${{ steps.versao.outputs.versao }}

@@ -11,7 +11,7 @@ global BarLookMs := 250      ; a barra mudou de lugar, sumiu ou ficou por cima? 
 global BarReadMs := 3000     ; onde estão os ícones (pergunta ao Explorer)
 global BarGap    := 8        ; distância dos ícones, em px na escala 100%
 global BarReturn := 24       ; folga a mais para voltar à barra, para não ficar indo e vindo
-global BarWaitMs := 10000    ; o Explorer reiniciando: espera isto antes de desistir
+global BarWaitMs := 20000    ; o Explorer reiniciando: espera isto antes de desistir
 
 ; =========================================================================
 

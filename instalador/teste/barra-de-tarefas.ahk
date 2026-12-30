@@ -102,15 +102,23 @@ CheckBar() {
     NumPut("ptr", was, data, 40), DllCall("shell32\SHAppBarMessage", "uint", 10, "ptr", data), Expect("de volta com a barra", WaitUntil(() => !BarHidden, 8000), true), Sleep(1000)
 
     ; Janelas de outro programa dentro da barra, como as dos medidores de rede, ocupando o que sobra
-    tray := BarWindow(), box := Spot(tray), blocks := []
-    loop 3 {
-        block := Gui("-Caption +E0x08000000 -DPIScale"), block.BackColor := "803020", DllCall("SetWindowLongPtr", "ptr", block.Hwnd, "int", -16, "ptr", 0x40000000, "ptr"), DllCall("SetParent", "ptr", block.Hwnd, "ptr", tray)
-        DllCall("SetWindowPos", "ptr", block.Hwnd, "ptr", 0, "int", box.w * (A_Index - 1) // 3, "int", 0, "int", box.w // 3 + 1, "int", box.h, "uint", 0x50), blocks.Push(block)
-    }
+    other := A_ScriptDir "\ocupar.ahk"
+    try FileDelete(other)
+    FileAppend('
+    (
+        Persistent
+        SetTimer(ExitApp, -120000)
+        tray := DllCall("FindWindow", "str", "Shell_TrayWnd", "ptr", 0, "ptr"), WinGetPos(, , &w, &h, tray)
+        loop 3 {
+            block := Gui("-Caption +E0x08000000 -DPIScale"), block.BackColor := "803020"
+            DllCall("SetWindowLongPtr", "ptr", block.Hwnd, "int", -16, "ptr", 0x40000000, "ptr"), DllCall("SetParent", "ptr", block.Hwnd, "ptr", tray)
+            DllCall("SetWindowPos", "ptr", block.Hwnd, "ptr", 0, "int", w * (A_Index - 1) // 3, "int", 0, "int", w // 3 + 1, "int", h, "uint", 0x50)
+        }
+    )', other, "UTF-8")
+    Run('"' A_AhkPath '" "' other '"', , , &filler)
     Expect("sem espaço: vai para o canto", WaitUntil(() => Where = "bottom-right" && !BarHidden, 15000), true), Expect("com um aviso", BarTold, true), Describe()
     Expect("sem trocar a escolha", HologramChoices().place " " ReadChoices().place, "taskbar taskbar"), Photo("barra-cheia.png", 0, A_ScreenHeight - 200, A_ScreenWidth, 200)
-    for block in blocks
-        block.Destroy()
+    ProcessClose(filler)
     Expect("com espaço, volta para a barra", WaitUntil(() => Where = "taskbar", 45000), true), Sleep(1000), CheckPlace("de volta")
 
     old := BarWindow(), RunWait('taskkill /f /im explorer.exe', , "Hide")
