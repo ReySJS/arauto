@@ -124,12 +124,15 @@ def main():
     left = lambda: sorted(x.name for x in (a.dados / "atualizacao").glob("*"))
 
     def open_and_click(now=now):
-        """Opens the program, waits for it to find the new version and clicks the notice. Returns its process."""
+        """Opens the program, waits for it to find the new version and clicks the notice. Returns its process.
+        Up to 0.1.6 the notice already updates; since then it opens the window that has the button."""
         start(program)
         check(wait(lambda: f"/repos{REPO}/releases/latest" in "".join(asked), 60), "perguntou qual é a última versão")
         time.sleep(3)
         pid, version = window("aviso")
         check(pid and version.startswith(now), f"a {now} está aberta, e o aviso foi clicado")
+        if tuple(map(int, now.split("."))) > (0, 1, 6) or now.startswith("0.0."):   # 0.0.N: this one, built from a branch
+            check(window("atualizar")[0] == pid, "e o botão da janela Sobre também")
         return pid
 
     print(f"== da {now} para a {new}, pelo aviso")

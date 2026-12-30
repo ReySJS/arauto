@@ -60,6 +60,11 @@ jobs:
           ref: 43d88872a04f4a7040e496bf9e4024c57bc868a3
           path: _antes/0.1.5
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: b430a04b63a33faf459ea95e84ec77261c1dd7bc
+          path: _antes/0.1.6
+          persist-credentials: false
 
       # Compilador oficial de .ahk para .exe, em código-fonte, preso a um commit conferido
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -126,9 +131,9 @@ jobs:
           # Outra mais nova, do mesmo código, para o programa se atualizar de verdade nos testes
           python instalador/gerar.py --versao 9.9.9 --saida _nova --ahk-fonte _ahk2-fonte.zip @ferramentas
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($v in '0.0.1', '0.1.0', '0.1.1', '0.1.3', '0.1.4', '0.1.5') {
+          foreach ($v in '0.0.1', '0.1.0', '0.1.1', '0.1.3', '0.1.4', '0.1.5', '0.1.6') {
             $extras = $ferramentas
-            if ($v -in '0.1.3', '0.1.4', '0.1.5') { $extras += '--ahk-fonte', '_ahk2-fonte.zip' }   # exigido desde a 0.1.2
+            if ($v -in '0.1.3', '0.1.4', '0.1.5', '0.1.6') { $extras += '--ahk-fonte', '_ahk2-fonte.zip' }   # exigido desde a 0.1.2
             python "_antes/$v/instalador/gerar.py" --versao $v --saida "_antes/$v/saida" @extras
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
@@ -162,7 +167,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       # Cor em volta das opções, cantos lisos, listas, teclado e leitor de tela. A 0.1.3 tinha o defeito: se passar, o teste não vê nada
-      - name: Testar o desenho da janela Configurar
+      - name: Testar o desenho das janelas Configurar e Sobre
+        if: ${{ !cancelled() }}
         env:
           VERSAO: ${{ steps.versao.outputs.versao }}
         run: |
@@ -182,24 +188,32 @@ jobs:
           }
           $antes = Olhar '_antes/0.1.3/saida/0.1.3/_montagem/portatil' '0.1.3'
           $agora = Olhar "saida/$env:VERSAO/_montagem/portatil" 'esta'
-          if ($agora.codigo -or $agora.texto -notmatch 'ok: leitor de tela') { throw 'O desenho da janela falhou' }
+          if ($agora.codigo -or $agora.texto -notmatch 'ok: leitor de tela') { throw 'O desenho das janelas falhou' }
           if ($antes.texto -notmatch 'FALHOU: [^\n]*em volta de cada opção') { throw 'O teste não acusou o fundo branco da 0.1.3' }
           if ($antes.texto -notmatch 'FALHOU: [^\n]*marcas de cantos lisos') { Write-Host '::warning::O teste não acusou as marcas serrilhadas da 0.1.3' }
       # Com o programa inteiro aberto: o mouse e o teclado são de verdade, e o que está na tela é conferido
-      - name: Testar o holograma e o menu
+      - name: Testar o holograma, o menu e a barra de tarefas
+        if: ${{ !cancelled() }}
         env:
           VERSAO: ${{ steps.versao.outputs.versao }}
         run: |
           $pasta = "$env:RUNNER_TEMP\holograma"
           Copy-Item "saida/$env:VERSAO/_montagem/portatil" $pasta -Recurse
-          Copy-Item instalador/teste/holograma-e-menu.ahk $pasta
+          Copy-Item instalador/teste/programa-aberto.ahk $pasta
           $fotos = (New-Item _fotos/holograma -ItemType Directory -Force).FullName
-          $p = Start-Process _ahk2/AutoHotkey64.exe "/ErrorStdOut=UTF-8 `"$pasta\holograma-e-menu.ahk`" `"$fotos`"" -PassThru -RedirectStandardOutput "$pasta\saida.txt"
-          $null = $p.Handle   # sem isto o ExitCode pode vir vazio
-          $fim = $p.WaitForExit(120000)
-          if (-not $fim) { $p.Kill() }
-          Get-Content "$pasta\saida.txt" -Encoding utf8
-          if (-not $fim -or $p.ExitCode) { throw 'O holograma ou o menu falhou' }
+          $falhas = @()
+          foreach ($teste in 'holograma-e-menu', 'barra-de-tarefas') {
+            Copy-Item "instalador/teste/$teste.ahk" $pasta
+            $p = Start-Process _ahk2/AutoHotkey64.exe "/ErrorStdOut=UTF-8 `"$pasta\$teste.ahk`" `"$fotos`"" -PassThru -RedirectStandardOutput "$pasta\$teste.txt"
+            $null = $p.Handle   # sem isto o ExitCode pode vir vazio
+            $fim = $p.WaitForExit(230000)
+            if (-not $fim) { $p.Kill() }
+            Write-Host "== $teste"
+            Get-Content "$pasta\$teste.txt" -Encoding utf8
+            Get-ChildItem $env:TEMP -Filter registro.log -Recurse -ErrorAction Ignore | Where-Object FullName -match 'teste-(barra|holograma)' | ForEach-Object { Write-Host "-- $($_.FullName)"; Get-Content $_ -Encoding utf8; Remove-Item $_ -ErrorAction Ignore }
+            if (-not $fim -or $p.ExitCode) { $falhas += $teste }
+          }
+          if ($falhas) { throw "Falhou: $falhas" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -209,6 +223,7 @@ jobs:
           retention-days: 14
 
       - name: Testar instalar, atualizar com ele aberto, desinstalar e reinstalar
+        if: ${{ !cancelled() }}
         env:
           VERSAO: ${{ steps.versao.outputs.versao }}
           NOME: ${{ steps.produto.outputs.nome }}
@@ -226,7 +241,13 @@ jobs:
             if (-not $p.WaitForExit(120000)) { throw "$nome não terminou" }
             if ($p.ExitCode) { Get-Content "$env:RUNNER_TEMP\$nome.log" -Tail 40; throw "$nome falhou: $($p.ExitCode)" }
           }
-          function Registro { if (Test-Path "$dados\registro.log") { Get-Content "$dados\registro.log" -Raw -Encoding utf8 } else { '' } }
+          # O programa pode estar escrevendo nele naquele instante
+          function Registro {
+            foreach ($vez in 1..20) {
+              if (-not (Test-Path "$dados\registro.log")) { return '' }
+              try { return Get-Content "$dados\registro.log" -Raw -Encoding utf8 -ErrorAction Stop } catch { if ($vez -eq 20) { throw }; Start-Sleep -Milliseconds 100 }
+            }
+          }
           function Abrir($esperado) {
             Remove-Item "$dados\registro.log" -ErrorAction Ignore   # só vale o registro desta abertura
             $p = Start-Process "$app\$env:EXE.exe" -PassThru
@@ -245,6 +266,13 @@ jobs:
             $p
           }
           function Conferir($ok, $texto) { if ($ok) { "ok: $texto" } else { throw "falhou: $texto" } }
+          # O WebView2 leva alguns segundos para soltar a pasta depois que o programa fecha
+          function Limpar {
+            foreach ($vez in 1..30) {
+              if (-not (Test-Path $dados)) { return }
+              try { Remove-Item $dados -Recurse -Force -ErrorAction Stop; return } catch { if ($vez -eq 30) { throw }; Start-Sleep 1 }
+            }
+          }
           function Somas { ($minhas | ForEach-Object { if (Test-Path "$dados\$_") { (Get-FileHash "$dados\$_").Hash } else { "sem $_" } }) -join ' ' }
           function Desinstalar($nome) {
             Rodar (Get-ChildItem "$app\unins*.exe")[0].FullName $nome
@@ -270,7 +298,7 @@ jobs:
 
           # Primeira abertura, sem configuração; depois uma configuração inventada, sem ambiente
           $p = Abrir 'Janela de configuração aberta'
-          Conferir ((Registro) -match 'Janela: porthole ') 'holograma com a cápsula escolhida antes'
+          Conferir ((Registro) -match 'Janela: (taskbar|bottom-right) ') 'holograma no lugar de fábrica, com as escolhas de uma versão antiga'
           Set-Content "$dados\config.ini" "Nome = Pessoa de Teste`r`nTratamento = você`r`nLigarVoz = 0" -Encoding utf8
           Set-Content "$dados\prompt.txt" 'Instruções de teste, feitas à mão.' -Encoding utf8
           Set-Content "$dados\regras.txt" "Primeira regra.`r`nSegunda: ação." -Encoding utf8
@@ -301,8 +329,8 @@ jobs:
           Conferir ($p.WaitForExit(5000)) 'fechou no fim'
 
           # Uma versão anterior já configurada, com o código do ambiente e as escolhas do holograma. A nova entra por cima, com ela aberta
-          foreach ($v in '0.0.1', '0.1.0', '0.1.1', '0.1.3', '0.1.4', '0.1.5') {
-            Remove-Item $dados -Recurse -Force
+          foreach ($v in '0.0.1', '0.1.0', '0.1.1', '0.1.3', '0.1.4', '0.1.5', '0.1.6') {
+            Limpar
             New-Item $dados -ItemType Directory | Out-Null
             Rodar (Resolve-Path "_antes/$v/saida/$v/$env:EXE-$v-instalador.exe").Path "instalar-$v"
             Start-Sleep 5
@@ -321,13 +349,13 @@ jobs:
             $a = Start-Process "$app\$env:EXE-auxiliar.exe" conferir -PassThru
             Conferir ($a.WaitForExit(30000) -and $a.ExitCode -eq 0) "a versão nova aceita a configuração da $v"
             $p = Abrir 'Configuração conferida'
-            Conferir ((Registro) -match 'Janela: porthole ') "a cápsula escolhida na $v continua"
+            Conferir ((Registro) -match 'Janela: (taskbar|bottom-right) ') "as escolhas de desenho da $v não atrapalham"
             Desinstalar "desinstalar-depois-da-$v"
             Conferir ($p.WaitForExit(5000)) 'fechou no fim'
           }
 
           # Quem nunca usou nada disso: nenhuma pasta de dados antes de abrir
-          Remove-Item $dados -Recurse -Force
+          Limpar
           Rodar $setup instalar-do-zero
           $p = Abrir 'Janela de configuração aberta'
           Desinstalar desinstalar-do-zero
@@ -336,6 +364,7 @@ jobs:
       # O programa montado, sem nada trocado dentro dele. Só durante este passo, os endereços do GitHub apontam para esta máquina,
       # com um certificado de teste
       - name: Testar a atualização de verdade, do clique até abrir a versão nova
+        if: ${{ !cancelled() }}
         env:
           VERSAO: ${{ steps.versao.outputs.versao }}
           EXE: ${{ steps.produto.outputs.exe }}
@@ -361,7 +390,7 @@ jobs:
             Clear-DnsClientCache
             python instalador/teste/atualizar-de-verdade.py --ahk _ahk2/AutoHotkey64.exe --cert "$env:RUNNER_TEMP\teste.pem" --chave "$env:RUNNER_TEMP\teste.key" `
               --exe $env:EXE --dados "$env:LOCALAPPDATA\$env:PASTA" --app "$env:LOCALAPPDATA\Programs\$env:EXE" `
-              --agora "saida/$env:VERSAO/$env:EXE-$env:VERSAO-instalador.exe" --nova "_nova/9.9.9/$env:EXE-9.9.9-instalador.exe" --antiga "_antes/0.1.5/saida/0.1.5/$env:EXE-0.1.5-instalador.exe"
+              --agora "saida/$env:VERSAO/$env:EXE-$env:VERSAO-instalador.exe" --nova "_nova/9.9.9/$env:EXE-9.9.9-instalador.exe" --antiga "_antes/0.1.6/saida/0.1.6/$env:EXE-0.1.6-instalador.exe"
             $codigo = $LASTEXITCODE
           } finally {
             [IO.File]::WriteAllBytes($hosts, $antes)
@@ -378,7 +407,7 @@ jobs:
             saida/*/*.zip
             saida/*/*-instalador.exe
             saida/*/SHA256SUMS.txt
-            saida/*/MUDANCAS.md
+            saida/*/mudancas/*.md
           if-no-files-found: error
           retention-days: 14
 
@@ -412,7 +441,7 @@ jobs:
           fontes=(AutoHotkey-*-codigo-fonte.zip)
           fonte="${fontes[0]}"
           if [ "${#fontes[@]}" != 1 ] || [ ! -f "$fonte" ]; then echo "Falta o código-fonte do AutoHotkey"; exit 1; fi
-          if [ ! -s MUDANCAS.md ]; then echo "Falta o que mudou nesta versão"; exit 1; fi
+          if [ ! -s "mudancas/$VERSAO.md" ]; then echo "Falta o que mudou nesta versão"; exit 1; fi
           soma=$(sha256sum "$instalador" | cut -d ' ' -f 1)
           {
             echo "O $NOME cria no app do Claude a sua **Central**: uma sessão fixa do Claude Code com quem você conversa por voz e que cuida das outras. Ela diz o andamento das sessões, manda recados, abre sessões novas e traz as perguntas uma por vez. As instruções dela mandam pedir o seu \"sim\" antes de publicar, apagar ou arquivar."
@@ -427,7 +456,7 @@ jobs:
             echo
             echo "## O que mudou"
             echo
-            cat MUDANCAS.md
+            cat "mudancas/$VERSAO.md"
             echo
             echo "## Sobre o arquivo"
             echo
@@ -449,3 +478,26 @@ jobs:
           na_pagina=$(gh release view "$TAG" --json assets --jq '.assets[].name' | LC_ALL=C sort)
           esperado=$(printf '%s\n' "$instalador" "$fonte" | LC_ALL=C sort)
           if [ "$na_pagina" != "$esperado" ]; then printf 'Arquivos inesperados na página:\n%s\n' "$na_pagina"; exit 1; fi
+      # Só a descrição muda, e só quando está diferente do CHANGELOG.md
+      - name: Refazer a página das versões anteriores
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSAO: ${{ needs.montar.outputs.versao }}
+        run: |
+          cd "pacotes/$VERSAO"
+          nova="Use a [mais nova](https://github.com/$GH_REPO/releases/latest) e instale por cima: a sua configuração fica."
+          for arquivo in mudancas/*.md; do
+            versao=$(basename "$arquivo" .md)
+            if [ "$versao" = "$VERSAO" ] || ! gh release view "v$versao" > /dev/null 2>&1; then continue; fi
+            aviso="Esta versão não está mais disponível para baixar."
+            arquivos=$(gh release view "v$versao" --json assets --jq '.assets[].name')
+            if [[ "$arquivos" == *-instalador.exe* ]]; then aviso="Esta não é a versão mais nova."; fi
+            printf '%s %s\n\n## O que mudou\n\n' "$aviso" "$nova" | cat - "$arquivo" > ../pagina.md
+            agora=$(gh release view "v$versao" --json body --jq .body | tr -d '\r')
+            if [ "$agora" = "$(cat ../pagina.md)" ]; then echo "$versao: já estava igual"; continue; fi
+            gh release edit "v$versao" --notes-file ../pagina.md --latest=false
+          done
+          ultima=$(gh release view --json tagName --jq .tagName)
+          if [ "$ultima" != "$TAG" ]; then echo "A mais nova na página é a $ultima, e não a $TAG"; exit 1; fi

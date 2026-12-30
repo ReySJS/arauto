@@ -18,8 +18,9 @@ quem você conversa. Para mudar depois: botão direito no holograma ou no ícone
 perto do relógio, "Configurar"; as mudanças valem para a próxima Central criada.
 
 A Central nasce no ambiente de nuvem que o app do Claude já usa. Para usar
-outro, escreva o nome dele em "Opções avançadas". Se não der para confirmar que
-o ambiente é de nuvem, o programa pergunta antes ou avisa, sem criar nada.
+outro, marque "Outro, que eu digo pelo nome" em "Configurar…". Se não der para
+confirmar que o ambiente é de nuvem, o programa pergunta antes ou avisa, sem
+criar nada.
 Na primeira vez, não mexa no mouse nem no teclado até aparecer o aviso de que a
 Central ficou pronta.
 
@@ -30,14 +31,14 @@ também ficam:
 - Ligar a voz ao abrir a Central (desligado até você marcar). Ele só clica no
   botão de voz se não houver chamada em andamento.
 - Iniciar com o Windows (desligado até você marcar).
-- Copiar diagnóstico, para pedir ajuda. Ele não leva o seu nome, as suas regras,
-  o ambiente, links nem títulos de sessões.
-- A cápsula, a cor, o tamanho, a posição e a transparência do holograma, e
-  os medidores de som.
-Em "Configurar…", o botão Cores muda a cor das janelas e do holograma, juntas
-ou separadas, e o fundo das janelas (branco, creme ou grafite). No fim da janela
-ficam a versão instalada e "Procurar atualização agora". Havendo uma nova,
-"Atualizar agora" baixa, confere, instala por cima e abre de novo.
+- Mostrar o holograma.
+Em "Configurar…", a aba Visual muda o lugar do holograma (barra de tarefas, um
+dos cantos ou livre, para arrastar), o que ele mostra, o fundo, a borda, o
+tamanho e as cores, e também a cor e o fundo das janelas.
+Em "Sobre…" ficam a versão instalada, o que mudou, os medidores de som e "Copiar
+diagnóstico", para pedir ajuda: ele não leva o seu nome, as suas regras, o
+ambiente, links nem títulos de sessões. Havendo versão nova, "Atualizar agora"
+baixa, confere, instala por cima e abre de novo.
 
 PRECISA DE
 - Windows 10 ou 11 de 64 bits, com o Microsoft Edge WebView2 Runtime (já vem
@@ -50,11 +51,11 @@ PRIVACIDADE
 Quem conversa pela internet é o app do Claude. Por conta própria, o programa só
 pergunta ao GitHub qual é a última versão: uma vez por dia, depois de
 configurado. A pergunta não leva nada seu; como em qualquer acesso à internet, o
-GitHub vê o seu endereço (IP). Com versão nova, "Configurar…" também lê do
+GitHub vê o seu endereço (IP). Com versão nova, "Sobre…" também lê do
 GitHub o que mudou, e o instalador só é baixado se você clicar em "Atualizar
 agora". Antes de instalar, o programa confere o tamanho e a soma do arquivo que
 o GitHub informa. Para desligar o aviso, desmarque "Avisar quando houver versão
-nova" em "Configurar…".
+nova" em "Sobre…".
 O holograma lê só os medidores de volume do Windows, sem abrir o microfone nem
 gravar áudio. Para achar botões, o atalho lê os nomes deles e
 partes da janela do Claude com recursos do próprio Windows, e apaga o texto lido

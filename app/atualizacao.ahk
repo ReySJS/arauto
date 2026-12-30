@@ -37,7 +37,19 @@ UpdateTick() {
 
 UpdateWanted() => ReadPairs(CentralConfigFile).Get("AvisarVersao", "1") != "0"
 
-; O botão de Configurar. Vale também com a consulta de todo dia desligada.
+; Liga ou desliga o aviso: a consulta de todo dia, a linha do menu e as marcas. Vale na hora.
+UpdateSetWanted(on) {
+    CentralSetOption("AvisarVersao", on)
+    if on && UpdateFound = ""
+        try UpdateTake(VersionNumber(ReadPairs(UpdateFile).Get("Versao", "")), , true)
+    UpdateOffer(), UpdateShown()
+    if on
+        UpdateSoon()
+}
+
+UpdateOffer() => UpdateMenu(UpdateWanted() ? UpdateFound : "")
+
+; O botão da janela Sobre. Vale também com a consulta de todo dia desligada.
 UpdateByHand() {
     global UpdateState
     if UpdateState = "asking"
@@ -110,8 +122,6 @@ UpdateEnd(version) {
     if version != ""
         UpdateTake(version, true, byHand)
     UpdateShown()
-    if byHand && UpdateFound != "" && SettingsWindow
-        ShowSide("Versao")
 }
 
 ; asked: acabou de vir da internet. seen: a pessoa está vendo a resposta, então não precisa de aviso.
@@ -119,11 +129,11 @@ UpdateTake(version, asked := false, seen := false) {
     if UpdatePhase != ""   ; one is being installed: the next question will tell
         return
     global UpdateFound := VersionIsNewer(version, UpdateInstalled) ? version : ""
-    UpdateMenu(UpdateFound)
+    UpdateOffer()
     try {
         if asked
             WritePairs(UpdateFile, Map("Versao", version))
-        if UpdateFound = "" || ReadPairs(UpdateFile).Get("Avisada", "") = UpdateFound
+        if UpdateFound = "" || !(seen || UpdateWanted()) || ReadPairs(UpdateFile).Get("Avisada", "") = UpdateFound
             return
         WritePairs(UpdateFile, Map("Avisada", UpdateFound))   ; first: if it cannot be noted, it would be said every time
         if !seen
@@ -131,8 +141,10 @@ UpdateTake(version, asked := false, seen := false) {
     }
 }
 
-UpdateOpenPage(*) {
-    try Run(UpdatePage)
+UpdateOpenPage() => OpenPage(UpdatePage)
+
+OpenPage(address) {
+    try Run(address)
     catch
-        AskPerson("A página não abriu", "Abra este endereço no navegador:`n" UpdatePage, [["Fechar", ""]], {trouble: true})
+        AskPerson("A página não abriu", "Abra este endereço no navegador:`n" address, [["Fechar", ""]], {trouble: true, owner: AboutWindow})
 }

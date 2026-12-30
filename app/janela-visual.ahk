@@ -33,7 +33,7 @@ class AppWindow extends Gui {
         if !AppWindow.Token {
             input := Buffer(24, 0), NumPut("uint", 1, input), DllCall("LoadLibrary", "str", "gdiplus")
             DllCall("gdiplus\GdiplusStartup", "ptr*", &token := 0, "ptr", input, "ptr", 0), AppWindow.Token := token
-            for message, action in Map(0x14, "Erase", 0x201, "Press", 0x47, "Moved", 0x02, "Gone")
+            for message, action in Map(0x14, "Erase", 0x201, "Press", 0x47, "Moved", 0x112, "Command", 0x02, "Gone")
                 OnMessage(message, ObjBindMethod(AppWindow, "On" action), 20)
             OnExit((*) => AppWindow.CloseAll())   ; while the script can still answer for its controls
         }
@@ -47,6 +47,12 @@ class AppWindow extends Gui {
         control := this.AddText(options (this.plain || on = "back" ? "" : " Background" this.Hex(on)), text)
         if on = "soft"
             this.onSoft[control.Hwnd] := true
+        return control
+    }
+
+    ; O nome de um grupo de opções. Argumentos: os do Label.
+    Title(options, text, on := "back") {
+        this.Font("s10 w600"), control := this.Label(options, text, on), this.Font()
         return control
     }
 
@@ -66,13 +72,14 @@ class AppWindow extends Gui {
     }
 
     ; width: 110, ou a do ButtonWidth para um texto maior. on: a cor em volta.
+    ; A cor de botão principal pode mudar depois, em control.main.
     Button(place, text, action, main := false, width := 110, on := "back") {
         this.Font("s10 w600")
         control := this.AddButton(place " h36 w" width, text)
         this.Font()
-        control.OnEvent("Click", action)
+        control.OnEvent("Click", action), control.main := main
         if !this.plain
-            control.OnNotify(-12, (control, info) => this.PaintButton(main, on, control, info))   ; NM_CUSTOMDRAW
+            control.OnNotify(-12, (control, info) => this.PaintButton(control.main, on, control, info))   ; NM_CUSTOMDRAW
         return control
     }
 
@@ -80,12 +87,6 @@ class AppWindow extends Gui {
     ButtonWidth(text) {
         this.Font("s10 w600"), this.AddText("Hidden xm ym", text).GetPos(, , &width), this.Font()
         return Max(110, width + 36)
-    }
-
-    ; Também antes de pôr outros controles.
-    LineHeight() {
-        this.AddText("Hidden xm ym", "x").GetPos(, , , &one), this.AddText("Hidden xm ym", "x`nx").GetPos(, , , &two)
-        return two - one
     }
 
     ; type: Checkbox ou Radio. on: a cor em volta.
@@ -98,24 +99,38 @@ class AppWindow extends Gui {
 
     ; Uma cor a escolher: uma bola com ela e o nome ao lado. É um Radio comum. fill: a cor; on: a cor em volta.
     Swatch(options, text, fill, on := "back") {
-        control := this.AddRadio(options " h30", text)
+        control := this.AddRadio(options " h28", text)
         if !this.plain
             AppWindow.TakePaint(control, (hdc, box) => this.PaintSwatch(fill, on, control, hdc, box))
         return control
     }
 
-    ; Um campo de uma linha, ou de várias com rows; com choices, uma lista em que também se escreve. below: onde a moldura acaba.
+    ; As abas de uma janela, numa faixa só delas: quem mostra e esconde os controles de cada uma é action.
+    ; É o controle de abas do Windows: setas, Ctrl+Tab e leitor de tela são os dele.
+    Tabs(place, wide, names, action) {
+        this.Font(), quiet := this.AddText("Hidden xm ym", "x")
+        this.Font("s10 w600"), control := this.AddTab2(place " w" wide " h34", names), control.UseTab(), this.Font()
+        SendMessage(0x132B, 0, AppWindow.Px(16), control)                                   ; TCM_SETPADDING
+        SendMessage(0x1329, 0, AppWindow.Px(80) | AppWindow.Px(32) << 16, control)          ; TCM_SETITEMSIZE
+        control.OnEvent("Change", action)
+        if !this.plain
+            AppWindow.TakePaint(control, (hdc, box) => this.PaintTabs(names, quiet, control, hdc, box))
+        return control
+    }
+
+    ; Um campo de uma linha, ou de várias com rows; com choices, uma lista em que também se escreve.
+    ; Fica gap abaixo do controle anterior. below: onde a moldura acaba.
     Field(x, gap, wide, text, rows := 1, choices := 0) {
         if this.plain {
-            control := choices ? this.AddComboBox(x " y+" gap " w" wide, choices) : this.AddEdit(x " y+" gap " w" wide " r" rows (rows > 1 ? " Multi WantReturn VScroll" : ""), text)
+            control := choices ? this.AddComboBox("x" x " y+" gap " w" wide, choices) : this.AddEdit("x" x " y+" gap " w" wide " r" rows (rows > 1 ? " Multi WantReturn VScroll" : ""), text)
             control.GetPos(, &cy, , &ch), this.below := cy + ch
         } else {
             this.SetFont("s10")
             look := " Background" this.Hex("back")
             if choices
-                control := this.AddComboBox(x "+7 y+" gap + 5 " w" wide - 14 " -E0x200 -Border" look, choices)
+                control := this.AddComboBox("x" x + 7 " y+" gap + 5 " w" wide - 14 " -E0x200 -Border" look, choices)
             else
-                control := this.AddEdit(x "+11 y+" gap + 7 " w" wide - (rows > 1 ? 16 : 22) (rows > 1 ? " r" rows : " h20") " -E0x200 -Border" look (rows > 1 ? " Multi WantReturn VScroll" : ""), text)
+                control := this.AddEdit("x" x + 11 " y+" gap + 7 " w" wide - (rows > 1 ? 16 : 22) (rows > 1 ? " r" rows : " h20") " -E0x200 -Border" look (rows > 1 ? " Multi WantReturn VScroll" : ""), text)
             control.GetPos(&cx, &cy, , &ch)
             if choices   ; its height is up to Windows: centered in the 34 of the frame
                 control.Move(, cy += 12 - ch / 2)
@@ -167,7 +182,7 @@ class AppWindow extends Gui {
                 this.Refresh(field)
     }
 
-    ; Troca as cores com a janela aberta. Só a Configurar faz isso, enquanto a pessoa experimenta.
+    ; Troca as cores com a janela aberta, enquanto a pessoa experimenta em Configurar.
     Recolor(color, ground, iconColor) {
         this.iconColor := iconColor, wasDark := this.colors.dark, this.colors := WindowColors(color, ground), this.ShowIcon()
         if !this.plain {
@@ -184,6 +199,11 @@ class AppWindow extends Gui {
             if this.behind
                 this.behindSize := "", this.Follow()
         }
+        this.Repaint()
+    }
+
+    ; A janela toda, quando muda o que ela mostra.
+    Repaint() {
         for hwnd, control in this   ; the window goes last, over what a list draws outside its crop
             DllCall("RedrawWindow", "ptr", hwnd, "ptr", 0, "ptr", 0, "uint", 0x185)
         DllCall("InvalidateRect", "ptr", this.Hwnd, "ptr", 0, "int", 1)
@@ -364,7 +384,7 @@ class AppWindow extends Gui {
     }
 
     static OnControl(hwnd, message, wParam, lParam, id, data) {
-        static changes := Map(0x07, 1, 0x08, 1, 0x0A, 1, 0x0C, 1, 0x30, 1, 0xF1, 1, 0xF3, 1, 0x128, 1, 0x14F, 1, 0x201, 1, 0x202, 1, 0x203, 1, 0x215, 1, 0x2A3, 1, 0x31A, 1)
+        static changes := Map(0x07, 1, 0x08, 1, 0x0A, 1, 0x0C, 1, 0x30, 1, 0xF1, 1, 0xF3, 1, 0x128, 1, 0x14F, 1, 0x201, 1, 0x202, 1, 0x203, 1, 0x215, 1, 0x130C, 1, 0x2A3, 1, 0x31A, 1)
         if paint := AppWindow.Painters.Get(hwnd, 0) {
             switch message {
                 case 0x14: return 1                     ; WM_ERASEBKGND: all in the painting
@@ -424,21 +444,44 @@ class AppWindow extends Gui {
     PaintMark(dot, on, control, hdc, box) {
         focus := DllCall("GetFocus", "ptr") = control.Hwnd, colors := this.colors
         solid := 0xFF000000, px := A_ScreenDPI / 96, checked := SendMessage(0xF0, 0, 0, control) = 1   ; BM_GETCHECK
+        Tone(name) => control.Enabled ? colors.%name% : MixColors(colors.%name%, colors.%on%, 0.55)   ; faded when it is off
         AppWindow.Fill(hdc, box, colors.%on%)
         x := NumGet(box, 0, "int") + 2 * px, side := 18 * px, y := (NumGet(box, 4, "int") + NumGet(box, 12, "int") - side) / 2
         AppWindow.Paint(hdc, Draw)
-        AppWindow.Write(hdc, box, control, colors.text, 0x824, Round(30 * px))
+        AppWindow.Write(hdc, box, control, Tone("text"), 0x824, Round(30 * px))
 
         Draw(graphics) {
             if focus   ; the focus: a ring around the mark
                 AppWindow.Round(graphics, [x - 2 * px, y - 2 * px, side + 4 * px, side + 4 * px], (dot ? 11 : 7) * px, solid | colors.%on%, solid | colors.focus, 1.5 * px)
             inset := focus ? 1.5 * px : 0
             AppWindow.Round(graphics, [x + inset, y + inset, side - 2 * inset, side - 2 * inset], (dot ? 9 : 5) * px
-                , solid | (checked ? colors.main : colors.back), solid | (checked ? colors.focus : colors.field), px)
+                , solid | (checked ? Tone("main") : colors.back), solid | (checked ? Tone("focus") : Tone("field")), px)
             if checked && dot
                 AppWindow.Round(graphics, [x + 6 * px, y + 6 * px, 6 * px, 6 * px], 3 * px, solid | colors.mainText)
             else if checked
                 AppWindow.Lines(graphics, [[x + 5 * px, y + 9.3 * px], [x + 8 * px, y + 12.2 * px], [x + 13 * px, y + 6.3 * px]], solid | colors.mainText, 2 * px)
+        }
+    }
+
+    ; A aba aberta: nome em negrito e um traço de cor. quiet: um controle com a letra das outras.
+    PaintTabs(names, quiet, control, hdc, box) {
+        colors := this.colors, solid := 0xFF000000, px := A_ScreenDPI / 96, chosen := SendMessage(0x130B, 0, 0, control) + 1   ; TCM_GETCURSEL
+        focus := DllCall("GetFocus", "ptr") = control.Hwnd, one := Buffer(16), bottom := NumGet(box, 12, "int")
+        AppWindow.Fill(hdc, box, colors.back)
+        Stroke(NumGet(box, 0, "int"), NumGet(box, 8, "int"), AppWindow.Px(1), colors.rim)
+        for i, name in names {
+            SendMessage(0x130A, i - 1, one, control)   ; TCM_GETITEMRECT
+            left := NumGet(one, 0, "int"), right := NumGet(one, 8, "int"), NumPut("int", 0, one, 4), NumPut("int", bottom - AppWindow.Px(4), one, 12)
+            if i = chosen {
+                Stroke(left, right, AppWindow.Px(3), colors.focus)
+                if focus
+                    AppWindow.Paint(hdc, (graphics) => AppWindow.Round(graphics, [left + px, px, right - left - 2 * px, bottom - 6 * px], 7 * px, solid | colors.back, solid | colors.focus, 1.5 * px))
+            }
+            AppWindow.Write(hdc, one, i = chosen ? control : quiet, colors.text, 0x825, 0, name)
+        }
+
+        Stroke(from, to, thick, color) {
+            NumPut("int", from, "int", bottom - thick, "int", to, "int", bottom, part := Buffer(16)), AppWindow.Fill(hdc, part, color)
         }
     }
 
@@ -463,11 +506,11 @@ class AppWindow extends Gui {
         }
     }
 
-    static Write(hdc, box, control, color, format, indent := 0) {
+    static Write(hdc, box, control, color, format, indent := 0, text := control.Text) {
         place := Buffer(16), DllCall("CopyRect", "ptr", place, "ptr", box), NumPut("int", NumGet(place, 0, "int") + indent, place)
         font := SendMessage(0x31, 0, 0, control), oldFont := DllCall("SelectObject", "ptr", hdc, "ptr", font, "ptr")
         DllCall("SetBkMode", "ptr", hdc, "int", 1), DllCall("SetTextColor", "ptr", hdc, "uint", AppWindow.Bgr(color))
-        DllCall("DrawText", "ptr", hdc, "str", control.Text, "int", -1, "ptr", place, "uint", format)
+        DllCall("DrawText", "ptr", hdc, "str", text, "int", -1, "ptr", place, "uint", format)
         DllCall("SelectObject", "ptr", hdc, "ptr", oldFont)
     }
 
@@ -515,6 +558,12 @@ class AppWindow extends Gui {
     static OnMoved(wParam, lParam, message, hwnd) {
         if (window := AppWindow.Open.Get(hwnd, 0)) && window.behind
             window.Follow()
+    }
+
+    ; O Alt sozinho, que o AutoHotkey aperta para vir à frente, prenderia a janela num menu que não aparece.
+    static OnCommand(wParam, lParam, message, hwnd) {
+        if (wParam & 0xFFF0) = 0xF100 && !lParam && AppWindow.Open.Has(hwnd)   ; SC_KEYMENU; Alt+space brings lParam
+            return 0
     }
 
     static OnGone(wParam, lParam, message, hwnd) {

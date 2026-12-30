@@ -23,15 +23,15 @@ Isso vem das instruções que o {NOME} escreve para a Central. São orientaçõe
 
 ## O atalho e o holograma
 
-**Win+Alt+C** traz a Central para a frente, ou a cria se ela não existir. No canto da tela, uma esfera de partículas acompanha a conversa: repouso, ouvindo, pensando e falando. Enquanto a Central abre, ela gira depressa, e a pílula diz em que passo está.
+**Win+Alt+C** traz a Central para a frente, ou a cria se ela não existir. Na barra de tarefas, ou onde você quiser na tela, uma esfera de partículas acompanha a conversa: repouso, ouvindo, pensando e falando. Enquanto a Central abre, ela gira depressa, e o texto ao lado diz em que passo está.
 
-![O holograma nas duas cápsulas, passando por carregando, ouvindo, pensando, falando e repouso](docs/animacao.gif)
+![O holograma solto na tela e na barra de tarefas, passando por abrindo, ouvindo, pensando, falando e repouso](docs/animacao.gif)
 
 ## Do seu jeito
 
-Você escolhe como a Central chama você, o idioma, o jeito de falar e regras extras. No holograma, são duas cápsulas, pílula e escotilha, em qualquer canto da tela ou onde você soltar. O fundo pode ser transparente: só o da cápsula, ou tudo. São oito cores, para as janelas e para o holograma, juntas ou separadas, e três fundos: branco, creme e grafite. A troca aparece na hora, em Configurar, no botão Cores.
+Você escolhe como a Central chama você, o idioma, o jeito de falar e regras extras. O holograma fica na barra de tarefas, em um dos quatro cantos ou solto onde você quiser. Ele vem sem fundo e sem borda, e você decide o que aparece: o texto, o som da voz, o fundo, a borda e a transparência da esfera. São oito cores, para as janelas e para o holograma, juntas ou separadas, e três fundos de janela: branco, creme e grafite. A troca aparece na hora, em Configurar, na aba Visual.
 
-![Os cinco estados em cada cápsula: repouso, ouvindo, pensando, falando e carregando](docs/estados.png)
+![Os cinco estados, solto na tela e na barra de tarefas escura e clara: repouso, ouvindo, pensando, falando e abrindo](docs/estados.png)
 
 ![As oito cores: verde claro, laranja, amarelo, âmbar, coral, turquesa, violeta e azul](docs/cores.png)
 
@@ -41,7 +41,7 @@ Você escolhe como a Central chama você, o idioma, o jeito de falar e regras ex
 2. Responda às perguntas: seu nome, o idioma e o jeito de falar. Só o nome é obrigatório.
 3. Aperte **Win+Alt+C** e converse. Na primeira vez a Central é criada: não mexa no mouse nem no teclado até aparecer o aviso. Essa criação automática ainda é nova: se ela parar, o aviso mostra como terminar pelo próprio app.
 
-<img src="docs/configurar.png" width="760" alt="Janela de configuração: nome, tratamento, idioma, jeito de falar, regras extras, três opções e a versão instalada; ao lado, a escolha de cores">
+<img src="docs/configurar.png" width="900" alt="As duas abas de Configurar. Central: nome, tratamento, idioma, jeito de falar, regras extras e ambiente. Visual: lugar, fundo, tamanho e cores do holograma e das janelas">
 
 *A janela de configuração, com dados de exemplo. A imagem foi feita fora do Windows: fonte e bordas mudam um pouco.*
 
@@ -49,25 +49,25 @@ Precisa do Windows 10 ou 11 de 64 bits e do app do Claude instalado, com a sua c
 
 ## Usar
 
-Tudo fica no menu, que abre com o botão direito no holograma ou no ícone perto do relógio: abrir a Central, configurar, a aparência do holograma e o diagnóstico. O clique esquerdo passa pelo holograma e vai para o que está atrás. Para pôr o holograma onde quiser, escolha **Posição** e **Livre: arrastar**. Duas opções vêm desligadas: **ligar a voz ao abrir a Central**, que só clica se não houver chamada em andamento, e **iniciar com o Windows**.
+O menu abre com o botão direito no holograma ou no ícone perto do relógio: abrir a Central, configurar, mostrar o holograma e **Sobre…**, com a versão, as atualizações e o diagnóstico. O clique esquerdo passa pelo holograma e vai para o que está atrás. Para pôr o holograma onde quiser, escolha **Livre** em "Configurar", na aba Visual; a partir daí, é só arrastar quando quiser. Na barra de tarefas, ele usa um espaço vazio; sem espaço, volta para a posição anterior e avisa. Duas opções vêm desligadas: **ligar a voz ao abrir a Central**, que só clica se não houver chamada em andamento, e **iniciar com o Windows**.
 
 Em "Configurar", **Regras extras** aceita o que mais a sua Central deve saber ou seguir, uma regra por linha. Mudar as respostas vale para a próxima Central criada; a que já existe continua com as instruções que recebeu.
 
-A Central nasce no ambiente de nuvem que o app do Claude já usa. Para escolher outro, abra "Opções avançadas" e escreva o nome dele, ou também o código, que começa com `env_`. O nome tem de ser igual ao da lista "Ambientes" do app. Antes de criar, o programa confere na tela que o ambiente é de nuvem; quando a tela não mostra isso, pergunta a você uma vez; sem a sua confirmação, não cria nada.
+A Central nasce no ambiente de nuvem que o app do Claude já usa. Para escolher outro, marque **Outro, que eu digo pelo nome** em "Configurar" e escreva o nome dele, ou também o código, que começa com `env_`. O nome tem de ser igual ao da lista "Ambientes" do app. Antes de criar, o programa confere na tela que o ambiente é de nuvem; quando a tela não mostra isso, pergunta a você uma vez; sem a sua confirmação, não cria nada.
 
 ## Privacidade
 
 A sua configuração fica só no seu computador, em `%LOCALAPPDATA%\{PASTA}`, e nunca neste repositório. Ao criar a Central, as respostas entram nas instruções que o app do Claude envia para ela. Atualizar e reinstalar não a apagam; a desinstalação pergunta antes. O programa lê os medidores de volume do Windows, sem abrir o microfone nem gravar áudio.
 
-A única coisa que ele faz na internet sem você pedir é perguntar ao GitHub qual é a última versão: uma vez por dia, ao abrir ou enquanto estiver aberto, e só depois de configurado. Sem resposta, tenta de novo mais tarde, sem avisar. A pergunta é a mesma para todo mundo e não leva o seu nome, a sua configuração nem a versão que você usa. Como em qualquer acesso à internet, o GitHub vê o seu endereço de internet (IP). Havendo versão nova, ele avisa uma vez e a mostra em "Configurar", com o que mudou, que é lido deste repositório quando você abre essa janela; o instalador só é baixado se você clicar em "Atualizar agora". Antes de instalar, ele confere se o arquivo tem o tamanho e a soma SHA-256 que o GitHub informa. Isso garante que chegou inteiro o arquivo da página da versão, mas não substitui a assinatura digital, que o programa ainda não tem. Para desligar o aviso, desmarque **Avisar quando houver versão nova** em "Configurar": aí ele só pergunta quando você clicar em "Procurar atualização agora".
+A única coisa que ele faz na internet sem você pedir é perguntar ao GitHub qual é a última versão: uma vez por dia, ao abrir ou enquanto estiver aberto, e só depois de configurado. Sem resposta, tenta de novo mais tarde, sem avisar. A pergunta é a mesma para todo mundo e não leva o seu nome, a sua configuração nem a versão que você usa. Como em qualquer acesso à internet, o GitHub vê o seu endereço de internet (IP). Havendo versão nova, ele avisa uma vez e a mostra no menu, em um ponto no holograma e no ícone, e em "Sobre…", com o que mudou, que é lido deste repositório quando você abre essa janela; o instalador só é baixado se você clicar em "Atualizar agora". Antes de instalar, ele confere se o arquivo tem o tamanho e a soma SHA-256 que o GitHub informa. Isso garante que chegou inteiro o arquivo da página da versão, mas não substitui a assinatura digital, que o programa ainda não tem. Para desligar o aviso, desmarque **Avisar quando houver versão nova** em "Sobre…": aí ele só pergunta quando você clicar em "Procurar atualização agora".
 
 O holograma aparece em prints, gravações e tela compartilhada. Ele some deles só por um instante, quando o próprio programa precisa ler a tela, para não cobrir um botão. Para escondê-lo, desmarque **Mostrar o holograma** no menu.
 
 ## Problemas
 
-- **Parou no meio:** o aviso diz como terminar pelo próprio app. "Copiar diagnóstico", no aviso e no menu do ícone, junta o que ajuda a entender o problema, sem o seu nome, as suas regras, o ambiente, links ou títulos de sessões.
+- **Parou no meio:** o aviso diz como terminar pelo próprio app. "Copiar diagnóstico", no aviso e em "Sobre…", junta o que ajuda a entender o problema, sem o seu nome, as suas regras, o ambiente, links ou títulos de sessões.
 - **O app do Claude está em outro idioma:** por enquanto o programa só conhece os botões em português. Ele avisa e mostra como criar a Central pelo app; depois disso, Win+Alt+C a encontra em qualquer idioma.
-- **O holograma não reage à conversa:** veja "Medidores de som" no menu.
+- **O holograma não reage à conversa:** veja "Medidores de som" em "Sobre…".
 - **O Windows bloqueou:** o programa ainda não tem assinatura digital. Não desligue a proteção.
 
 ## Por dentro

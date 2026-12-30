@@ -2,7 +2,7 @@
 
 ; atualizar: "Atualizar agora". Só começa com um clique da pessoa, e a partir dele faz tudo: pergunta ao GitHub o tamanho e a
 ; soma (SHA-256) do instalador daquela versão, baixa com o auxiliar, confere e abre o instalador, que fecha o programa, instala
-; por cima e o abre de novo (instalador.iss, com /REABRIR=1). Também busca o que mudou, para a janela Configurar.
+; por cima e o abre de novo (instalador.iss, com /REABRIR=1). E busca o que mudou, para a janela Sobre.
 ;   A soma prova que chegou inteiro o arquivo que está na página da versão. Não prova quem o fez: isso é da assinatura digital.
 ;   Entre conferir e abrir, o arquivo fica preso: ninguém o troca nem o muda.
 ;   O programa só fecha quando o instalador já está rodando. Se algo falhar antes, continua aberto; depois, o instalador devolve
@@ -12,7 +12,7 @@ global UpdatePhase := ""           ; "", "conferindo", "baixando", "esperando" (
 global UpdateJob := {}             ; of the one going on: version, ask, size, digest, got, worker
 global UpdateNews := {version: "", state: "", text: ""}   ; what changed. state: "", "lendo", "pronto" or "falhou"
 
-; O botão, o item do menu e o aviso.
+; O botão da janela Sobre.
 UpdateNow(*) {
     global UpdatePhase, UpdateJob
     if UpdateFound = ""
@@ -27,7 +27,7 @@ UpdateNow(*) {
         UpdateJob := {version: UpdateFound, got: 0, size: 0, worker: 0}, UpdatePhase := "conferindo"
         UpdateJob.ask := WebAsk(UpdateDetails "v" UpdateFound, UpdateDescribed), Log("Atualização: pedida, " UpdateFound)
     }
-    ShowSettings(), ShowSide("Versao"), UpdateShown()
+    UpdateShown()
 }
 
 UpdateDescribed(status, text) {

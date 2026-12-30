@@ -397,7 +397,7 @@ CentralPrepareByCode(hwnd, voice, name) {
     global CentralHiddenName := name   ; in the diagnosis it shows as "(nome)"
     if !place := CentralSettled(hwnd, voice, name, CentralInEnvironment) {
         CentralFinder.NoteNames(hwnd, "rascunho")
-        throw Error("A sessão nova não abriu no ambiente `"" name "`". Confira o nome e o código em Configurar, nas opções avançadas.")
+        throw Error("A sessão nova não abriu no ambiente `"" name "`". Confira o nome e o código em Configurar.")
     }
     return CentralConfirmed(hwnd, voice, name, place, place.holds = "certo" || place.run && CentralButtonProves(hwnd, place.run, name) ? "" : "nome")
 }
