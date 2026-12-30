@@ -18,8 +18,8 @@ else
     Falha(Part)
 ExitApp(Bad ? 1 : 0)
 
-Notice() => StrReplace(SettingsFields["Aviso"].Text, "`n", " / ")
-Click(key) => (Press(SettingsFields[key].Hwnd), Sleep(50))
+Notice() => AboutFields["Situacao"].Text
+Click(key) => (Press(AboutFields[key].Hwnd), Sleep(50))
 Wait(ready, seconds := 30) {
     limit := A_TickCount + seconds * 1000
     while !(ok := ready()) && A_TickCount < limit
@@ -54,35 +54,35 @@ Falha(name) {
         , "InstaladorFalha", "O instalador parou antes de terminar", "Devagar", "O instalador parou antes de terminar", "NaoAbre", "O Windows não deixou abrir o instalador")
     if name = "SemDisco"
         FileAppend("no lugar da pasta", UpdateFolder)
-    ShowSettings(), Expect("antes", Notice(), "Versão 0.1.6 disponível / A sua é a 0.1.4.")
+    ShowAbout(), Expect("antes", Notice(), "A 0.1.6 está disponível.")
     Click("Atualizar"), Expect("começou", UpdatePhase != "" || Said.Length, true)
     Expect("terminou", Wait(() => UpdatePhase = "" && Said.Length), true)
     Expect("diz por quê [" Last() "]", !!InStr(Last(), "Não atualizei. ") && !!InStr(Last(), why[name]), true)
     Expect("diz em que versão continua", !!InStr(Last(), "continua na versão 0.1.4"), true)
     Expect("um aviso só", Said.Length, 1)
-    Expect("volta a oferecer", Notice() " " SettingsFields["Atualizar"].Text, "Versão 0.1.6 disponível / A sua é a 0.1.4. Atualizar agora")
+    Expect("volta a oferecer", Notice() " " AboutFields["Atualizar"].Text, "A 0.1.6 está disponível. Atualizar agora")
     Wait(() => UpdateNews.state != "lendo"), Expect("não sobrou nada baixado", Left(), "")
     Expect("nada marcado para a próxima abertura", ReadPairs(UpdateFile).Get("Instalando", ""), "")
     if name = "SemDisco"
         Expect("não mexeu no que não é dele", FileRead(UpdateFolder), "no lugar da pasta")
-    CloseSettings()
+    CloseAbout()
 }
 
 ; O servidor manda devagar: dá para ver o andamento, usar a janela e desistir
 Cancelar() {
-    ShowSettings(), Click("Atualizar")
+    ShowAbout(), Click("Atualizar")
     Expect("baixando", Wait(() => UpdatePhase = "baixando" && UpdateJob.got > 0), true)
-    Expect("o andamento aparece [" Notice() "]", RegExMatch(Notice(), "^Versão 0\.1\.6 / Baixando: \d+% de \d+,\d MB$"), 1)
-    Expect("o botão cancela", SettingsFields["Atualizar"].Text, "Cancelar")
+    Expect("o andamento aparece [" Notice() "]", RegExMatch(Notice(), "^Baixando a 0\.1\.6: \d+%$"), 1)
+    Expect("o botão cancela", AboutFields["Atualizar"].Text, "Cancelar")
     worst := 0, last := A_TickCount, SetTimer(Beat, 20), before := UpdateJob.got, Sleep(1500), SetTimer(Beat, 0)
     Expect("sem travar (maior pausa: " worst " ms)", worst < 400, true), Expect("o número anda", Wait(() => UpdateJob.got > before, 15), true)
-    CloseSettings(), Sleep(300), Expect("fechar Configurar não interrompe", UpdatePhase, "baixando")
-    ShowSettings(), Expect("e ao abrir de novo ele está lá", !!InStr(Notice(), "Baixando"), true)
+    CloseAbout(), Sleep(300), Expect("fechar a Sobre não interrompe", UpdatePhase, "baixando")
+    ShowAbout(), Expect("e ao abrir de novo ele está lá", !!InStr(Notice(), "Baixando"), true)
     UpdateNow(), Expect("pedir de novo não começa outro", UpdatePhase, "baixando")
     worker := DllCall("GetProcessId", "ptr", UpdateJob.worker), Click("Atualizar")
     Expect("parou", UpdatePhase, ""), Expect("o processo acabou", ProcessExist(worker), 0)
     Wait(() => UpdateNews.state != "lendo"), Expect("não sobrou nada baixado", Left(), ""), Expect("sem aviso de erro", Said.Length, 0)
-    Expect("volta a oferecer", SettingsFields["Atualizar"].Text, "Atualizar agora")
+    Expect("volta a oferecer", AboutFields["Atualizar"].Text, "Atualizar agora")
     Beat() {
         worst := Max(worst, A_TickCount - last), last := A_TickCount
     }
@@ -92,8 +92,8 @@ Cancelar() {
 Montando() {
     calls := 0, SetTimer(Tell, 1)
     loop 15
-        ShowSettings(), Sleep(40), CloseSettings(), Sleep(10)
-    SetTimer(Tell, 0), Expect("a janela abre e fecha com o andamento chegando", calls > 0 && !SettingsWindow, true)
+        ShowAbout(), Sleep(40), CloseAbout(), Sleep(10)
+    SetTimer(Tell, 0), Expect("a janela abre e fecha com o andamento chegando", calls > 0 && !AboutWindow, true)
     Tell() => (calls++, UpdateShown())
 }
 
@@ -116,13 +116,13 @@ Trava() {
 
 ; Mudanças não salvas em Configurar
 NaoSalvo() {
-    ShowSettings(), Expect("aberta, nada mudou", SettingsChanged(), false)
+    ShowAbout(), ShowSettings(), Expect("aberta, nada mudou", SettingsChanged(), false)
     SettingsFields["Tratamento"].Text := "chefe", Expect("mudou", SettingsChanged(), true)
     Answer("Salvar antes de atualizar?", "Não atualizar"), Click("Atualizar"), Wait(() => Answered.Length = 1)
     Sleep(300), Expect("desistiu: nada começou", UpdatePhase, ""), Expect("o que foi escrito continua lá", SettingsFields["Tratamento"].Text, "chefe")
     Answer("Salvar antes de atualizar?", "Salvar e atualizar"), Click("Atualizar"), Wait(() => Said.Length = 1)
     Expect("salvou", ReadPairs(CentralConfigFile).Get("Tratamento", ""), "chefe"), Expect("e seguiu", !!InStr(Last(), "não é igual"), true)
-    SettingsFields["Tratamento"].Text := "outro"
+    Expect("Configurar fechou ao salvar", SettingsWindow, 0), ShowSettings(), SettingsFields["Tratamento"].Text := "outro"
     Answer("Salvar antes de atualizar?", "Atualizar sem salvar"), Click("Atualizar"), Wait(() => Said.Length = 2)
     Expect("não salvou", ReadPairs(CentralConfigFile).Get("Tratamento", ""), "chefe"), Expect("mas seguiu", Said.Length, 2)
 }
@@ -130,7 +130,7 @@ NaoSalvo() {
 ; Enquanto a Central é criada, não atualiza
 Ocupada() {
     global Busy := true
-    ShowSettings(), Click("Atualizar"), Expect("não começa", UpdatePhase, ""), Expect("e diz por quê", !!InStr(Last(), "A Central está sendo aberta ou criada"), true)
+    ShowAbout(), Click("Atualizar"), Expect("não começa", UpdatePhase, ""), Expect("e diz por quê", !!InStr(Last(), "A Central está sendo aberta ou criada"), true)
     Busy := () => UpdatePhase != "", Click("Atualizar")   ; busy as soon as the update has started, however fast it goes
     Expect("baixado, espera a Central", Wait(() => UpdatePhase = "esperando"), true), Sleep(1500)
     Expect("continua esperando", UpdatePhase, "esperando"), Expect("e diz isso", !!InStr(Notice(), "Esperando a Central"), true), Expect("sem abrir o instalador", UpdateJob.worker, 0)
@@ -152,14 +152,12 @@ Retomar() {
 
 ; O que mudou, na janela
 Novidades() {
-    ShowSettings(), Expect("a coluna abre sozinha", SideShown("Versao"), true)
+    ShowAbout()
     Expect("carregou", Wait(() => UpdateNews.state = "pronto"), true)
-    text := SettingsFields["Mudancas"].Text
+    text := AboutFields["Mudancas"].Text
     Expect("as duas versões que faltam, e só elas", StrReplace(text, "`r`n", "|"), "Versão 0.1.6, de 31/12/2026|• Ponto da 0.1.6.|• Outro ponto.||Versão 0.1.5|• Ponto da 0.1.5.")
-    Expect("só para ler", !!(ControlGetStyle(SettingsFields["Mudancas"]) & 0x800), true)
-    Click("Procurar"), Expect("dá para esconder", SideShown("Versao"), false), Click("Procurar"), Expect("e ver de novo", SideShown("Versao"), true)
-    ShowSide("Cores"), Expect("com outra coluna, o botão leva de volta", SettingsFields["Procurar"].Text, "Ver a versão nova")
-    CloseSettings(), ShowSettings(), Expect("ao abrir de novo não pergunta outra vez", SettingsFields["Mudancas"].Text, text)
+    Expect("só para ler", !!(ControlGetStyle(AboutFields["Mudancas"]) & 0x800), true)
+    CloseAbout(), ShowAbout(), Expect("ao abrir de novo não pergunta outra vez", AboutFields["Mudancas"].Text, text)
     Expect("não sobrou arquivo", FileExist(UpdateFolder), "")
     global UpdatePhase := "baixando", UpdateJob := {version: "0.1.6", got: 0, size: 1, worker: 0}, UpdateNews := {version: "", state: "", text: ""}
     UpdateReadNews(), Wait(() => UpdateNews.state = "pronto"), Expect("lido durante o download: a pasta fica", FileExist(UpdateFolder), "D")
@@ -167,8 +165,8 @@ Novidades() {
 }
 
 SemNovidades() {
-    ShowSettings(), Expect("tentou", Wait(() => UpdateNews.state = "falhou"), true)
-    Sleep(1000), Expect("e parou de tentar", UpdateNews.state, "falhou"), Expect("diz que não deu", SettingsFields["Mudancas"].Text, "Não deu para carregar o que mudou. Você pode atualizar mesmo assim.")
+    ShowAbout(), Expect("tentou", Wait(() => UpdateNews.state = "falhou"), true)
+    Sleep(1000), Expect("e parou de tentar", UpdateNews.state, "falhou"), Expect("diz que não deu", AboutFields["Mudancas"].Text, "Não deu para carregar o que mudou. Você pode atualizar mesmo assim.")
     Click("Atualizar"), Expect("e atualiza mesmo assim", Wait(() => UpdatePhase = "baixando" || Said.Length), true), Wait(() => Said.Length)
 }
 

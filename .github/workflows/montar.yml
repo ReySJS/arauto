@@ -167,7 +167,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       # Cor em volta das opções, cantos lisos, listas, teclado e leitor de tela. A 0.1.3 tinha o defeito: se passar, o teste não vê nada
-      - name: Testar o desenho da janela Configurar
+      - name: Testar o desenho das janelas Configurar e Sobre
         env:
           VERSAO: ${{ steps.versao.outputs.versao }}
         run: |
@@ -187,7 +187,7 @@ jobs:
           }
           $antes = Olhar '_antes/0.1.3/saida/0.1.3/_montagem/portatil' '0.1.3'
           $agora = Olhar "saida/$env:VERSAO/_montagem/portatil" 'esta'
-          if ($agora.codigo -or $agora.texto -notmatch 'ok: leitor de tela') { throw 'O desenho da janela falhou' }
+          if ($agora.codigo -or $agora.texto -notmatch 'ok: leitor de tela') { throw 'O desenho das janelas falhou' }
           if ($antes.texto -notmatch 'FALHOU: [^\n]*em volta de cada opção') { throw 'O teste não acusou o fundo branco da 0.1.3' }
           if ($antes.texto -notmatch 'FALHOU: [^\n]*marcas de cantos lisos') { Write-Host '::warning::O teste não acusou as marcas serrilhadas da 0.1.3' }
       # Com o programa inteiro aberto: o mouse e o teclado são de verdade, e o que está na tela é conferido

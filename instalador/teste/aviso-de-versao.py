@@ -10,8 +10,8 @@ import argparse, json, pathlib, sys, time
 from comum import run, serve
 
 # What each part must ask, no more: a missing or an extra question fails the test
-ASKED = {"Numeros": [], "Botao": ["igual", "antiga", "404", "403", "500", "lixo", "vazia", "rascunho", "previa", "estranha", "engano", "corta", "nova"],
-         "Sozinha": ["nova", "nova", "maisnova", "404-sozinha", "corta", "maisnova"], "Desligada": ["igual", "nova"], "Lenta": ["lenta"]}
+ASKED = {"Numeros": [], "Botao": ["igual", "antiga", "404", "403", "500", "lixo", "vazia", "rascunho", "previa", "estranha", "engano", "corta", "nova", "404"],
+         "Sozinha": ["nova", "nova", "maisnova", "404-sozinha", "corta", "maisnova"], "Desligada": ["igual", "nova", "maisnova"], "Lenta": ["lenta"]}
 HEADERS = {"connection", "accept", "user-agent", "host"}
 
 
