@@ -159,18 +159,6 @@ jobs:
           python instalador/teste/aviso-de-versao.py --ahk _ahk2/AutoHotkey64.exe --pasta "saida/$env:VERSAO/_montagem/portatil"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-      - name: Sonda da janela presa
-        env:
-          VERSAO: ${{ steps.versao.outputs.versao }}
-          PYTHONIOENCODING: utf-8
-        run: |
-          (Get-Content instalador/teste/atualizar-simulado.py -Raw) -replace 'ports, 150\)', 'ports, 50)' | Set-Content instalador/teste/atualizar-simulado.py -Encoding utf8
-          foreach ($n in 1..14) {
-            Write-Host "VOLTA $n"
-            python instalador/teste/atualizar-simulado.py --ahk _ahk2/AutoHotkey64.exe --pasta "saida/$env:VERSAO/_montagem/portatil" --falso "$env:SystemRoot\System32\where.exe"
-          }
-          exit 0
-
       - name: Testar "Atualizar agora" e o que mudou, com respostas e instalador simulados
         env:
           VERSAO: ${{ steps.versao.outputs.versao }}
