@@ -16,22 +16,24 @@ ShowSettings(*) {
     saved := CentralSavedAnswers(), SettingsLook := SavedLook()
     SettingsSides["Cores"] := {controls: [], panel: 0}, SettingsSides["Avancado"] := {controls: [], panel: 0}
     SettingsWindow := AppWindow(ProductName ": configurar"), wide := 460, second := SettingsWindow.MarginX + wide + 26
-    MonitorGetWorkArea(, , &top, , &bottom), room := (bottom - top) * 96 / A_ScreenDPI, tight := room <= 640, gap := tight ? 5 : 12   ; tighter on a small screen
+    MonitorGetWorkArea(, , &top, , &bottom), room := (bottom - top) * 96 / A_ScreenDPI, tight := room <= 640, gap := tight ? 4 : 12   ; tighter on a small screen
     SettingsWindow.Heading("Configurar o " ProductName, wide)
-    SettingsWindow.AddText("xm y+" gap + 4 " w" wide, "Estas respostas ficam só neste computador. Elas viram as instruções da Central, "
-        . "a sessão do app do Claude com quem você conversa por voz.")
+    SettingsWindow.AddText("xm y+" gap + 4 " w" wide, tight ? "Ficam só neste computador e viram as instruções da Central."
+        : "Estas respostas ficam só neste computador. Elas viram as instruções da Central, a sessão do app do Claude com quem você conversa por voz.")
     Field("Nome", "Seu nome")
     Field("Tratamento", "Como quer ser chamado(a)? Em branco, uso o seu nome")
     Choice("Idioma", "Em que idioma ela deve responder?", ["português do Brasil", "inglês", "espanhol"])
     Choice("Persona", "Jeito de falar (escolha ou escreva o seu)", ["natural, sem personagem", "mordomo elegante e levemente irônico", "direta e bem-humorada"])
-    SettingsWindow.AddText("xm y" SettingsWindow.below + gap " w" wide, "Regras extras (opcional): o que mais ela deve saber ou seguir, uma por linha")
+    SettingsWindow.AddText("xm y" SettingsWindow.below + gap " w" wide, tight ? "Regras extras (opcional), uma por linha" : "Regras extras (opcional): o que mais ela deve saber ou seguir, uma por linha")
     SettingsFields["Regras"] := SettingsWindow.Field("xm", 4, wide, saved["Regras"], room > 700 ? 5 : room > 640 ? 3 : 2)
-    Check("LigarVoz", "Ligar a voz ao abrir a Central", saved.Get("LigarVoz", "0") = "1", "y" SettingsWindow.below + (tight ? 6 : 11))
-    Check("Iniciar", "Iniciar com o Windows", StartsWithWindows(), "y+4")
+    Check("LigarVoz", "Ligar a voz ao abrir a Central", saved.Get("LigarVoz", "0") = "1", "xm y" SettingsWindow.below + (tight ? 6 : 11), 250)
+    Check("Iniciar", "Iniciar com o Windows", StartsWithWindows(), "x+10 yp", 200)
+    Check("AvisarVersao", "Avisar quando houver versão nova", UpdateWanted(), "xm y+4", wide)
     SettingsWindow.Button("xm y+" (tight ? 10 : 18), "Salvar", (*) => SaveSettings(), true, 90).Opt("+Default")
     SettingsWindow.Button("x+10 yp", "Agora não", CloseSettings, false, 100)
     SettingsFields["Cores"] := SettingsWindow.Button("x+10 yp", "Cores", (*) => ShowSide(SideShown("Cores") ? "" : "Cores"), false, 80)
     SettingsFields["Avancado"] := SettingsWindow.Button("x+10 yp", "Opções avançadas", (*) => ShowSide(SideShown("Avancado") ? "" : "Avancado"), false, 160)
+    AddVersion(tight, wide)
     AddColors(second)
 
     ; Ambiente de nuvem, numa segunda coluna
@@ -66,9 +68,35 @@ ShowSettings(*) {
         SettingsSides["Avancado"].controls.Push(control)
         return control
     }
-    Check(key, label, on, place) {
-        SettingsFields[key] := SettingsWindow.Mark("Checkbox", "xm " place " w" wide (on ? " Checked" : ""), label)
+    Check(key, label, on, place, width) {
+        SettingsFields[key] := SettingsWindow.Mark("Checkbox", place " w" width (on ? " Checked" : ""), label)
     }
+}
+
+; A faixa da versão, embaixo dos botões: a instalada e o botão de procurar, ou a nova e o botão que abre a página.
+AddVersion(tight, wide) {
+    global UpdateState
+    if UpdateState != "asking"
+        UpdateState := ""
+    SettingsFields["Avancado"].GetPos(, &top, , &high), top += high + (tight ? 8 : 16), left := SettingsWindow.MarginX
+    inside := tight ? 4 : 8
+    SettingsFields["Faixa"] := SettingsWindow.Panel(left, top, wide, 36 + 2 * inside)
+    SettingsFields["Versao"] := SettingsWindow.Label("x" left + 14 " y" top + inside " w" wide - 254 " h38", "", "soft")
+    SettingsFields["Procurar"] := SettingsWindow.Button("x" left + wide - 228 " y" top + inside, "", (*) => UpdateFound = "" ? UpdateByHand() : UpdateOpenPage(), false, 220, "soft")
+    SettingsFields["Procurar"].Visible := UpdateInstalled != ""   ; the source code has no number to compare
+    UpdateShown()
+}
+
+; A resposta mudou: põe na faixa, se a janela estiver aberta.
+UpdateShown() {
+    if !SettingsWindow
+        return
+    now := "Versão " UpdateInstalled "`n"
+    SettingsFields["Versao"].Text := UpdateInstalled = "" ? "Versão do código-fonte" : UpdateFound != "" ? "Versão " UpdateFound " disponível`nA sua é a " UpdateInstalled "."
+        : now (UpdateState = "asking" ? "Procurando…" : UpdateState = "latest" ? "Você já tem a mais nova." : UpdateState = "failed" ? "Não deu para conferir agora." : "Instalada neste computador.")
+    SettingsFields["Procurar"].Text := UpdateFound = "" ? "Procurar atualização agora" : "Abrir a página da versão"
+    SettingsFields["Faixa"].line := UpdateFound = "" ? "soft" : "focus"
+    DllCall("InvalidateRect", "ptr", SettingsWindow.Hwnd, "ptr", 0, "int", 1)
 }
 
 ; A coluna das cores: as das janelas e do holograma, o fundo e, se a pessoa quiser, outra cor só para o holograma.
@@ -203,7 +231,8 @@ SaveSettings() {
             [["Trocar", "Yes"], ["Deixar como estão", "No"]], {safe: 2, owner: SettingsWindow}) = "Yes"
 
     first := !before.Has("Nome")
-    values["LigarVoz"] := SettingsFields["LigarVoz"].Value
+    for key in ["LigarVoz", "AvisarVersao"]
+        values[key] := SettingsFields[key].Value
     try {
         if !FileExist(CentralConfigFile)
             ReplaceFile(CentralConfigFile, "; Configuração do " ProductName ". Só neste computador: não publique este arquivo.`r`n")
@@ -220,6 +249,7 @@ SaveSettings() {
     MarkProgramItems()
     CloseSettings()
     Log("Configuração gravada")
+    UpdateSoon()
     if !first
         return TrayTip("Pronto. Win+Alt+C abre a sua Central.", ProductName, 1)
     if AskPerson("Tudo pronto", "Para conversar, aperte Win+Alt+C: a sua Central abre no app do Claude. Na primeira vez ela é criada: não mexa no mouse nem no teclado até aparecer o aviso de que ficou pronta.`n`n"

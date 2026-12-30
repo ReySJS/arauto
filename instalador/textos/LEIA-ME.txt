@@ -33,7 +33,8 @@ No ícone perto do relógio também ficam:
   o ambiente, links nem títulos de sessões.
 - A cápsula, a cor, o tamanho e a posição do holograma, e os medidores de som.
 Em "Configurar…", o botão Cores muda a cor das janelas e do holograma, juntas
-ou separadas, e o fundo das janelas (branco, creme ou grafite).
+ou separadas, e o fundo das janelas (branco, creme ou grafite). No fim da janela
+ficam a versão instalada e "Procurar atualização agora".
 
 PRECISA DE
 - Windows 10 ou 11 de 64 bits, com o Microsoft Edge WebView2 Runtime (já vem
@@ -43,9 +44,13 @@ PRECISA DE
   próprio app.
 
 PRIVACIDADE
-O programa não envia nada pela internet por conta própria: quem conversa é o
-app do Claude. O holograma lê só os medidores de volume do Windows, sem abrir o
-microfone nem gravar áudio. Para achar botões, o atalho lê os nomes deles e
+Quem conversa pela internet é o app do Claude. Por conta própria, o programa só
+pergunta ao GitHub qual é a última versão: uma vez por dia, depois de
+configurado. A pergunta não leva nada seu; como em qualquer acesso à internet, o
+GitHub vê o seu endereço (IP). Nada é baixado nem instalado sozinho. Para
+desligar, desmarque "Avisar quando houver versão nova" em "Configurar…".
+O holograma lê só os medidores de volume do Windows, sem abrir o microfone nem
+gravar áudio. Para achar botões, o atalho lê os nomes deles e
 partes da janela do Claude com recursos do próprio Windows, e apaga o texto lido
 em seguida. O arquivo nomes-da-interface.txt guarda só nomes de botões. O
 desenho roda no WebView2, da Microsoft, que segue a política de privacidade

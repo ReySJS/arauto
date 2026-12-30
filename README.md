@@ -41,11 +41,11 @@ Você escolhe como a Central chama você, o idioma, o jeito de falar e regras ex
 2. Responda às perguntas: seu nome, o idioma e o jeito de falar. Só o nome é obrigatório.
 3. Aperte **Win+Alt+C** e converse. Na primeira vez a Central é criada: não mexa no mouse nem no teclado até aparecer o aviso. Essa criação automática ainda é nova: se ela parar, o aviso mostra como terminar pelo próprio app.
 
-<img src="docs/configurar.png" width="760" alt="Janela de configuração: nome, tratamento, idioma, jeito de falar, regras extras e duas opções desligadas; ao lado, a escolha de cores">
+<img src="docs/configurar.png" width="760" alt="Janela de configuração: nome, tratamento, idioma, jeito de falar, regras extras, três opções e a versão instalada; ao lado, a escolha de cores">
 
 *A janela de configuração, com dados de exemplo. A imagem foi feita fora do Windows: fonte e bordas mudam um pouco.*
 
-Precisa do Windows 10 ou 11 de 64 bits e do app do Claude instalado, com a sua conta e o Claude Code na nuvem. Para atualizar, instale por cima: a configuração fica.
+Precisa do Windows 10 ou 11 de 64 bits e do app do Claude instalado, com a sua conta e o Claude Code na nuvem. Para atualizar, instale por cima: a configuração fica. O programa avisa quando há versão nova.
 
 ## Usar
 
@@ -53,11 +53,13 @@ Tudo fica no ícone perto do relógio: abrir a Central, configurar, a aparência
 
 Em "Configurar", **Regras extras** aceita o que mais a sua Central deve saber ou seguir, uma regra por linha. Mudar as respostas vale para a próxima Central criada; a que já existe continua com as instruções que recebeu.
 
-A Central nasce no ambiente de nuvem que o app do Claude já usa. Para escolher outro, abra "Opções avançadas" e escreva o nome dele, ou também o código, que começa com `env_`. Antes de criar, o programa confere na tela que o ambiente é de nuvem; quando a tela não mostra isso, pergunta a você uma vez; sem a sua confirmação, não cria nada.
+A Central nasce no ambiente de nuvem que o app do Claude já usa. Para escolher outro, abra "Opções avançadas" e escreva o nome dele, ou também o código, que começa com `env_`. O nome tem de ser igual ao da lista "Ambientes" do app. Antes de criar, o programa confere na tela que o ambiente é de nuvem; quando a tela não mostra isso, pergunta a você uma vez; sem a sua confirmação, não cria nada.
 
 ## Privacidade
 
-A sua configuração fica só no seu computador, em `%LOCALAPPDATA%\Arauto`, e nunca neste repositório. Ao criar a Central, as respostas entram nas instruções que o app do Claude envia para ela. Atualizar e reinstalar não a apagam; a desinstalação pergunta antes. O programa lê os medidores de volume do Windows, sem abrir o microfone nem gravar áudio, e não envia nada por conta própria.
+A sua configuração fica só no seu computador, em `%LOCALAPPDATA%\Arauto`, e nunca neste repositório. Ao criar a Central, as respostas entram nas instruções que o app do Claude envia para ela. Atualizar e reinstalar não a apagam; a desinstalação pergunta antes. O programa lê os medidores de volume do Windows, sem abrir o microfone nem gravar áudio.
+
+A única coisa que ele faz na internet por conta própria é perguntar ao GitHub qual é a última versão: uma vez por dia, ao abrir ou enquanto estiver aberto, e só depois de configurado. Sem resposta, tenta de novo mais tarde, sem avisar. A pergunta é a mesma para todo mundo e não leva o seu nome, a sua configuração nem a versão que você usa. Como em qualquer acesso à internet, o GitHub vê o seu endereço de internet (IP). Havendo versão nova, ele avisa uma vez e a mostra em "Configurar"; nada é baixado nem instalado sozinho. Para desligar, desmarque **Avisar quando houver versão nova** em "Configurar": aí ele só pergunta quando você clicar em "Procurar atualização agora".
 
 Por padrão, a cápsula não aparece em prints nem em tela compartilhada. Para mudar, use `HideFromCapture` no topo do `app/holograma.ahk`.
 
@@ -70,11 +72,11 @@ Por padrão, a cápsula não aparece em prints nem em tela compartilhada. Para m
 
 ## Por dentro
 
-São dois processos. O principal (`app/principal.ahk`) tem o ícone, o holograma, a configuração e o atalho de teclado. O auxiliar (`app/auxiliar.ahk`) abre só para mexer no app do Claude e fecha em seguida: se ele falhar, o principal continua. Os botões do app são achados e acionados pelo nome, com a UI Automation (`app/acessibilidade.ahk`). Quando um não aparece por aí, vale a imagem, a cor ou a leitura de texto (`app/botoes.ahk`), que também cuida do botão de enviar. Menus e seletores são abertos e lidos pelo `app/lista.ahk`, que confere o que mudou na tela antes de cada ação. A tabela de nomes por idioma está no topo do `acessibilidade.ahk`; hoje só tem português, conferido no app. Para ajudar com outro idioma, use "Copiar diagnóstico": ele traz os nomes dos botões, sem títulos de sessões. O que ainda não foi conferido no app real está marcado no código com `A-CONFIRMAR-NO-APP`.
+São dois processos. O principal (`app/principal.ahk`) tem o ícone, o holograma, a configuração, o atalho de teclado e o aviso de versão nova (`app/atualizacao.ahk`). O auxiliar (`app/auxiliar.ahk`) abre só para mexer no app do Claude e fecha em seguida: se ele falhar, o principal continua. Os botões do app são achados e acionados pelo nome, com a UI Automation (`app/acessibilidade.ahk`). Quando um não aparece por aí, vale a imagem, a cor ou a leitura de texto (`app/botoes.ahk`), que também cuida do botão de enviar. Menus e seletores são abertos e lidos pelo `app/lista.ahk`, que confere o que mudou na tela antes de cada ação. A tabela de nomes por idioma está no topo do `acessibilidade.ahk`; hoje só tem português, conferido no app. Para ajudar com outro idioma, use "Copiar diagnóstico": ele traz os nomes dos botões, sem títulos de sessões. O que ainda não foi conferido no app real está marcado no código com `A-CONFIRMAR-NO-APP`.
 
 O nome do produto está só em `produto.ini`. Para trocá-lo, edite esse arquivo e rode `python instalador/gerar.py --textos`.
 
-`instalador/gerar.py` monta os pacotes: o instalador e dois zips para quem mexe no código, que ficam só na página da execução no Actions. O workflow em `.github/workflows/` faz isso no Windows, testa a instalação e a atualização e, ao receber uma tag `v1.2.3`, publica a versão, só com o instalador e o código-fonte do AutoHotkey que vai dentro dele.
+`instalador/gerar.py` monta os pacotes: o instalador e dois zips para quem mexe no código, que ficam só na página da execução no Actions. O workflow em `.github/workflows/` faz isso no Windows, testa a instalação, a atualização e o aviso de versão nova e, ao receber uma tag `v1.2.3`, publica a versão, só com o instalador e o código-fonte do AutoHotkey que vai dentro dele.
 
 ### Ideias para depois
 

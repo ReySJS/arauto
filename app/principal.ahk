@@ -19,9 +19,11 @@ global StartKey := "HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
 #Include "holograma.ahk"
 #Include "janela-pergunta.ahk"
 #Include "janela-configuracao.ahk"
+#Include "atualizacao.ahk"
 
 Hotkey("#!c", OpenCentral)
 Log("Atalho Win+Alt+C ligado")
+UpdateStart()
 if problem := CentralConfigProblem() {
     Log("Falta configurar: " problem)
     ShowSettings()
@@ -60,6 +62,18 @@ ToggleStart(*) {
     SetStartWithWindows(!StartsWithWindows())
     MarkProgramItems()
 }
+
+; O item da versão nova, no alto do menu; "" o tira.
+UpdateMenu(version) {
+    static item := ""
+    if item != ""
+        A_TrayMenu.Delete(item)
+    if (item := version = "" ? "" : "Versão " version " disponível…") != ""
+        A_TrayMenu.Insert("1&", item, UpdateOpenPage)
+}
+
+; Uma vez por versão.
+UpdateTell(version) => TrayTip("Versão " version " disponível. Para baixar, veja em Configurar ou no menu deste ícone.", ProductName, 1)
 
 ; ============================== INICIAR COM O WINDOWS ==============================
 ; Só para este usuário, na lista que o próprio Windows mostra em Configurações > Aplicativos > Inicialização.
