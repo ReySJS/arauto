@@ -29,7 +29,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # A primeira versão e as duas publicadas antes desta, para testar a atualização por cima delas
+      # A primeira versão e as publicadas antes desta, para testar a atualização por cima delas
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: f13974b36ce37d4239f39e9c2b2b1459d66cefbb
@@ -44,6 +44,11 @@ jobs:
         with:
           ref: ac1e774e503505a1b4ee8c63bfd7b8a278a21ab6
           path: _antes/0.1.1
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 94133e7765e64440e9adf48bd404ef1fa5f57253
+          path: _antes/0.1.3
           persist-credentials: false
 
       # Compilador oficial de .ahk para .exe, em código-fonte, preso a um commit conferido
@@ -102,7 +107,7 @@ jobs:
           $ferramentas = '--ahk2', '_ahk2/AutoHotkey64.exe', '--ahk1', '_ahk1/AutoHotkeyU64.exe', '--ahk2exe', '_ahk2exe/Ahk2Exe.ahk', '--iscc', $iscc
           python instalador/gerar.py --versao $env:VERSAO --saida saida --ahk-fonte _ahk2-fonte.zip @ferramentas
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($v in '0.0.1', '0.1.0', '0.1.1') {
+          foreach ($v in '0.0.1', '0.1.0', '0.1.1', '0.1.3') {
             python "_antes/$v/instalador/gerar.py" --versao $v --saida "_antes/$v/saida" @ferramentas
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
@@ -118,6 +123,45 @@ jobs:
           $fim = $p.WaitForExit(30000)
           Get-Content "$pasta\saida.txt" -Encoding utf8
           if (-not $fim -or $p.ExitCode) { throw 'O teste do diagnóstico falhou' }
+
+      - name: Testar o aviso de versão nova, com respostas simuladas
+        env:
+          VERSAO: ${{ steps.versao.outputs.versao }}
+        run: |
+          python instalador/teste/aviso-de-versao.py --ahk _ahk2/AutoHotkey64.exe --pasta "saida/$env:VERSAO/_montagem/portatil"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      # Cor em volta das opções, cantos lisos, listas, teclado e leitor de tela. A 0.1.3 tinha o defeito: se passar, o teste não vê nada
+      - name: Testar o desenho da janela Configurar
+        env:
+          VERSAO: ${{ steps.versao.outputs.versao }}
+        run: |
+          function Olhar($montagem, $nome) {
+            $pasta = "$env:RUNNER_TEMP\janelas-$nome"
+            Copy-Item $montagem $pasta -Recurse
+            Copy-Item instalador/teste/comum.ahk, instalador/teste/janelas.ahk $pasta -Force
+            $fotos = (New-Item "_fotos/$nome" -ItemType Directory -Force).FullName
+            $p = Start-Process _ahk2/AutoHotkey64.exe "/ErrorStdOut=UTF-8 `"$pasta\janelas.ahk`" `"$fotos`"" -PassThru -RedirectStandardOutput "$pasta\saida.txt"
+            $null = $p.Handle   # sem isto o ExitCode pode vir vazio
+            $fim = $p.WaitForExit(120000)
+            if (-not $fim) { $p.Kill() }
+            $texto = Get-Content "$pasta\saida.txt" -Raw -Encoding utf8
+            Write-Host "== $nome`n$texto"
+            if (-not $fim) { throw "O teste da $nome não terminou" }
+            @{ codigo = $p.ExitCode; texto = $texto }
+          }
+          $antes = Olhar '_antes/0.1.3/saida/0.1.3/_montagem/portatil' '0.1.3'
+          $agora = Olhar "saida/$env:VERSAO/_montagem/portatil" 'esta'
+          if ($agora.codigo -or $agora.texto -notmatch 'ok: leitor de tela') { throw 'O desenho da janela falhou' }
+          if ($antes.texto -notmatch 'FALHOU: [^\n]*em volta de cada opção') { throw 'O teste não acusou o fundo branco da 0.1.3' }
+          if ($antes.texto -notmatch 'FALHOU: [^\n]*marcas de cantos lisos') { Write-Host '::warning::O teste não acusou as marcas serrilhadas da 0.1.3' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: fotos-da-janela
+          path: _fotos
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Testar instalar, atualizar com ele aberto, desinstalar e reinstalar
         env:
@@ -212,7 +256,7 @@ jobs:
           Conferir ($p.WaitForExit(5000)) 'fechou no fim'
 
           # Uma versão anterior já configurada, com o código do ambiente e as escolhas do holograma. A nova entra por cima, com ela aberta
-          foreach ($v in '0.0.1', '0.1.0', '0.1.1') {
+          foreach ($v in '0.0.1', '0.1.0', '0.1.1', '0.1.3') {
             Remove-Item $dados -Recurse -Force
             New-Item $dados -ItemType Directory | Out-Null
             Rodar (Resolve-Path "_antes/$v/saida/$v/$env:EXE-$v-instalador.exe").Path "instalar-$v"

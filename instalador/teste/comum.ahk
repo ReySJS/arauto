@@ -1,0 +1,32 @@
+﻿; comum: o que os testes das janelas têm em comum. Junta a janela Configurar sem o resto do programa,
+; com uma pasta de dados temporária.
+
+#Warn All, Off
+#SingleInstance Off
+EnvSet("LOCALAPPDATA", A_Temp "\teste-janelas-" ProcessExist())
+try DirDelete(EnvGet("LOCALAPPDATA"), true)   ; left by a run that was stopped
+DirCreate(EnvGet("LOCALAPPDATA"))
+OnExit((*) => DirDelete(EnvGet("LOCALAPPDATA"), true))
+#Include "produto.ahk"
+#Include "configuracao.ahk"
+#Include "diagnostico.ahk"
+#Include "janela-pergunta.ahk"
+#Include "janela-configuracao.ahk"
+#Include *i atualizacao.ahk
+Log(text) => 0
+StartsWithWindows() => false
+SetStartWithWindows(on) => 0
+MarkProgramItems() => 0
+OpenCentral(*) => 0
+SendColor(key := "") => 0
+UseLook(look) => SaveLook(look)
+global Told := [], InMenu := "", Bad := 0
+UpdateTell(version) => Told.Push(version)
+UpdateMenu(version) {
+    global InMenu := version
+}
+
+Expect(what, got, wanted) {
+    global Bad += got != wanted
+    FileAppend((got = wanted ? "ok: " what : "FALHOU: " what ": veio [" got "], esperava [" wanted "]") "`n", "*", "UTF-8")
+}
