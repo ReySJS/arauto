@@ -191,20 +191,27 @@ jobs:
           if ($antes.texto -notmatch 'FALHOU: [^\n]*em volta de cada opção') { throw 'O teste não acusou o fundo branco da 0.1.3' }
           if ($antes.texto -notmatch 'FALHOU: [^\n]*marcas de cantos lisos') { Write-Host '::warning::O teste não acusou as marcas serrilhadas da 0.1.3' }
       # Com o programa inteiro aberto: o mouse e o teclado são de verdade, e o que está na tela é conferido
-      - name: Testar o holograma e o menu
+      - name: Testar o holograma, o menu e a barra de tarefas
         env:
           VERSAO: ${{ steps.versao.outputs.versao }}
         run: |
           $pasta = "$env:RUNNER_TEMP\holograma"
           Copy-Item "saida/$env:VERSAO/_montagem/portatil" $pasta -Recurse
-          Copy-Item instalador/teste/holograma-e-menu.ahk $pasta
+          Copy-Item instalador/teste/programa-aberto.ahk $pasta
           $fotos = (New-Item _fotos/holograma -ItemType Directory -Force).FullName
-          $p = Start-Process _ahk2/AutoHotkey64.exe "/ErrorStdOut=UTF-8 `"$pasta\holograma-e-menu.ahk`" `"$fotos`"" -PassThru -RedirectStandardOutput "$pasta\saida.txt"
-          $null = $p.Handle   # sem isto o ExitCode pode vir vazio
-          $fim = $p.WaitForExit(200000)
-          if (-not $fim) { $p.Kill() }
-          Get-Content "$pasta\saida.txt" -Encoding utf8
-          if (-not $fim -or $p.ExitCode) { throw 'O holograma ou o menu falhou' }
+          $falhas = @()
+          foreach ($teste in 'holograma-e-menu', 'barra-de-tarefas') {
+            Copy-Item "instalador/teste/$teste.ahk" $pasta
+            $p = Start-Process _ahk2/AutoHotkey64.exe "/ErrorStdOut=UTF-8 `"$pasta\$teste.ahk`" `"$fotos`"" -PassThru -RedirectStandardOutput "$pasta\$teste.txt"
+            $null = $p.Handle   # sem isto o ExitCode pode vir vazio
+            $fim = $p.WaitForExit(230000)
+            if (-not $fim) { $p.Kill() }
+            Write-Host "== $teste"
+            Get-Content "$pasta\$teste.txt" -Encoding utf8
+            Get-ChildItem $env:TEMP -Filter registro.log -Recurse -ErrorAction Ignore | Where-Object FullName -match 'teste-(barra|holograma)' | ForEach-Object { Write-Host "-- $($_.FullName)"; Get-Content $_ -Encoding utf8; Remove-Item $_ -ErrorAction Ignore }
+            if (-not $fim -or $p.ExitCode) { $falhas += $teste }
+          }
+          if ($falhas) { throw "Falhou: $falhas" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -282,7 +289,7 @@ jobs:
 
           # Primeira abertura, sem configuração; depois uma configuração inventada, sem ambiente
           $p = Abrir 'Janela de configuração aberta'
-          Conferir ((Registro) -match 'Janela: porthole ') 'holograma com a cápsula escolhida antes'
+          Conferir ((Registro) -match 'Janela: (taskbar|bottom-right) ') 'holograma no lugar de fábrica, com as escolhas de uma versão antiga'
           Set-Content "$dados\config.ini" "Nome = Pessoa de Teste`r`nTratamento = você`r`nLigarVoz = 0" -Encoding utf8
           Set-Content "$dados\prompt.txt" 'Instruções de teste, feitas à mão.' -Encoding utf8
           Set-Content "$dados\regras.txt" "Primeira regra.`r`nSegunda: ação." -Encoding utf8
@@ -333,7 +340,7 @@ jobs:
             $a = Start-Process "$app\$env:EXE-auxiliar.exe" conferir -PassThru
             Conferir ($a.WaitForExit(30000) -and $a.ExitCode -eq 0) "a versão nova aceita a configuração da $v"
             $p = Abrir 'Configuração conferida'
-            Conferir ((Registro) -match 'Janela: porthole ') "a cápsula escolhida na $v continua"
+            Conferir ((Registro) -match 'Janela: (taskbar|bottom-right) ') "as escolhas de desenho da $v não atrapalham"
             Desinstalar "desinstalar-depois-da-$v"
             Conferir ($p.WaitForExit(5000)) 'fechou no fim'
           }
