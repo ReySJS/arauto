@@ -4,7 +4,7 @@ A versão mais nova vem primeiro. Os números seguem o [SemVer](https://semver.o
 
 O programa mostra estes pontos em "Configurar…" quando há versão nova, e a página de cada versão também os traz. Formato: `## 1.2.3 - 2026-12-31` e uma linha `- ponto` para cada mudança; sem a data, a versão não foi publicada.
 
-## 0.1.5
+## 0.1.5 - 2026-12-30
 - "Atualizar agora": um clique baixa, confere, instala por cima e abre o Arauto de novo. A sua configuração fica. Vale em Configurar, no menu do ícone e no aviso perto do relógio.
 - O que mudou desde a sua versão aparece logo abaixo do aviso de versão nova.
 - Dá para acompanhar e cancelar o download. Se algo falhar, a versão que você tinha continua funcionando.
