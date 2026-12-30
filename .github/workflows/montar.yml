@@ -108,7 +108,9 @@ jobs:
           python instalador/gerar.py --versao $env:VERSAO --saida saida --ahk-fonte _ahk2-fonte.zip @ferramentas
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           foreach ($v in '0.0.1', '0.1.0', '0.1.1', '0.1.3') {
-            python "_antes/$v/instalador/gerar.py" --versao $v --saida "_antes/$v/saida" @ferramentas
+            $extras = $ferramentas
+            if ($v -eq '0.1.3') { $extras += '--ahk-fonte', '_ahk2-fonte.zip' }   # exigido desde a 0.1.2
+            python "_antes/$v/instalador/gerar.py" --versao $v --saida "_antes/$v/saida" @extras
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
 
