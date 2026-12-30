@@ -126,21 +126,30 @@ CheckBar() {
     ProcessClose(filler)
     Expect("com espaço, volta para a barra", WaitUntil(() => Where = "taskbar", 45000), true), Sleep(1000), CheckPlace("de volta")
 
+    ; O Windows lê o lado dos ícones ao reabrir a barra
+    advanced := "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", align := RegRead(advanced, "TaskbarAl", ""), RegWrite(0, "REG_DWORD", advanced, "TaskbarAl")
     old := BarWindow(), RunWait('taskkill /f /im explorer.exe', , "Hide")
     if !WaitUntil(() => BarWindow() && BarWindow() != old, 10000)
         Run("explorer.exe")
     Expect("o Explorer reabre a barra", WaitUntil(() => BarWindow() && BarWindow() != old, 25000), true)
-    Expect("e o holograma volta para ela", WaitUntil(() => Where = "taskbar" && !BarHidden && AboveBar(), 25000), true), Sleep(3500), Describe(), CheckPlace("depois do Explorer")
+    Expect("e o holograma volta para ela", WaitUntil(() => Where = "taskbar" && !BarHidden && AboveBar(), 25000), true), Sleep(3500), Describe(), CheckPlace("depois do Explorer"), CheckIconsLeft()
+    align = "" ? RegDelete(advanced, "TaskbarAl") : RegWrite(align, "REG_DWORD", advanced, "TaskbarAl")
     s := Spot(), Photo("barra-depois.png", 0, s.y - 40, A_ScreenWidth, s.h + 60)
 
-    ; Só a esfera cabe dos dois lados desta tela pequena; com os ícones à esquerda, tudo cabe
+    ; Só a esfera cabe dos dois lados desta tela pequena
     CheckSides() {
-        HologramApply({words: 0, voice: 0}), CheckSide("esfera à direita", "right"), HologramApply({side: "left"}), CheckSide("esfera à esquerda", "left"), HologramApply({side: "right"})
-        advanced := "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", was := RegRead(advanced, "TaskbarAl", "")
-        RegWrite(0, "REG_DWORD", advanced, "TaskbarAl"), HologramApply({words: 1, voice: 1}), WaitUntil(() => BarSide = "right", 8000), Sleep(1500)
-        CheckSide("ícones à esquerda, ele à direita", "right"), Describe(), Photo("barra-direita.png", 0, Spot().y - 40, A_ScreenWidth, Spot().h + 60)
-        HologramApply({side: "left"}), CheckSide("ícones à esquerda, ele junto deles", "left"), HologramApply({side: "right"})
-        was = "" ? RegDelete(advanced, "TaskbarAl") : RegWrite(was, "REG_DWORD", advanced, "TaskbarAl"), Sleep(4000), CheckPlace("ícones de volta ao centro"), s := Spot()
+        HologramApply({words: 0, voice: 0}), CheckSide("esfera à direita", "right"), HologramApply({side: "left"}), CheckSide("esfera à esquerda", "left")
+        HologramApply({side: "right", words: 1, voice: 1}), Sleep(900), s := Spot()
+    }
+    ; Com os ícones à esquerda, ele inteiro cabe junto do relógio e junto deles
+    CheckIconsLeft() {
+        first := A_ScreenWidth
+        for block in BarBlocks(BarWindow())
+            first := Min(first, block[1])
+        if first > 100
+            return Note("pulado: este Windows não pôs os ícones à esquerda (o primeiro está em " first ")")
+        CheckSide("ícones à esquerda, ele à direita", "right"), Photo("barra-direita.png", 0, Spot().y - 40, A_ScreenWidth, Spot().h + 60)
+        HologramApply({side: "left"}), CheckSide("ícones à esquerda, ele junto deles", "left"), HologramApply({side: "right"}), Sleep(900)
     }
     ; Encostado no que vem depois dele, à direita, ou antes, à esquerda
     CheckSide(what, side) {
