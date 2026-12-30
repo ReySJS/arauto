@@ -19,6 +19,7 @@ OnExit((*) => DirDelete(EnvGet("LOCALAPPDATA"), true))
 #Include "janela-pergunta.ahk"
 #Include "janela-configuracao.ahk"
 #Include *i atualizacao.ahk
+#Include *i atualizar.ahk
 Log(text) => 0
 StartsWithWindows() => false
 SetStartWithWindows(on) => 0
@@ -26,8 +27,14 @@ MarkProgramItems() => 0
 OpenCentral(*) => 0
 SendColor(key := "") => 0
 UseLook(look) => SaveLook(look)
-global Told := [], InMenu := "", Bad := 0
+global Told := [], Said := [], Noted := [], Busy := false, InMenu := "", Bad := 0
 UpdateTell(version) => Told.Push(version)
+UpdateSay(title, text, trouble := false) => Said.Push(title ". " text)
+Notify(text, action := 0, icon := 1) => Noted.Push(text)
+HelperBusy() => Busy
+FromInstaller() => true
+; Quem baixa nos testes: o mesmo código, com os endereços deste computador
+HelperCommand() => '"' A_AhkPath '" /ErrorStdOut=UTF-8 "' A_ScriptDir '\baixador.ahk"'
 UpdateMenu(version) {
     global InMenu := version
 }

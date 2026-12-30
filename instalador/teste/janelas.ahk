@@ -1,12 +1,15 @@
 ﻿#Requires AutoHotkey v2.0 64-bit
 
-; Confere, nos pontos da tela, a janela Configurar com cada painel aberto (Cores e Opções avançadas), nos três fundos: a cor em volta das opções, os cantos lisos
+; Confere, nos pontos da tela, a janela Configurar com cada painel aberto (a versão nova, Cores e Opções avançadas), nos três fundos: a cor em volta das opções, os cantos lisos
 ; das marcas e as listas sem borda própria. Confere também o teclado e o que um leitor de tela recebe.
 ; Existe porque o AutoHotkey tira o tema de uma caixa de marcar com cor de texto, e aí o Windows a desenha do jeito antigo.
 ; O workflow o copia com o comum.ahk para a pasta portátil montada e o roda lá. Argumento: pasta das fotos.
 
 #Include "comum.ahk"
 UpdateInstalled := "0.1.4"
+Sides := [["Avancado", 5], ["Cores", 23]]   ; "Cores" last, for what comes next
+if FileExist(A_ScriptDir "\atualizar.ahk")
+    Sides.InsertAt(1, ["Versao", 3]), UpdateFound := "9.9.9", UpdateNews := {version: "9.9.9", state: "pronto", text: "Versão 9.9.9`r`n" StrReplace(Format("{:60}", ""), " ", "• Um ponto do que mudou, com o tamanho de uma frase comum.`r`n") "fim"}
 InWine := DllCall("GetProcAddress", "ptr", DllCall("GetModuleHandle", "str", "ntdll", "ptr"), "astr", "wine_get_version", "ptr")
 global Photo := 0   ; {bits, x, y, w, h} of the last one
 WritePairs(CentralConfigFile, Map("Nome", "Pessoa de Teste"))
@@ -14,12 +17,12 @@ WritePairs(CentralConfigFile, Map("Nome", "Pessoa de Teste"))
 for ground in LookGrounds {
     SaveLook({hologram: "mint", window: "blue", ground: ground.key, apart: true})
     ShowSettings(), WinSetAlwaysOnTop(1, SettingsWindow), WinActivate(SettingsWindow)
-    for side, options in Map("Avancado", 5, "Cores", 23) {   ; "Cores" last, for what comes next
-        ShowSide(side), Sleep(700), TakePhoto(A_Args[1] "\" side "-" ground.key ".png")
+    for one in Sides {
+        side := one[1], options := one[2], ShowSide(side), Sleep(700), TakePhoto(A_Args[1] "\" side "-" ground.key ".png")
         CheckLook(ground, side ", " ground.name, options)
     }
     if A_Index = 1
-        CheckKeyboard(), InWine ? Skip("leitor de tela") : CheckReader()
+        CheckNews(), ShowSide("Cores"), CheckKeyboard(), InWine ? Skip("leitor de tela") : CheckReader()
     CloseSettings()
 }
 ExitApp(Bad ? 1 : 0)
@@ -71,6 +74,22 @@ CheckLook(ground, where, options) {
     Expect(where ": listas sem outra borda dentro da moldura", SubStr(lines, 1, 60), "")
 }
 
+; O que mudou, com texto longo: dentro da janela, com foco pelo Tab e rolando pelo teclado
+CheckNews() {
+    if Sides[1][1] != "Versao"
+        return
+    ShowSide("Versao"), Sleep(200), news := SettingsFields["Mudancas"], b := Place(news), all := Place(SettingsWindow), button := Place(SettingsFields["Atualizar"])
+    Expect("o que mudou: logo abaixo do botão", b.y > button.y + button.h && b.y - button.y - button.h < AppWindow.Px(60), true)
+    Expect("o que mudou: dentro da janela", b.x > all.x && b.y + b.h < all.y + all.h && b.x + b.w < all.x + all.w, true)
+    MonitorGetWorkArea(1, &left, &top, &right, &bottom)
+    Expect("a janela cabe na tela [" all.w "x" all.h " em " right - left "x" bottom - top "]", all.w <= right - left && all.h <= bottom - top, true)
+    first := SendMessage(0xCE, 0, 0, news), Expect("o texto começa do alto", first, 0)   ; EM_GETFIRSTVISIBLELINE
+    SettingsFields["Atualizar"].Focus(), Key(0x09), Expect("Tab: do botão para o que mudou", ControlGetFocus(SettingsWindow), news.Hwnd)
+    Expect("e continua no alto", SendMessage(0xCE, 0, 0, news), 0), Key(0x22), Expect("Page Down: rola o texto", SendMessage(0xCE, 0, 0, news) > 0, true)
+    TakePhoto(A_Args[1] "\rolado.png")
+    was := news.Text, PostMessage(0x102, 0x41, 1, news), Sleep(100), Expect("não dá para escrever nele", news.Text == was, true)
+}
+
 ; Setas entre as opções, espaço nas caixas e Tab para sair do grupo
 CheckKeyboard() {
     SettingsFields["window blue"].Focus(), Key(0x25)   ; left: the one before
@@ -95,6 +114,12 @@ Key(code) {
 CheckReader() {
     DllCall("LoadLibrary", "str", "oleacc", "ptr")   ; DllCall frees what it loads, and the objects below live in it
     id := Buffer(16), DllCall("ole32\CLSIDFromString", "str", "{618736E0-3C3D-11CF-810C-00AA00389B71}", "ptr", id)
+    if Sides[1][1] = "Versao" {
+        ShowSide("Versao")
+        if !DllCall("oleacc\AccessibleObjectFromWindow", "ptr", SettingsFields["Mudancas"].Hwnd, "uint", 0xFFFFFFFC, "ptr", id, "ptr*", &found := 0)
+            reader := ComValue(9, found), Expect("leitor de tela: o que mudou", reader.accName(0) ", papel " reader.accRole(0) ", só leitura " (reader.accState(0) & 0x40 ? 1 : 0), "O que mudou, papel 42, só leitura 1")
+        ShowSide("Cores")
+    }
     for item in [["window blue", "Azul", 45, 1], ["window violet", "Violeta", 45, 0], ["HologramaAparte", "Outra cor no holograma", 44, 1], ["Iniciar", "Iniciar com o Windows", 44, 0]] {
         said := "sem resposta", FileAppend("perguntando: " item[2] "`n", "*", "UTF-8")
         if !DllCall("oleacc\AccessibleObjectFromWindow", "ptr", SettingsFields[item[1]].Hwnd, "uint", 0xFFFFFFFC, "ptr", id, "ptr*", &found := 0)

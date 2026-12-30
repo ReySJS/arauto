@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Atualiza o programa instalado, de ponta a ponta, com os pacotes de verdade: nenhum gancho dentro deles.
+
+Faz de GitHub neste computador, na porta 443. Antes, quem chama precisa: apontar no arquivo hosts os endereços de HOSTS para
+127.0.0.1 e confiar no certificado de teste. O workflow faz isso só durante este passo.
+
+  python atualizar-de-verdade.py --ahk AutoHotkey64.exe --cert c.pem --chave c.key --exe Arauto --dados <pasta de dados>
+      --app <pasta do programa> --agora <instalador desta versão> --nova <instalador de outra, mais nova> --antiga <instalador da 0.1.4>
+"""
+import argparse, hashlib, http.server, json, os, pathlib, re, ssl, subprocess, sys, threading, time
+
+HERE = pathlib.Path(__file__).resolve().parent
+HOSTS = ["api.github.com", "github.com", "raw.githubusercontent.com", "release-assets.githubusercontent.com"]
+MINE = ["config.ini", "prompt.txt", "regras.txt", "link.txt", "holograma.ini"]
+REPO = "/ReySJS/arauto"
+wrong_sum, asked = False, []
+
+
+def native(path):
+    path = str(path)
+    if os.name == "nt":
+        return path
+    return "C:" + path.split("/drive_c", 1)[1].replace("/", "\\") if "/drive_c" in path else "Z:" + path.replace("/", "\\")
+
+
+def start(program, *args, **more):
+    before = [] if os.name == "nt" else [os.environ.get("WINE64", "wine")]
+    return subprocess.Popen([*before, str(program), *args], **more)
+
+
+def handler(new, version):
+    data = new.read_bytes()
+
+    class GitHub(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            host = self.headers.get("Host", "")
+            asked.append(host + self.path)
+            if host == "api.github.com" and self.path in (f"/repos{REPO}/releases/latest", f"/repos{REPO}/releases/tags/v{version}"):
+                digest = hashlib.sha256(b"outro" if wrong_sum else data).hexdigest()
+                self.send(json.dumps({"tag_name": f"v{version}", "draft": False, "prerelease": False,
+                                      "assets": [{"name": new.name, "size": len(data), "digest": f"sha256:{digest}"}]}).encode())
+            elif host == "github.com" and self.path == f"{REPO}/releases/download/v{version}/{new.name}":
+                self.send_response(302)   # as the real one does
+                self.send_header("Location", "https://release-assets.githubusercontent.com/arquivo?nome=x")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            elif host == "release-assets.githubusercontent.com":
+                self.send(data)
+            elif host == "raw.githubusercontent.com" and self.path == f"{REPO}/refs/tags/v{version}/CHANGELOG.md":
+                self.send(f"## {version}\n- Ponto de teste.\n".encode())
+            else:
+                self.send(b"nada", 404)
+
+        def send(self, body, status=200):
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+    return GitHub
+
+
+def main():
+    global wrong_sum
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    for name in ("ahk", "cert", "chave", "dados", "app", "agora", "nova", "antiga"):
+        p.add_argument("--" + name, required=True, type=pathlib.Path)
+    p.add_argument("--exe", required=True)
+    a = p.parse_args()
+    number = lambda setup: re.search(r"-(\d+\.\d+\.\d+)-instalador", setup.name)[1]
+    now, new, old = number(a.agora), number(a.nova), number(a.antiga)
+    program, log = a.app / f"{a.exe}.exe", a.dados / "registro.log"
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 443), handler(a.nova, new))
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(a.cert, a.chave)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def window(*action):
+        out = start(a.ahk.resolve(), "/ErrorStdOut=UTF-8", native(HERE / "janela-do-programa.ahk"), native(program), *action, stdout=subprocess.PIPE).communicate(timeout=60)[0]
+        pid, _, version = out.decode("utf-8", "replace").strip().partition(" ")
+        return int(pid), version
+
+    def told():
+        return log.read_text("utf-8-sig", "replace") if log.exists() else ""
+
+    def check(ok, text):
+        if not ok:
+            print("registro:\n" + told() + "\nperguntas:\n" + "\n".join(asked))
+            sys.exit(f"FALHOU: {text}")
+        print("ok:", text, flush=True)
+
+    def wait(ready, seconds):
+        end = time.time() + seconds
+        while not (ok := ready()) and time.time() < end:
+            time.sleep(0.5)
+        return ok
+
+    def setup(file, *more):
+        code = start(file.resolve(), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", *more).wait(180)
+        check(code == 0, f"instalador da {number(file)}, código {code}")
+
+    def close():
+        pid = window()[0]
+        if pid:
+            start("taskkill", "/F", "/PID", str(pid), stdout=subprocess.DEVNULL).wait(30)
+            check(wait(lambda: not window()[0], 20), "programa fechado para o próximo caso")
+
+    def configure():
+        a.dados.mkdir(parents=True, exist_ok=True)
+        (a.dados / "config.ini").write_text("Nome = Pessoa de Teste\nTratamento = você\nEnvironmentName = Ambiente de Teste\nLigarVoz = 0\n", "utf-8")
+        (a.dados / "prompt.txt").write_text("Instruções de teste, feitas à mão.", "utf-8")
+        (a.dados / "regras.txt").write_text("Primeira regra.", "utf-8")
+        (a.dados / "link.txt").write_text("https://claude.ai/code/session_teste", "utf-8")
+        (a.dados / "holograma.ini").write_text("[Holograma]\nCapsula=porthole\nCor=amber\n", "utf-8")
+        (a.dados / "atualizacao.ini").unlink(missing_ok=True)
+        log.unlink(missing_ok=True)
+        return sums()
+
+    sums = lambda: [hashlib.sha256((a.dados / name).read_bytes()).hexdigest() for name in MINE]
+    left = lambda: sorted(x.name for x in (a.dados / "atualizacao").glob("*"))
+
+    def open_and_click():
+        """Opens the program, waits for it to find the new version and clicks the notice. Returns its process."""
+        start(program)
+        check(wait(lambda: f"/repos{REPO}/releases/latest" in "".join(asked), 60), "perguntou qual é a última versão")
+        time.sleep(3)
+        pid, version = window("aviso")
+        check(pid and version.startswith(now), f"a {now} está aberta, e o aviso foi clicado")
+        return pid
+
+    print(f"== da {now} para a {new}, pelo aviso")
+    close()
+    setup(a.agora)
+    before = configure()
+    pid = open_and_click()
+    check(wait(lambda: f"Atualização: pronta, {new}" in told(), 180), "atualizou e abriu de novo")
+    again, version = window()
+    check(again and again != pid and version.startswith(new), f"o que está aberto é a {new}")
+    check(sums() == before, "a configuração ficou igual")
+    check(wait(lambda: not left(), 60), "não sobrou nada baixado")
+    check([x for x in asked if "/download/" in x] == [f"github.com{REPO}/releases/download/v{new}/{a.nova.name}"], "baixou uma vez, do endereço certo")
+    close()
+
+    print("== soma errada")
+    wrong_sum = True
+    setup(a.agora)
+    before, asked[:] = configure(), []
+    pid = open_and_click()
+    check(wait(lambda: "não é igual ao da página" in told(), 120), "não aceitou o arquivo")
+    again, version = window()
+    check(again == pid and version.startswith(now) and "instalador aberto" not in told(), "o programa nem fechou, e o instalador não foi aberto")
+    check(sums() == before and not [x for x in left() if x.endswith((".exe", ".parte"))], "tudo como estava, sem restos")
+    close()
+    wrong_sum = False
+
+    print("== o instalador não consegue trocar um arquivo")
+    before, asked[:] = configure(), []
+    files = lambda: {str(x.relative_to(a.app)): hashlib.sha256(x.read_bytes()).hexdigest() for x in a.app.rglob("*") if x.is_file() and not x.name.startswith("unins")}
+    was = files()
+    holder = start(a.ahk.resolve(), native(HERE / "janela-do-programa.ahk"), native(program), "prender", native(a.app / f"{a.exe}-auxiliar.exe"))
+    pid = open_and_click()
+    check(wait(lambda: f"A instalação da versão {new} não terminou" in told(), 180), "contou que não terminou, ao abrir de novo")
+    again, version = window()
+    check(again and again != pid and version.startswith(now), f"a {now} voltou a abrir")
+    check(files() == was, "com todos os arquivos dela")
+    check(sums() == before, "e a configuração igual")
+    close()
+    holder.kill()
+    holder.wait(30)
+
+    print(f"== da {old}, com os mesmos parâmetros")
+    if os.name != "nt":
+        start("taskkill", "/F", "/IM", a.ahk.name, stdout=subprocess.DEVNULL).wait(30)
+    setup(a.antiga)
+    before = configure()
+    start(program)
+    check(wait(lambda: window()[0], 60) and window()[1].startswith(old), f"a {old} está aberta")
+    pid, setup_file = window()[0], a.agora
+    code = start(setup_file.resolve(), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/REABRIR=1").wait(180)
+    check(code == 0 and wait(lambda: window()[0] not in (0, pid), 60), "instalou e abriu de novo")
+    check(window()[1].startswith(now) and sums() == before, f"é a {now}, com a mesma configuração")
+    close()
+
+
+if __name__ == "__main__":
+    main()

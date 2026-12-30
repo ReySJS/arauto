@@ -63,8 +63,8 @@ Botao() {
     }
     Expect("nenhum aviso até aqui", Told.Length, 0), Expect("nada no menu", InMenu, "")
     At("nova"), Click(), Wait()
-    Expect("nova", Row(), "Versão 0.1.10 disponível / A sua é a 0.1.9.")
-    Expect("o botão passa a abrir a página", SettingsFields["Procurar"].Text, "Abrir a página da versão")
+    Expect("nova", Row(), "Versão 0.1.9 / A 0.1.10 está disponível.")
+    Expect("a coluna da versão nova se abre", SideShown("Versao"), true), Expect("e o botão passa a escondê-la", SettingsFields["Procurar"].Text, "Esconder a versão nova")
     Expect("no menu do ícone", InMenu, "0.1.10"), Expect("quem viu na janela não recebe aviso", Told.Length, 0)
     Expect("a página não veio da resposta", UpdatePage, RealPage)
     CloseSettings()
@@ -77,11 +77,11 @@ Sozinha() {
     Configured(), At("nova"), Reopen()
     Expect("primeira abertura avisa", Told.Length, 1), Expect("a versão avisada", Told.Length ? Told[1] : "", "0.1.10"), Expect("no menu", InMenu, "0.1.10")
     At("segunda-no-dia"), Reopen(), Expect("no mesmo dia, o menu continua", InMenu, "0.1.10"), Expect("sem outro aviso", Told.Length, 1)
-    ShowSettings(), Expect("a faixa está em Configurar", Row(), "Versão 0.1.10 disponível / A sua é a 0.1.9."), CloseSettings()
+    ShowSettings(), Expect("a faixa está em Configurar", Row(), "Versão 0.1.9 / A 0.1.10 está disponível."), CloseSettings()
     Forget(), At("nova"), Reopen(), Expect("no outro dia, a mesma versão não avisa de novo", Told.Length, 1)
     Forget(), At("maisnova"), Reopen(), Expect("outra versão avisa", Told.Length, 2), Expect("a outra versão", Told.Length ? Told[Told.Length] : "", "0.2.0")
     Forget(), At("404-sozinha"), Reopen(), Expect("falha em silêncio", Told.Length, 2), Expect("e o que já se sabia fica", InMenu, "0.2.0")
-    ShowSettings(), Expect("sem erro na faixa", Row(), "Versão 0.2.0 disponível / A sua é a 0.1.9."), CloseSettings()
+    ShowSettings(), Expect("sem erro na faixa", Row(), "Versão 0.1.9 / A 0.2.0 está disponível."), CloseSettings()
     At("depois-da-falha"), Reopen()   ; the server must not see this one
     Forget(), At("corta"), Reopen(), Expect("sem resposta nenhuma, em silêncio", Told.Length, 2)
     At("maisnova"), Reopen()   ; and this time it asks again on the same day

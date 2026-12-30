@@ -17,7 +17,7 @@ defaults:
 jobs:
   montar:
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 35
     permissions:
       contents: read
     outputs:
@@ -49,6 +49,11 @@ jobs:
         with:
           ref: 94133e7765e64440e9adf48bd404ef1fa5f57253
           path: _antes/0.1.3
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 787c96c54ca12b2a0345eed70e123de93da1651b
+          path: _antes/0.1.4
           persist-credentials: false
 
       # Compilador oficial de .ahk para .exe, em código-fonte, preso a um commit conferido
@@ -100,16 +105,25 @@ jobs:
       - name: Montar
         env:
           VERSAO: ${{ steps.versao.outputs.versao }}
+          TIPO: ${{ github.ref_type }}
         run: |
           # O Inno Setup já vem na máquina do GitHub
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           "Inno Setup: $((Get-Item $iscc).VersionInfo.ProductVersion)"
           $ferramentas = '--ahk2', '_ahk2/AutoHotkey64.exe', '--ahk1', '_ahk1/AutoHotkeyU64.exe', '--ahk2exe', '_ahk2exe/Ahk2Exe.ahk', '--iscc', $iscc
-          python instalador/gerar.py --versao $env:VERSAO --saida saida --ahk-fonte _ahk2-fonte.zip @ferramentas
+          # A versão publicada precisa da sua seção no CHANGELOG.md; a de um ramo tem número inventado
+          $mudancas = @(if ($env:TIPO -eq 'tag') { '--com-mudancas' })
+          if ($mudancas -and -not (Select-String CHANGELOG.md -Encoding utf8 -Pattern "^## $([regex]::Escape($env:VERSAO)) - ")) {
+            Write-Host "::warning::A $env:VERSAO está sem data no CHANGELOG.md"
+          }
+          python instalador/gerar.py --versao $env:VERSAO --saida saida --ahk-fonte _ahk2-fonte.zip @ferramentas @mudancas
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($v in '0.0.1', '0.1.0', '0.1.1', '0.1.3') {
+          # Outra mais nova, do mesmo código, para o programa se atualizar de verdade nos testes
+          python instalador/gerar.py --versao 9.9.9 --saida _nova --ahk-fonte _ahk2-fonte.zip @ferramentas
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($v in '0.0.1', '0.1.0', '0.1.1', '0.1.3', '0.1.4') {
             $extras = $ferramentas
-            if ($v -eq '0.1.3') { $extras += '--ahk-fonte', '_ahk2-fonte.zip' }   # exigido desde a 0.1.2
+            if ($v -in '0.1.3', '0.1.4') { $extras += '--ahk-fonte', '_ahk2-fonte.zip' }   # exigido desde a 0.1.2
             python "_antes/$v/instalador/gerar.py" --versao $v --saida "_antes/$v/saida" @extras
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
@@ -131,6 +145,13 @@ jobs:
           VERSAO: ${{ steps.versao.outputs.versao }}
         run: |
           python instalador/teste/aviso-de-versao.py --ahk _ahk2/AutoHotkey64.exe --pasta "saida/$env:VERSAO/_montagem/portatil"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Testar "Atualizar agora" e o que mudou, com respostas e instalador simulados
+        env:
+          VERSAO: ${{ steps.versao.outputs.versao }}
+        run: |
+          python instalador/teste/atualizar-simulado.py --ahk _ahk2/AutoHotkey64.exe --pasta "saida/$env:VERSAO/_montagem/portatil" --falso "$env:SystemRoot\System32\where.exe"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       # Cor em volta das opções, cantos lisos, listas, teclado e leitor de tela. A 0.1.3 tinha o defeito: se passar, o teste não vê nada
@@ -258,7 +279,7 @@ jobs:
           Conferir ($p.WaitForExit(5000)) 'fechou no fim'
 
           # Uma versão anterior já configurada, com o código do ambiente e as escolhas do holograma. A nova entra por cima, com ela aberta
-          foreach ($v in '0.0.1', '0.1.0', '0.1.1', '0.1.3') {
+          foreach ($v in '0.0.1', '0.1.0', '0.1.1', '0.1.3', '0.1.4') {
             Remove-Item $dados -Recurse -Force
             New-Item $dados -ItemType Directory | Out-Null
             Rodar (Resolve-Path "_antes/$v/saida/$v/$env:EXE-$v-instalador.exe").Path "instalar-$v"
@@ -290,6 +311,44 @@ jobs:
           Desinstalar desinstalar-do-zero
           Conferir ($p.WaitForExit(5000)) 'instala, abre e sai num computador sem dados anteriores'
 
+      # O programa montado, sem nada trocado dentro dele. Só durante este passo, os endereços do GitHub apontam para esta máquina,
+      # com um certificado de teste
+      - name: Testar a atualização de verdade, do clique até abrir a versão nova
+        env:
+          VERSAO: ${{ steps.versao.outputs.versao }}
+          EXE: ${{ steps.produto.outputs.exe }}
+          PASTA: ${{ steps.produto.outputs.pastadados }}
+        run: |
+          $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
+          $antes = [IO.File]::ReadAllBytes($hosts)
+          $enderecos = 'api.github.com', 'github.com', 'raw.githubusercontent.com', 'release-assets.githubusercontent.com'
+          $rsa = [Security.Cryptography.RSA]::Create(2048)
+          $pedido = [Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=Teste do instalador', $rsa, 'SHA256', [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+          $nomes = [Security.Cryptography.X509Certificates.SubjectAlternativeNameBuilder]::new()
+          $enderecos | ForEach-Object { $nomes.AddDnsName($_) }
+          $pedido.CertificateExtensions.Add($nomes.Build())
+          $cert = $pedido.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset]::Now.AddDays(1))
+          $cert.ExportCertificatePem() | Set-Content "$env:RUNNER_TEMP\teste.pem" -Encoding ascii
+          $rsa.ExportPkcs8PrivateKeyPem() | Set-Content "$env:RUNNER_TEMP\teste.key" -Encoding ascii
+          $confiaveis = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
+          $confiaveis.Open('ReadWrite')
+          $publico = [Security.Cryptography.X509Certificates.X509Certificate2]::new($cert.RawData)
+          try {
+            $confiaveis.Add($publico)
+            Add-Content $hosts "`r`n127.0.0.1 $($enderecos -join ' ')" -Encoding ascii
+            Clear-DnsClientCache
+            python instalador/teste/atualizar-de-verdade.py --ahk _ahk2/AutoHotkey64.exe --cert "$env:RUNNER_TEMP\teste.pem" --chave "$env:RUNNER_TEMP\teste.key" `
+              --exe $env:EXE --dados "$env:LOCALAPPDATA\$env:PASTA" --app "$env:LOCALAPPDATA\Programs\$env:EXE" `
+              --agora "saida/$env:VERSAO/$env:EXE-$env:VERSAO-instalador.exe" --nova "_nova/9.9.9/$env:EXE-9.9.9-instalador.exe" --antiga "_antes/0.1.4/saida/0.1.4/$env:EXE-0.1.4-instalador.exe"
+            $codigo = $LASTEXITCODE
+          } finally {
+            [IO.File]::WriteAllBytes($hosts, $antes)
+            Clear-DnsClientCache
+            $confiaveis.Remove($publico)
+            $confiaveis.Close()
+          }
+          if ($codigo) { throw 'A atualização de verdade falhou' }
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pacotes
@@ -297,6 +356,7 @@ jobs:
             saida/*/*.zip
             saida/*/*-instalador.exe
             saida/*/SHA256SUMS.txt
+            saida/*/MUDANCAS.md
           if-no-files-found: error
           retention-days: 14
 
@@ -330,6 +390,7 @@ jobs:
           fontes=(AutoHotkey-*-codigo-fonte.zip)
           fonte="${fontes[0]}"
           if [ "${#fontes[@]}" != 1 ] || [ ! -f "$fonte" ]; then echo "Falta o código-fonte do AutoHotkey"; exit 1; fi
+          if [ ! -s MUDANCAS.md ]; then echo "Falta o que mudou nesta versão"; exit 1; fi
           soma=$(sha256sum "$instalador" | cut -d ' ' -f 1)
           {
             echo "O $NOME cria no app do Claude a sua **Central**: uma sessão fixa do Claude Code com quem você conversa por voz e que cuida das outras. Ela diz o andamento das sessões, manda recados, abre sessões novas e traz as perguntas uma por vez. As instruções dela mandam pedir o seu \"sim\" antes de publicar, apagar ou arquivar."
@@ -340,7 +401,13 @@ jobs:
             echo "2. Responda às perguntas da janela. Só o seu nome é obrigatório."
             echo "3. Aperte **Win+Alt+C** e converse."
             echo
-            echo "Precisa do Windows 10 ou 11 e do app do Claude instalado, com a sua conta. Já tem uma versão anterior? Instale por cima: a sua configuração fica."
+            echo "Precisa do Windows 10 ou 11 e do app do Claude instalado, com a sua conta. Já tem uma versão anterior? Instale por cima: a sua configuração fica. Da 0.1.5 em diante, o próprio programa se atualiza com um clique."
+            echo
+            echo "## O que mudou"
+            echo
+            cat MUDANCAS.md
+            echo
+            echo "## Sobre o arquivo"
             echo
             echo "O programa ainda não tem assinatura digital, então o Windows pode avisar ou bloquear. Se bloquear, não desligue a proteção."
             echo
