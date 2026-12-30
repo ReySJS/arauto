@@ -1,13 +1,15 @@
 ﻿#Requires AutoHotkey v2.0 64-bit
-#SingleInstance Ignore
+#SingleInstance Off
 #NoTrayIcon
 
 ; auxiliar: o trabalho do atalho Win+Alt+C, num processo separado e sem ícone. Quem o abre é o principal.ahk.
 ; Mexe no app do Claude (janela, cliques, área de transferência); se falhar ou travar, o principal continua.
+; Também é quem baixa a atualização, a pedido do principal, sem mexer em mais nada.
 ;   auxiliar abrir         traz a Central para a frente, ou a cria
 ;   auxiliar abrir voz     idem, e liga a voz se não houver chamada em andamento
 ;   auxiliar abrir ... novo   idem, sem perguntar se pode criar: a pessoa acabou de dizer que sim
 ;   auxiliar abrir ... aviso=N   idem, e conta à janela N, do principal, o que o holograma deve mostrar
+;   auxiliar baixar ...    baixa o instalador ou o que mudou numa versão (baixar.ahk, com os códigos de saída dela)
 ;   auxiliar conferir      só confere os arquivos do programa e a configuração
 ; Saída: 0 pronto, 1 falhou (o aviso já foi mostrado), 2 a pessoa não quis criar a Central.
 ; O registro de cada passo fica em auxiliar.log e ultimo-passo.ini, na pasta de dados.
@@ -22,6 +24,14 @@
 #Include "janela-pergunta.ahk"
 #Include "passos.ahk"
 #Include "atalho.ahk"
+#Include "baixar.ahk"
+
+if A_Args.Length && A_Args[1] = "baixar"
+    ExitApp(DownloadTask(A_Args))
+; Um de cada vez no app do Claude; quem baixa não conta
+HelperMutex := DllCall("CreateMutex", "ptr", 0, "int", 0, "str", "Local\" ProductExe "-auxiliar", "ptr")
+if A_LastError = 183   ; ERROR_ALREADY_EXISTS
+    ExitApp(0)
 
 global CentralLogFile := ProductData "\auxiliar.log"
 global CentralFinder := CentralAccessibilityFinder()

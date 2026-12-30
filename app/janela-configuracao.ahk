@@ -7,6 +7,7 @@
 global SettingsWindow := 0, SettingsFields := Map()
 ; The second column shows one of these at a time, or none: button key => {controls, panel}
 global SettingsSides := Map()
+global SettingsBefore := ""                           ; the answers when the window opened
 global SettingsLook := 0                             ; the colours being tried; only "Salvar" keeps them
 
 ShowSettings(*) {
@@ -14,7 +15,8 @@ ShowSettings(*) {
     if SettingsWindow
         return SettingsWindow.Show()
     saved := CentralSavedAnswers(), SettingsLook := SavedLook()
-    SettingsSides["Cores"] := {controls: [], panel: 0}, SettingsSides["Avancado"] := {controls: [], panel: 0}
+    for name in ["Cores", "Avancado", "Versao"]
+        SettingsSides[name] := {controls: [], panel: 0}
     SettingsWindow := AppWindow(ProductName ": configurar"), wide := 460, second := SettingsWindow.MarginX + wide + 26
     MonitorGetWorkArea(, , &top, , &bottom), room := (bottom - top) * 96 / A_ScreenDPI, tight := room <= 640, gap := tight ? 4 : 12   ; tighter on a small screen
     SettingsWindow.Heading("Configurar o " ProductName, wide)
@@ -33,7 +35,8 @@ ShowSettings(*) {
     SettingsWindow.Button("x+10 yp", "Agora não", CloseSettings, false, 100)
     SettingsFields["Cores"] := SettingsWindow.Button("x+10 yp", "Cores", (*) => ShowSide(SideShown("Cores") ? "" : "Cores"), false, 80)
     SettingsFields["Avancado"] := SettingsWindow.Button("x+10 yp", "Opções avançadas", (*) => ShowSide(SideShown("Avancado") ? "" : "Avancado"), false, 160)
-    AddVersion(tight, wide)
+    bottom := AddVersion(tight, wide)
+    AddNews(second, bottom)
     AddColors(second)
 
     ; Ambiente de nuvem, numa segunda coluna
@@ -49,7 +52,8 @@ ShowSettings(*) {
     for name in ["AmbienteDoApp", "AmbienteOutro"]
         SettingsFields[name].OnEvent("Click", (*) => MarkEnvironment())
     MarkEnvironment()
-    ShowSide(chosen ? "Avancado" : "")
+    ShowSide(UpdateFound != "" ? "Versao" : chosen ? "Avancado" : ""), UpdateShown()
+    global SettingsBefore := SettingsNow()
 
     SettingsWindow.OnEvent("Close", CloseSettings), SettingsWindow.OnEvent("Escape", CloseSettings)
     SettingsWindow.Show("AutoSize Center")
@@ -73,7 +77,8 @@ ShowSettings(*) {
     }
 }
 
-; A faixa da versão, embaixo dos botões: a instalada e o botão de procurar, ou a nova e o botão que abre a página.
+; A faixa da versão, embaixo dos botões: a instalada e o botão de procurar ou, havendo uma nova, o que mostra a coluna dela.
+; Devolve onde a faixa acaba.
 AddVersion(tight, wide) {
     global UpdateState
     if UpdateState != "asking"
@@ -82,21 +87,73 @@ AddVersion(tight, wide) {
     inside := tight ? 4 : 8
     SettingsFields["Faixa"] := SettingsWindow.Panel(left, top, wide, 36 + 2 * inside)
     SettingsFields["Versao"] := SettingsWindow.Label("x" left + 14 " y" top + inside " w" wide - 254 " h38", "", "soft")
-    SettingsFields["Procurar"] := SettingsWindow.Button("x" left + wide - 228 " y" top + inside, "", (*) => UpdateFound = "" ? UpdateByHand() : UpdateOpenPage(), false, 220, "soft")
+    SettingsFields["Procurar"] := SettingsWindow.Button("x" left + wide - 228 " y" top + inside, "", (*) => UpdateFound = "" ? UpdateByHand() : ShowSide(SideShown("Versao") ? "" : "Versao"), false, 220, "soft")
     SettingsFields["Procurar"].Visible := UpdateInstalled != ""   ; the source code has no number to compare
-    UpdateShown()
+    return top + 36 + 2 * inside
 }
 
-; A resposta mudou: põe na faixa, se a janela estiver aberta.
+; A coluna da versão nova: o aviso, "Atualizar agora" com o andamento e, logo abaixo, o que mudou desde a instalada.
+AddNews(left, bottom) {
+    x := left + 16, y := SettingsWindow.MarginY + 14
+    line := SettingsWindow.LineHeight(), rows := Max(6, Floor((bottom - 16 - (y + 148 + line)) / line))
+    SettingsFields["Aviso"] := Side(SettingsWindow.Label("x" x " y" y " w318 h40", "", "soft"))
+    SettingsFields["Andamento"] := SettingsWindow.Bar(x, y + 46, 318, 6)
+    SettingsFields["Atualizar"] := Side(SettingsWindow.Button("x" x " y" y + 60, "Atualizar agora", (*) => UpdatePhase = "" ? UpdateNow() : UpdateCancel(), true, 318, "soft"))
+    Side(SettingsWindow.Label("x" x " y" y + 112 " w318", "O que mudou", "soft"))
+    SettingsFields["Mudancas"] := Side(SettingsWindow.Field("xp", 4, 318, "", rows)), SettingsFields["Mudancas"].Opt("+ReadOnly")
+    SettingsFields["Mudancas"].rows := rows, SettingsFields["Mudancas"].OnEvent("Focus", FromTheTop)
+    SettingsSides["Versao"].panel := SettingsWindow.Panel(left, SettingsWindow.MarginY, 350, Max(SettingsWindow.below + 16, bottom) - SettingsWindow.MarginY)
+    SettingsWindow.Raise(SettingsFields["Andamento"])
+
+    ; Tab selects everything, and the text would be shown from its end
+    FromTheTop(control, *) {
+        SendMessage(0xB0, start := Buffer(4), end := Buffer(4), control)   ; EM_GETSEL
+        if !NumGet(start, "uint") && NumGet(end, "uint")
+            SendMessage(0xB1, 0, 0, control), SendMessage(0xB7, 0, 0, control)   ; EM_SETSEL, EM_SCROLLCARET
+    }
+    Side(control) {
+        SettingsSides["Versao"].controls.Push(control)
+        return control
+    }
+}
+
+; A resposta ou o andamento mudou: põe na faixa e na coluna, se a janela estiver aberta.
 UpdateShown() {
     if !SettingsWindow
         return
-    now := "Versão " UpdateInstalled "`n"
-    SettingsFields["Versao"].Text := UpdateInstalled = "" ? "Versão do código-fonte" : UpdateFound != "" ? "Versão " UpdateFound " disponível`nA sua é a " UpdateInstalled "."
-        : now (UpdateState = "asking" ? "Procurando…" : UpdateState = "latest" ? "Você já tem a mais nova." : UpdateState = "failed" ? "Não deu para conferir agora." : "Instalada neste computador.")
-    SettingsFields["Procurar"].Text := UpdateFound = "" ? "Procurar atualização agora" : "Abrir a página da versão"
+    now := "Versão " UpdateInstalled "`n", shown := SideShown("Versao")
+    Put("Versao", UpdateInstalled = "" ? "Versão do código-fonte" : now (UpdateFound != "" ? "A " UpdateFound " está disponível."
+        : UpdateState = "asking" ? "Procurando…" : UpdateState = "latest" ? "Você já tem a mais nova." : UpdateState = "failed" ? "Não deu para conferir agora." : "Instalada neste computador."))
+    Put("Procurar", UpdateFound = "" ? "Procurar atualização agora" : shown ? "Esconder a versão nova" : "Ver a versão nova")
     SettingsFields["Faixa"].line := UpdateFound = "" ? "soft" : "focus"
-    DllCall("InvalidateRect", "ptr", SettingsWindow.Hwnd, "ptr", 0, "int", 1)
+
+    done := UpdatePhase = "baixando" && UpdateJob.size ? Min(1, UpdateJob.got / UpdateJob.size) : UpdatePhase = "esperando" || UpdatePhase = "instalando" ? 1 : 0
+    going := "Versão " (UpdatePhase = "" ? UpdateFound : UpdateJob.version)
+    switch UpdatePhase {
+        case "": Put("Aviso", going " disponível`nA sua é a " UpdateInstalled ".")
+        case "conferindo": Put("Aviso", going "`nPreparando…")
+        case "baixando": Put("Aviso", going "`nBaixando: " Round(100 * done) "% de " StrReplace(Round(UpdateJob.size / 1048576, 1), ".", ",") " MB")
+        case "esperando": Put("Aviso", going " baixada`nEsperando a Central terminar de abrir…")
+        case "instalando": Put("Aviso", "Instalando a versão " UpdateJob.version "`nO " ProductName " fecha e abre de novo sozinho.")
+    }
+    Put("Atualizar", UpdatePhase = "" ? "Atualizar agora" : UpdatePhase = "instalando" ? "Instalando…" : "Cancelar")
+    SettingsFields["Atualizar"].Enabled := UpdatePhase != "instalando"
+    SettingsWindow.Fill(SettingsFields["Andamento"], shown && UpdatePhase != "" ? done : "")
+    if shown {
+        UpdateReadNews()
+        news := UpdateNews.state = "pronto" ? UpdateNews.text : UpdateNews.state = "falhou" ? "Não deu para carregar o que mudou. Você pode atualizar mesmo assim." : "Carregando…"
+        if Put("Mudancas", news) && !SettingsWindow.plain
+            AppWindow.FitBar(SettingsFields["Mudancas"], SettingsFields["Mudancas"].rows)
+    }
+
+    ; Only what changed: a screen reader and the scrolling stay where they were
+    Put(key, text) {
+        control := SettingsFields[key]
+        if StrReplace(control.Text, "`r") == StrReplace(text, "`r")
+            return false
+        control.Text := text
+        return true
+    }
 }
 
 ; A coluna das cores: as das janelas e do holograma, o fundo e, se a pessoa quiser, outra cor só para o holograma.
@@ -167,7 +224,7 @@ SettingsTakeLook() {
 
 SideShown(key) => !SettingsSides[key].panel.HasOwnProp("off")
 
-; key: "Cores", "Avancado" ou "" para nenhuma.
+; key: "Cores", "Avancado", "Versao" ou "" para nenhuma.
 ShowSide(key) {
     for name, side in SettingsSides {
         for control in side.controls
@@ -182,6 +239,9 @@ ShowSide(key) {
     SettingsFields["CorDe"].Text := SettingsLook.apart ? "Cor das janelas" : "Cor das janelas e do holograma"
     SettingsSides["Cores"].panel.at[4] := SettingsLook.apart ? SettingsSides["Cores"].tall : SettingsSides["Cores"].short
     SettingsFields["Avancado"].Text := key = "Avancado" ? "Menos opções" : "Opções avançadas"
+    if key = "Versao"
+        UpdateReadNews(true)
+    UpdateShown()
     if DllCall("IsWindowVisible", "ptr", SettingsWindow.Hwnd)
         SettingsWindow.Show("AutoSize Center")
 }
@@ -199,7 +259,34 @@ CloseSettings(*) {
     SendColor()   ; back to the saved one, if another was being tried
 }
 
-SaveSettings() {
+; O que está na janela, para saber se algo mudou sem ser salvo. As cores são comparadas com as gravadas.
+SettingsNow() {
+    text := ""
+    for key in ["Nome", "Tratamento", "Idioma", "Persona", "Regras", "EnvironmentName", "EnvironmentId"]
+        text .= SettingsFields[key].Text "`n"
+    for key in ["LigarVoz", "Iniciar", "AvisarVersao", "AmbienteOutro"]
+        text .= SettingsFields[key].Value "`n"
+    return text
+}
+
+SettingsChanged() {
+    saved := SavedLook()
+    return !(SettingsNow() == SettingsBefore) || SettingsLook.window != saved.window || SettingsLook.ground != saved.ground || SettingsLook.hologram != saved.hologram
+}
+
+; Antes de atualizar, que fecha o programa. false: a pessoa desistiu, ou falta acertar algo para salvar.
+SettingsSettled() {
+    if !SettingsWindow || !SettingsChanged()
+        return true
+    answer := AskPerson("Salvar antes de atualizar?", "Você mudou respostas em Configurar e ainda não salvou. Para atualizar, o " ProductName " fecha e abre de novo.",
+        [["Salvar e atualizar", "save"], ["Atualizar sem salvar", "drop"], ["Não atualizar", ""]], {owner: SettingsWindow})
+    if answer = "drop"
+        CloseSettings()
+    return answer = "drop" || answer = "save" && SaveSettings(true) = true
+}
+
+; quiet: grava e fecha, sem dizer mais nada. Devolve true se gravou.
+SaveSettings(quiet := false) {
     values := Map(), before := CentralSavedAnswers()
     for key in ["Nome", "Tratamento", "Idioma", "Persona", "EnvironmentName", "EnvironmentId"]
         values[key] := Trim(SettingsFields[key].Text, " `t")
@@ -249,9 +336,11 @@ SaveSettings() {
     MarkProgramItems()
     CloseSettings()
     Log("Configuração gravada")
+    if quiet
+        return true
     UpdateSoon()
     if !first
-        return TrayTip("Pronto. Win+Alt+C abre a sua Central.", ProductName, 1)
+        return (Notify("Pronto. Win+Alt+C abre a sua Central."), true)
     if AskPerson("Tudo pronto", "Para conversar, aperte Win+Alt+C: a sua Central abre no app do Claude. Na primeira vez ela é criada: não mexa no mouse nem no teclado até aparecer o aviso de que ficou pronta.`n`n"
         . "Quer abrir agora?", [["Abrir agora", "Yes"], ["Depois", "No"]]) = "Yes"
         OpenCentral(true)

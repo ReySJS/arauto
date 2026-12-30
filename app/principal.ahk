@@ -9,6 +9,7 @@ Persistent
 global VoiceItem := "Ligar a voz ao abrir a Central", StartItem := "Iniciar com o Windows"
 global ShortcutItem := "Abrir a Central`tWin+Alt+C"
 global HelperHandle := 0       ; process handle while the helper works
+global NotifyAction := 0
 global StartKey := "HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
 
 #Include "produto.ahk"
@@ -20,10 +21,12 @@ global StartKey := "HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
 #Include "janela-pergunta.ahk"
 #Include "janela-configuracao.ahk"
 #Include "atualizacao.ahk"
+#Include "atualizar.ahk"
 
 Hotkey("#!c", OpenCentral)
 Log("Atalho Win+Alt+C ligado")
-UpdateStart()
+OnMessage(0x404, NotifyClicked)
+UpdateResume(), UpdateStart()
 if problem := CentralConfigProblem() {
     Log("Falta configurar: " problem)
     ShowSettings()
@@ -33,7 +36,7 @@ if problem := CentralConfigProblem() {
 ; ============================== BANDEJA ==============================
 
 CopyDiagnosticFromTray(*) {
-    TrayTip(CopyDiagnostic() ? "Diagnóstico copiado. Cole onde quiser enviar." : "Não consegui copiar. Tente de novo.", ProductName, 1)
+    Notify(CopyDiagnostic() ? "Diagnóstico copiado. Cole onde quiser enviar." : "Não consegui copiar. Tente de novo.")
 }
 
 ; Called by BuildTray (holograma.ahk), above the hologram's own items.
@@ -68,12 +71,31 @@ UpdateMenu(version) {
     static item := ""
     if item != ""
         A_TrayMenu.Delete(item)
-    if (item := version = "" ? "" : "Versão " version " disponível…") != ""
-        A_TrayMenu.Insert("1&", item, UpdateOpenPage)
+    if (item := version = "" ? "" : "Atualizar para a versão " version) != ""
+        A_TrayMenu.Insert("1&", item, UpdateNow)
 }
 
 ; Uma vez por versão.
-UpdateTell(version) => TrayTip("Versão " version " disponível. Para baixar, veja em Configurar ou no menu deste ícone.", ProductName, 1)
+UpdateTell(version) => Notify("Versão " version " disponível. Clique aqui para atualizar, ou veja o que mudou em Configurar.", UpdateNow)
+
+; O que a atualização tem a dizer, numa janela. trouble: não deu, e a página da versão é a saída.
+UpdateSay(title, text, trouble := false) {
+    buttons := trouble ? [["Abrir a página", "page"], ["Fechar", ""]] : [["Entendi", ""]]
+    if AskPerson(title, text, buttons, {trouble: trouble, safe: buttons.Length, owner: SettingsWindow}) = "page"
+        UpdateOpenPage()
+}
+
+; Aviso perto do relógio. action: o que o clique nele faz; só o do último aviso vale.
+Notify(text, action := 0, icon := 1) {
+    global NotifyAction := action
+    TrayTip(text, ProductName, icon)
+}
+
+NotifyClicked(wParam, lParam, *) {
+    global NotifyAction
+    if (lParam & 0xFFFF) = 0x405 && action := NotifyAction   ; NIN_BALLOONUSERCLICK
+        NotifyAction := 0, SetTimer(action, -10)
+}
 
 ; ============================== INICIAR COM O WINDOWS ==============================
 ; Só para este usuário, na lista que o próprio Windows mostra em Configurações > Aplicativos > Inicialização.
@@ -99,6 +121,8 @@ OpenCentral(agreed := "", *) {
     global HelperHandle
     if HelperHandle
         return Log("Atalho ignorado: o anterior ainda está trabalhando")
+    if UpdatePhase = "instalando"
+        return Log("Atalho ignorado: o " ProductName " está sendo atualizado")
     if problem := CentralConfigProblem() {
         Log("Falta configurar: " problem)
         return ShowSettings()
@@ -115,6 +139,12 @@ OpenCentral(agreed := "", *) {
     Log("Auxiliar aberto")
     SetTimer(WatchHelper, 300)
 }
+
+; O instalador só troca a cópia que ele mesmo pôs; uma pasta solta (dos zips) a pessoa troca à mão.
+FromInstaller() => A_IsCompiled && FileExist(A_ScriptDir "\unins*.exe") != ""
+
+; A Central está sendo aberta ou criada?
+HelperBusy() => !!HelperHandle
 
 HelperCommand() {
     if A_IsCompiled
@@ -135,5 +165,5 @@ WatchHelper() {
     EndWork(code = 0)   ; it already told so, unless it died
     Log("Auxiliar terminou, código " code)
     if code < 0 || code > 2
-        TrayTip("A parte que abre a Central parou sozinha. Tente o atalho de novo.", ProductName, 2)
+        Notify("A parte que abre a Central parou sozinha. Tente o atalho de novo.", , 2)
 }

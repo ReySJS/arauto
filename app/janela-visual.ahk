@@ -83,6 +83,12 @@ class AppWindow extends Gui {
         return Max(110, width + 36)
     }
 
+    ; Também antes de pôr outros controles.
+    LineHeight() {
+        this.AddText("Hidden xm ym", "x").GetPos(, , , &one), this.AddText("Hidden xm ym", "x`nx").GetPos(, , , &two)
+        return two - one
+    }
+
     ; type: Checkbox ou Radio. on: a cor em volta.
     Mark(type, options, text, on := "back") {
         control := this.Add%type%(options " h24", text)
@@ -135,6 +141,20 @@ class AppWindow extends Gui {
     Panel(x, y, w, h) {
         this.marks.Push(panel := {at: [x, y, w, h], radius: 10, fill: "soft", line: "soft"})
         return panel
+    }
+
+    ; Uma barra de andamento. Só desenho: o número vai escrito ao lado, também para o leitor de tela.
+    Bar(x, y, w, h) => {track: {at: [x, y, w, h], radius: h / 2, fill: "back", line: "rim", off: true}, filled: {at: [x, y, 0, h], radius: h / 2, fill: "main", line: "main", off: true}}
+
+    ; Por cima das áreas já postas.
+    Raise(bar) => this.marks.Push(bar.track, bar.filled)
+
+    ; share: de 0 a 1, ou "" para esconder.
+    Fill(bar, share) {
+        width := share = "" ? 0 : Max(bar.track.at[4], bar.track.at[3] * share), bar.filled.at[3] := width
+        for mark in [bar.track, bar.filled]
+            share = "" ? mark.off := true : mark.DeleteProp("off")
+        this.Refresh(bar.track)
     }
 
     ; Liga ou desliga um campo, com a cor de campo desligado.
