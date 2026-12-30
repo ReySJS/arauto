@@ -5,7 +5,7 @@ Faz de GitHub neste computador, na porta 443. Antes, quem chama precisa: apontar
 127.0.0.1 e confiar no certificado de teste. O workflow faz isso só durante este passo.
 
   python atualizar-de-verdade.py --ahk AutoHotkey64.exe --cert c.pem --chave c.key --exe Arauto --dados <pasta de dados>
-      --app <pasta do programa> --agora <instalador desta versão> --nova <instalador de outra, mais nova> --antiga <instalador da 0.1.4>
+      --app <pasta do programa> --agora <instalador desta versão> --nova <instalador de outra, mais nova> --antiga <instalador da última publicada>
 """
 import argparse, hashlib, http.server, json, os, pathlib, re, ssl, subprocess, sys, threading, time
 
@@ -123,7 +123,7 @@ def main():
     sums = lambda: [hashlib.sha256((a.dados / name).read_bytes()).hexdigest() for name in MINE]
     left = lambda: sorted(x.name for x in (a.dados / "atualizacao").glob("*"))
 
-    def open_and_click():
+    def open_and_click(now=now):
         """Opens the program, waits for it to find the new version and clicks the notice. Returns its process."""
         start(program)
         check(wait(lambda: f"/repos{REPO}/releases/latest" in "".join(asked), 60), "perguntou qual é a última versão")
@@ -143,6 +143,19 @@ def main():
     check(sums() == before, "a configuração ficou igual")
     check(wait(lambda: not left(), 60), "não sobrou nada baixado")
     check([x for x in asked if "/download/" in x] == [f"github.com{REPO}/releases/download/v{new}/{a.nova.name}"], "baixou uma vez, do endereço certo")
+    close()
+
+    print(f"== da {old}, já publicada, para a {new}, pelo aviso")
+    setup(a.antiga)
+    before, asked[:] = configure(), []
+    pid = open_and_click(old)
+    wait(lambda: f"Atualização: pronta, {new}" in told() or "não deu" in told(), 180)
+    if "Não consegui gravar o arquivo" in told():   # up to 0.1.5, reading the news could delete the folder of the download
+        print("a primeira tentativa parou, como a 0.1.5 pode fazer; clicando de novo", flush=True)
+        window("aviso")
+    check(wait(lambda: f"Atualização: pronta, {new}" in told(), 180), "atualizou e abriu de novo")
+    again, version = window()
+    check(again and again != pid and version.startswith(new) and sums() == before, f"o que está aberto é a {new}, com a mesma configuração")
     close()
 
     print("== soma errada")

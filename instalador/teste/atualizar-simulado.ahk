@@ -161,6 +161,9 @@ Novidades() {
     ShowSide("Cores"), Expect("com outra coluna, o botão leva de volta", SettingsFields["Procurar"].Text, "Ver a versão nova")
     CloseSettings(), ShowSettings(), Expect("ao abrir de novo não pergunta outra vez", SettingsFields["Mudancas"].Text, text)
     Expect("não sobrou arquivo", FileExist(UpdateFolder), "")
+    global UpdatePhase := "baixando", UpdateJob := {version: "0.1.6", got: 0, size: 1, worker: 0}, UpdateNews := {version: "", state: "", text: ""}
+    UpdateReadNews(), Wait(() => UpdateNews.state = "pronto"), Expect("lido durante o download: a pasta fica", FileExist(UpdateFolder), "D")
+    UpdatePhase := "", DirDelete(UpdateFolder)
 }
 
 SemNovidades() {

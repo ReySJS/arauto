@@ -43,6 +43,7 @@ for arg in A_Args
     options .= arg " "
 CentralAgreed := !!InStr(options, " novo ")
 global HologramWindow := RegExMatch(options, " aviso=(\d+) ", &notify) ? Integer(notify[1]) : 0
+CentralScreenGuard := HelperOutOfCaptures
 loop
     exitCode := HelperRun(A_Args.Length ? A_Args[1] : "", !!InStr(options, " voz "))
 until exitCode >= 0   ; -1: the person asked to try again
@@ -100,18 +101,34 @@ CentralTellHologram(what, phrase := 0) {
         try PostMessage(0x8011, Map("trabalhando", 1, "pessoa", 2, "pronto", 3, "parou", 4)[what], phrase, , HologramWindow)   ; the number itself: "ahk_id" would not find that hidden window
 }
 
+; Tira o holograma e a faixa da tela lida; se este processo morrer, o principal os põe de volta.
+HelperOutOfCaptures(on) {
+    answer := 0
+    if HologramWindow
+        try answer := SendMessage(0x8012, on, 0, , HologramWindow, , , , 1000)   ; holograma.ahk, HelperReads. 2: it was in the captures until now
+    changed := CentralBanner("ler", on)
+    if on && (answer = 2 || changed)
+        loop 3
+            DllCall("dwmapi\DwmFlush")
+}
+
 ; Faixa no pé da tela enquanto a Central é criada. O clique passa por ela e as leituras de tela não a veem.
-CentralBanner(on) {
+CentralBanner(on, reading := false) {
     static window := 0
+    if on = "ler" {
+        if !window
+            return false
+        window.OutOfCaptures(reading)
+        return true
+    }
     if window
         window.Destroy(), window := 0
     if !on
         return
-    window := AppWindow("", {topmost: true, passive: true, hidden: true})
+    window := AppWindow("", {topmost: true, passive: true})
     window.MarginX := 22, window.MarginY := 10
     window.Font("s12 w400")
     window.AddText(, "Criando a sua Central. Não mexa no mouse nem no teclado até o aviso.")
-    DllCall("SetWindowDisplayAffinity", "ptr", window.Hwnd, "uint", 0x11)   ; WDA_EXCLUDEFROMCAPTURE
     WinSetTransparent(255, window)   ; a layered window, so the click goes through
     MonitorGetWorkArea(, , , , &bottom)
     window.Show("NoActivate xCenter y" bottom - AppWindow.Px(76))

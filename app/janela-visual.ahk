@@ -17,14 +17,13 @@ class AppWindow extends Gui {
     static Token := 0
     static Procedure := 0, Painters := Map()   ; control handle => what paints it
 
-    ; settings, todos opcionais: owner (janela dona), topmost, passive (o clique passa e ela não recebe o foco), hidden (fora das
-    ; capturas de tela)
+    ; settings: owner, topmost, passive (sem clique nem foco), menu (fixa)
     __New(title, settings := {}) {
         this.plain := AppWindow.HighContrast(), this.marks := [], this.fields := [], this.onSoft := Map(), this.behind := 0
         look := SavedLook(), this.colors := WindowColors(look.window, look.ground), this.iconColor := look.hologram
-        this.passive := settings.HasOwnProp("passive"), this.hidden := settings.HasOwnProp("hidden")
+        this.passive := settings.HasOwnProp("passive"), this.hidden := false, this.menu := settings.HasOwnProp("menu")
         super.__New("-Caption -MinimizeBox +0x2000000" (this.plain ? " +Border" : "")   ; 0x2000000: never paints over its controls
-            . (settings.HasOwnProp("topmost") ? " +AlwaysOnTop" : "") (this.passive ? " +ToolWindow +E0x08080020" : "")
+            . (settings.HasOwnProp("topmost") ? " +AlwaysOnTop" : "") (this.passive ? " +ToolWindow +E0x08080020" : "") (this.menu ? " +ToolWindow -DPIScale" : "")
             . (settings.HasOwnProp("owner") && settings.owner ? " +Owner" settings.owner.Hwnd : ""), title)
         this.MarginX := 26, this.MarginY := 22
         if !this.plain
@@ -219,6 +218,13 @@ class AppWindow extends Gui {
             this.Follow()
     }
 
+    ; Fora dos prints, das gravações e das leituras de tela. Um Windows antigo recusa.
+    OutOfCaptures(on) {
+        this.hidden := on
+        for window in this.behind ? [this, this.behind] : [this]
+            DllCall("SetWindowDisplayAffinity", "ptr", window.Hwnd, "uint", on ? 0x11 : 0)   ; WDA_EXCLUDEFROMCAPTURE
+    }
+
     Destroy() {
         AppWindow.OnGone(0, 0, 0, this.Hwnd)
         super.Destroy()
@@ -289,6 +295,9 @@ class AppWindow extends Gui {
         box := Buffer(16), DllCall("GetClientRect", "ptr", hwnd, "ptr", box), colors := window.colors, solid := 0xFF000000
         AppWindow.Fill(hdc, box, colors.back), focused := DllCall("GetFocus", "ptr"), px := A_ScreenDPI / 96
         AppWindow.Paint(hdc, Draw)
+        if window.menu
+            for y in window.rules
+                NumPut("int", window.edge + AppWindow.Px(10), "int", y, "int", window.w - window.edge - AppWindow.Px(10), "int", y + 1, box), AppWindow.Fill(hdc, box, colors.rim)
         for mark in window.marks
             if mark.HasOwnProp("icon")
                 b := window.Box(mark.at), DllCall("DrawIconEx", "ptr", hdc, "int", b[1], "int", b[2], "ptr", LookIcon(window.iconColor, AppWindow.Px(32)), "int", b[3], "int", b[4], "uint", 0, "ptr", 0, "uint", 3)
@@ -313,7 +322,7 @@ class AppWindow extends Gui {
 
     ; Sem barra de título, a janela é arrastada por qualquer parte vazia. Na seta de um campo, o clique abre a lista.
     static OnPress(wParam, lParam, message, hwnd) {
-        if !(window := AppWindow.Open.Get(hwnd, 0))
+        if !(window := AppWindow.Open.Get(hwnd, 0)) || window.menu
             return
         x := lParam & 0xFFFF, y := lParam >> 16 & 0xFFFF
         for field in window.fields
@@ -467,9 +476,9 @@ class AppWindow extends Gui {
     Surround() {
         if !this.behind {
             this.behind := Gui("-Caption +ToolWindow -DPIScale +E0x08080020" (WinGetExStyle(this) & 8 ? " +AlwaysOnTop" : ""))   ; the click goes through it
-            if this.hidden
-                DllCall("SetWindowDisplayAffinity", "ptr", this.behind.Hwnd, "uint", 0x11)   ; WDA_EXCLUDEFROMCAPTURE
             this.behindSize := ""
+            if this.hidden
+                this.OutOfCaptures(true)
         }
         this.Follow()
     }

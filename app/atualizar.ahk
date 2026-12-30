@@ -290,7 +290,8 @@ UpdateReadNews(again := false) {
                 news.text := NewsBetween(FileRead(path, "UTF-8 m262144"), UpdateInstalled, news.version)
         }
         try FileDelete(path)
-        try DirDelete(UpdateFolder)   ; only when empty
+        if UpdatePhase = ""   ; otherwise the installer is about to use the folder
+            try DirDelete(UpdateFolder)   ; only when empty
         news.state := news.text = "" ? "falhou" : "pronto"
         Log("O que mudou: " news.state), UpdateShown()
     }

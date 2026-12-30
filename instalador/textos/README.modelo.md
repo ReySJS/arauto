@@ -29,7 +29,7 @@ Isso vem das instruções que o {NOME} escreve para a Central. São orientaçõe
 
 ## Do seu jeito
 
-Você escolhe como a Central chama você, o idioma, o jeito de falar e regras extras. No holograma, são duas cápsulas, pílula e escotilha, no ícone perto do relógio. São oito cores, para as janelas e para o holograma, juntas ou separadas, e três fundos: branco, creme e grafite. A troca aparece na hora, em Configurar, no botão Cores.
+Você escolhe como a Central chama você, o idioma, o jeito de falar e regras extras. No holograma, são duas cápsulas, pílula e escotilha, em qualquer canto da tela ou onde você soltar. O fundo pode ser transparente: só o da cápsula, ou tudo. São oito cores, para as janelas e para o holograma, juntas ou separadas, e três fundos: branco, creme e grafite. A troca aparece na hora, em Configurar, no botão Cores.
 
 ![Os cinco estados em cada cápsula: repouso, ouvindo, pensando, falando e carregando](docs/estados.png)
 
@@ -49,7 +49,7 @@ Precisa do Windows 10 ou 11 de 64 bits e do app do Claude instalado, com a sua c
 
 ## Usar
 
-Tudo fica no ícone perto do relógio: abrir a Central, configurar, a aparência do holograma e o diagnóstico. Duas opções vêm desligadas: **ligar a voz ao abrir a Central**, que só clica se não houver chamada em andamento, e **iniciar com o Windows**.
+Tudo fica no menu, que abre com o botão direito no holograma ou no ícone perto do relógio: abrir a Central, configurar, a aparência do holograma e o diagnóstico. O clique esquerdo passa pelo holograma e vai para o que está atrás. Para pôr o holograma onde quiser, escolha **Posição** e **Livre: arrastar**. Duas opções vêm desligadas: **ligar a voz ao abrir a Central**, que só clica se não houver chamada em andamento, e **iniciar com o Windows**.
 
 Em "Configurar", **Regras extras** aceita o que mais a sua Central deve saber ou seguir, uma regra por linha. Mudar as respostas vale para a próxima Central criada; a que já existe continua com as instruções que recebeu.
 
@@ -61,18 +61,18 @@ A sua configuração fica só no seu computador, em `%LOCALAPPDATA%\{PASTA}`, e 
 
 A única coisa que ele faz na internet sem você pedir é perguntar ao GitHub qual é a última versão: uma vez por dia, ao abrir ou enquanto estiver aberto, e só depois de configurado. Sem resposta, tenta de novo mais tarde, sem avisar. A pergunta é a mesma para todo mundo e não leva o seu nome, a sua configuração nem a versão que você usa. Como em qualquer acesso à internet, o GitHub vê o seu endereço de internet (IP). Havendo versão nova, ele avisa uma vez e a mostra em "Configurar", com o que mudou, que é lido deste repositório quando você abre essa janela; o instalador só é baixado se você clicar em "Atualizar agora". Antes de instalar, ele confere se o arquivo tem o tamanho e a soma SHA-256 que o GitHub informa. Isso garante que chegou inteiro o arquivo da página da versão, mas não substitui a assinatura digital, que o programa ainda não tem. Para desligar o aviso, desmarque **Avisar quando houver versão nova** em "Configurar": aí ele só pergunta quando você clicar em "Procurar atualização agora".
 
-Por padrão, a cápsula não aparece em prints nem em tela compartilhada. Para mudar, use `HideFromCapture` no topo do `app/holograma.ahk`.
+O holograma aparece em prints, gravações e tela compartilhada. Ele some deles só por um instante, quando o próprio programa precisa ler a tela, para não cobrir um botão. Para escondê-lo, desmarque **Mostrar o holograma** no menu.
 
 ## Problemas
 
 - **Parou no meio:** o aviso diz como terminar pelo próprio app. "Copiar diagnóstico", no aviso e no menu do ícone, junta o que ajuda a entender o problema, sem o seu nome, as suas regras, o ambiente, links ou títulos de sessões.
 - **O app do Claude está em outro idioma:** por enquanto o programa só conhece os botões em português. Ele avisa e mostra como criar a Central pelo app; depois disso, Win+Alt+C a encontra em qualquer idioma.
-- **O holograma não reage à conversa:** veja "Medidores de som" no menu do ícone.
+- **O holograma não reage à conversa:** veja "Medidores de som" no menu.
 - **O Windows bloqueou:** o programa ainda não tem assinatura digital. Não desligue a proteção.
 
 ## Por dentro
 
-São dois processos. O principal (`app/principal.ahk`) tem o ícone, o holograma, a configuração, o atalho de teclado o aviso de versão nova (`app/atualizacao.ahk`) e a atualização (`app/atualizar.ahk`). O auxiliar (`app/auxiliar.ahk`) abre só para mexer no app do Claude, ou para baixar uma versão nova (`app/baixar.ahk`), e fecha em seguida: se ele falhar, o principal continua. Os botões do app são achados e acionados pelo nome, com a UI Automation (`app/acessibilidade.ahk`). Quando um não aparece por aí, vale a imagem, a cor ou a leitura de texto (`app/botoes.ahk`), que também cuida do botão de enviar. Menus e seletores são abertos e lidos pelo `app/lista.ahk`, que confere o que mudou na tela antes de cada ação. A tabela de nomes por idioma está no topo do `acessibilidade.ahk`; hoje só tem português, conferido no app. Para ajudar com outro idioma, use "Copiar diagnóstico": ele traz os nomes dos botões, sem títulos de sessões. O que ainda não foi conferido no app real está marcado no código com `A-CONFIRMAR-NO-APP`.
+São dois processos. O principal (`app/principal.ahk`) tem o ícone, o holograma, a configuração, o atalho de teclado, o aviso de versão nova (`app/atualizacao.ahk`) e a atualização (`app/atualizar.ahk`). O auxiliar (`app/auxiliar.ahk`) abre só para mexer no app do Claude, ou para baixar uma versão nova (`app/baixar.ahk`), e fecha em seguida: se ele falhar, o principal continua. Os botões do app são achados e acionados pelo nome, com a UI Automation (`app/acessibilidade.ahk`). Quando um não aparece por aí, vale a imagem, a cor ou a leitura de texto (`app/botoes.ahk`), que também cuida do botão de enviar. Menus e seletores são abertos e lidos pelo `app/lista.ahk`, que confere o que mudou na tela antes de cada ação. A tabela de nomes por idioma está no topo do `acessibilidade.ahk`; hoje só tem português, conferido no app. Para ajudar com outro idioma, use "Copiar diagnóstico": ele traz os nomes dos botões, sem títulos de sessões. O que ainda não foi conferido no app real está marcado no código com `A-CONFIRMAR-NO-APP`.
 
 O nome do produto está só em `produto.ini`. Para trocá-lo, edite esse arquivo e rode `python instalador/gerar.py --textos`.
 
@@ -80,7 +80,7 @@ O nome do produto está só em `produto.ini`. Para trocá-lo, edite esse arquivo
 
 ### Ideias para depois
 
-Nada disto existe ainda. Abrir a sessão pelo holograma entraria em `app/holograma.ahk`: hoje a janela deixa o clique passar, então ela precisaria de um pequeno trecho clicável, que chamaria o mesmo `OpenCentral()` do atalho. Despertar por voz seria um terceiro processo, separado e desligado por padrão, porque precisaria manter o microfone aberto; ao ouvir a palavra combinada, ele pediria ao principal o mesmo `OpenCentral()`, com a opção de ligar a voz.
+Nada disto existe ainda. Despertar por voz seria um terceiro processo, separado e desligado por padrão, porque precisaria manter o microfone aberto; ao ouvir a palavra combinada, ele pediria ao principal o mesmo `OpenCentral()`, com a opção de ligar a voz.
 
 ## Licença
 

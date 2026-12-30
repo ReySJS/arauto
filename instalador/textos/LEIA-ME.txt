@@ -14,8 +14,8 @@ PRIMEIRA VEZ
 Uma janela pergunta seu nome, como quer ser chamado(a), o idioma e o jeito de
 falar. Só o nome é obrigatório. Em "Regras extras" cabe o que mais a Central
 deve saber ou seguir. Com isso ele monta as instruções da Central, a sessão com
-quem você conversa. Para mudar depois: ícone perto do relógio, botão direito,
-"Configurar"; as mudanças valem para a próxima Central criada.
+quem você conversa. Para mudar depois: botão direito no holograma ou no ícone
+perto do relógio, "Configurar"; as mudanças valem para a próxima Central criada.
 
 A Central nasce no ambiente de nuvem que o app do Claude já usa. Para usar
 outro, escreva o nome dele em "Opções avançadas". Se não der para confirmar que
@@ -25,13 +25,15 @@ Central ficou pronta.
 
 COMO USAR
 Win+Alt+C traz a sua Central para a frente, ou a cria, e mostra o holograma.
-No ícone perto do relógio também ficam:
+No menu, que abre com o botão direito no holograma ou no ícone perto do relógio,
+também ficam:
 - Ligar a voz ao abrir a Central (desligado até você marcar). Ele só clica no
   botão de voz se não houver chamada em andamento.
 - Iniciar com o Windows (desligado até você marcar).
 - Copiar diagnóstico, para pedir ajuda. Ele não leva o seu nome, as suas regras,
   o ambiente, links nem títulos de sessões.
-- A cápsula, a cor, o tamanho e a posição do holograma, e os medidores de som.
+- A cápsula, a cor, o tamanho, a posição e a transparência do holograma, e
+  os medidores de som.
 Em "Configurar…", o botão Cores muda a cor das janelas e do holograma, juntas
 ou separadas, e o fundo das janelas (branco, creme ou grafite). No fim da janela
 ficam a versão instalada e "Procurar atualização agora". Havendo uma nova,
