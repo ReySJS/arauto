@@ -221,7 +221,7 @@ ShowLook() {
     SendColor(SettingsLook.hologram)   ; holograma.ahk
 }
 
-; Uma cor foi escolhida no menu do ícone, e já está gravada.
+; Uma cor foi escolhida no menu, e já está gravada.
 SettingsTakeLook() {
     global SettingsLook
     if SettingsReady
@@ -341,7 +341,6 @@ SaveSettings(quiet := false) {
         return Tell("Não consegui gravar a configuração", err.Message, true)
     if SettingsFields["Iniciar"].Value != StartsWithWindows()
         SetStartWithWindows(SettingsFields["Iniciar"].Value)
-    MarkProgramItems()
     CloseSettings()
     Log("Configuração gravada")
     if quiet

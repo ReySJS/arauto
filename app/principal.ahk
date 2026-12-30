@@ -6,10 +6,9 @@ Persistent
 ; O trabalho do atalho roda no auxiliar.ahk, em outro processo: uma falha lá não fecha este.
 ; Avisos e erros ficam em registro.log, na pasta de dados (%LOCALAPPDATA%\<PastaDados do produto.ini>).
 
-global VoiceItem := "Ligar a voz ao abrir a Central", StartItem := "Iniciar com o Windows"
-global ShortcutItem := "Abrir a Central`tWin+Alt+C"
 global HelperHandle := 0       ; process handle while the helper works
 global NotifyAction := 0
+global UpdateOffered := ""     ; version offered in the menu
 global StartKey := "HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
 
 #Include "produto.ahk"
@@ -17,6 +16,7 @@ global StartKey := "HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
 #Include "diagnostico.ahk"
 #Include "medidor.ahk"
 #Include "passos.ahk"
+#Include "janela-menu.ahk"
 #Include "holograma.ahk"
 #Include "janela-pergunta.ahk"
 #Include "janela-configuracao.ahk"
@@ -39,40 +39,34 @@ CopyDiagnosticFromTray(*) {
     Notify(CopyDiagnostic() ? "Diagnóstico copiado. Cole onde quiser enviar." : "Não consegui copiar. Tente de novo.")
 }
 
-; Called by BuildTray (holograma.ahk), above the hologram's own items.
-AddProgramItems() {
-    A_TrayMenu.Add(ShortcutItem, OpenCentral)
-    A_TrayMenu.Add(VoiceItem, ToggleVoice)
-    A_TrayMenu.Add()
-    A_TrayMenu.Add("Configurar…", ShowSettings)
-    A_TrayMenu.Add(StartItem, ToggleStart)
-    A_TrayMenu.Add("Copiar diagnóstico", CopyDiagnosticFromTray)
-    A_TrayMenu.Add()
-    MarkProgramItems()
+; O menu do programa, onde está o mouse. No ícone, usado pelo teclado, é o ícone que diz onde.
+OpenMenu(fromIcon := false) {
+    StopMoving()
+    DllCall("GetCursorPos", "ptr", point := Buffer(8)), x := NumGet(point, 0, "int"), y := NumGet(point, 4, "int")
+    if fromIcon {
+        icon := Buffer(40, 0), NumPut("uint", 40, icon), NumPut("ptr", A_ScriptHwnd, "uint", 0x404, icon, 8), box := Buffer(16, 0)
+        if !DllCall("shell32\Shell_NotifyIconGetRect", "ptr", icon, "ptr", box) && !DllCall("PtInRect", "ptr", box, "int64", x & 0xFFFFFFFF | y << 32)
+            x := NumGet(box, 0, "int"), y := NumGet(box, 4, "int")
+    }
+    MenuWindow.Popup(ProgramItems(), x, y)
 }
 
-MarkProgramItems() {
-    A_TrayMenu.%CentralOption("LigarVoz") ? "Check" : "Uncheck"%(VoiceItem)
-    A_TrayMenu.%StartsWithWindows() ? "Check" : "Uncheck"%(StartItem)
-}
-
-ToggleVoice(*) {
-    CentralSetOption("LigarVoz", !CentralOption("LigarVoz"))
-    MarkProgramItems()
-}
-
-ToggleStart(*) {
-    SetStartWithWindows(!StartsWithWindows())
-    MarkProgramItems()
+ProgramItems() {
+    items := UpdateOffered = "" ? [] : [{text: "Atualizar para a versão " UpdateOffered, run: UpdateNow}, ""]
+    items.Push({text: "Abrir a Central", hint: "Win+Alt+C", run: OpenCentral},
+        {text: "Ligar a voz ao abrir a Central", run: () => CentralSetOption("LigarVoz", !CentralOption("LigarVoz")), on: CentralOption("LigarVoz")}, "")
+    items.Push(HologramItems()*)   ; holograma.ahk
+    items.Push("", {text: "Configurar…", run: ShowSettings},
+        {text: "Iniciar com o Windows", run: () => SetStartWithWindows(!StartsWithWindows()), on: StartsWithWindows()},
+        {text: "Medidores de som", run: ToggleDiagnostics, on: !!Diag},
+        {text: "Copiar diagnóstico", run: CopyDiagnosticFromTray}, "",
+        {text: "Sair", run: () => ExitApp()})
+    return items
 }
 
 ; O item da versão nova, no alto do menu; "" o tira.
 UpdateMenu(version) {
-    static item := ""
-    if item != ""
-        A_TrayMenu.Delete(item)
-    if (item := version = "" ? "" : "Atualizar para a versão " version) != ""
-        A_TrayMenu.Insert("1&", item, UpdateNow)
+    global UpdateOffered := version
 }
 
 ; Uma vez por versão.
@@ -93,6 +87,10 @@ Notify(text, action := 0, icon := 1) {
 
 NotifyClicked(wParam, lParam, *) {
     global NotifyAction
+    switch lParam & 0xFFFF {
+        case 0x205: return (SetTimer(() => OpenMenu(true), -1), 0)   ; WM_RBUTTONUP on the icon
+        case 0x203: return (SetTimer(ToggleVisible, -1), 0)          ; double click
+    }
     if (lParam & 0xFFFF) = 0x405 && action := NotifyAction   ; NIN_BALLOONUSERCLICK
         NotifyAction := 0, SetTimer(action, -10)
 }
