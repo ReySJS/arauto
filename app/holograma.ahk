@@ -442,8 +442,10 @@ Place() {
 ListenToMouse() {
     HotIf((*) => OverCapsule())
     Hotkey("RButton", (*) => (KeyWait("RButton", "T2"), OpenMenu()))
-    HotIf((*) => Moving && OverCapsule())
-    Hotkey("LButton", DragCapsule), Hotkey("LButton Up", (*) => DragEnded())
+    HotIf(HoldsLeft)
+    Hotkey("LButton", DragCapsule)
+    HotIf((*) => HoldsLeft("?"))
+    Hotkey("LButton Up", (*) => DragEnded())
     HotIf((*) => Moving)
     for key, step in Map("Left", [-10, 0], "Right", [10, 0], "Up", [0, -10], "Down", [0, 10])
         Hotkey(key, ((x, y, *) => MoveCapsule(Moving.x += x, Moving.y += y)).Bind(step*))
@@ -472,7 +474,13 @@ OverCapsule() {
 ; Vale para as duas: a escotilha é uma pílula tão larga quanto alta. x, y: a partir do canto dela.
 InsideCapsule(x, y, w, h) => (x - Max(h / 2, Min(x, w - h / 2))) ** 2 + (y - h / 2) ** 2 <= (h / 2) ** 2
 
-; Posição livre: até soltar, o botão esquerdo arrasta o holograma e as setas o movem.
+; Na posição livre, o esquerdo sobre o desenho é do holograma. "?": o último aperto foi dele?
+HoldsLeft(asked, *) {
+    static held := false
+    return asked = "?" ? held : held := (Moving || Corner = "free") && OverCapsule()
+}
+
+; Escolher a posição livre no menu: até soltar, as setas também movem o holograma.
 StartMoving() {
     global Moving
     StopMoving()
@@ -515,18 +523,29 @@ DragEnded(ended := true) {
     return ended = "?" ? done : done := ended
 }
 
+; Na posição livre, o clique que não vira arrasto é devolvido ao que está atrás.
 DragCapsule(*) {
-    DragEnded(false), byHand := GetKeyState("LButton", "P")
-    DllCall("GetCursorPos", "ptr", from := Buffer(8)), WinGetPos(&x, &y, , , Win), moved := false
-    while Moving && !DragEnded("?") && (!byHand || GetKeyState("LButton", "P")) {
+    global Moving
+    DragEnded(false), byHand := GetKeyState("LButton", "P"), guided := !!Moving, moved := false, start := A_TickCount
+    DllCall("GetCursorPos", "ptr", from := Buffer(8)), WinGetPos(&x, &y, , , Win)
+    while !DragEnded("?") && (byHand ? GetKeyState("LButton", "P") : A_TickCount - start < 60000) {
         DllCall("GetCursorPos", "ptr", now := Buffer(8))
         dx := NumGet(now, 0, "int") - NumGet(from, 0, "int"), dy := NumGet(now, 4, "int") - NumGet(from, 4, "int")
-        if moved := moved || Abs(dx) + Abs(dy) > 4
+        if !moved && Abs(dx) + Abs(dy) > AppWindow.Px(4) {
+            moved := true
+            if !guided
+                Moving := {x: x, y: y, hint: 0}
+        }
+        if (guided || moved) && !Moving   ; given up: Esc, the menu or the shortcut
+            return
+        if moved
             MoveCapsule(Moving.x := x + dx, Moving.y := y + dy)
         Sleep(10)
     }
-    if moved && Moving
+    if moved
         DropCapsule()
+    else if !guided
+        SendEvent("{Click}")
 }
 
 ; Fica onde está, ou no ponto visível mais perto.

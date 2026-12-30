@@ -49,7 +49,7 @@ Precisa do Windows 10 ou 11 de 64 bits e do app do Claude instalado, com a sua c
 
 ## Usar
 
-Tudo fica no menu, que abre com o botão direito no holograma ou no ícone perto do relógio: abrir a Central, configurar, a aparência do holograma e o diagnóstico. O clique esquerdo passa pelo holograma e vai para o que está atrás. Para pôr o holograma onde quiser, escolha **Posição** e **Livre: arrastar**. Duas opções vêm desligadas: **ligar a voz ao abrir a Central**, que só clica se não houver chamada em andamento, e **iniciar com o Windows**.
+Tudo fica no menu, que abre com o botão direito no holograma ou no ícone perto do relógio: abrir a Central, configurar, a aparência do holograma e o diagnóstico. O clique esquerdo passa pelo holograma e vai para o que está atrás. Para pôr o holograma onde quiser, escolha **Posição** e **Livre: arrastar**; a partir daí, é só arrastar quando quiser. Duas opções vêm desligadas: **ligar a voz ao abrir a Central**, que só clica se não houver chamada em andamento, e **iniciar com o Windows**.
 
 Em "Configurar", **Regras extras** aceita o que mais a sua Central deve saber ou seguir, uma regra por linha. Mudar as respostas vale para a próxima Central criada; a que já existe continua com as instruções que recebeu.
 

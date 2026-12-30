@@ -1,11 +1,16 @@
 ﻿#Requires AutoHotkey v2.0 64-bit
 
-; Confere o holograma e o menu com o programa inteiro aberto. Argumento: a pasta das fotos.
+; Confere o holograma e o menu com o programa inteiro aberto. Argumentos: a pasta das fotos e "reaberto",
+; usado por ele mesmo para conferir a posição livre depois de fechar e abrir.
 
 #Warn All, Off
-EnvSet("LOCALAPPDATA", A_Temp "\teste-holograma-" ProcessExist())
-DirCreate(EnvGet("LOCALAPPDATA"))
-Prepare()
+global Reopened := A_Args.Length > 1 && A_Args[2] = "reaberto"
+if !Reopened {
+    EnvSet("LOCALAPPDATA", A_Temp "\teste-holograma-" ProcessExist())
+    try DirDelete(EnvGet("LOCALAPPDATA"), true)
+    DirCreate(EnvGet("LOCALAPPDATA"))
+    Prepare()
+}
 #Include "principal.ahk"
 OnError(LogUnexpected, 0), OnError(TestUnexpected)
 global Bad := 0, Clicks := 0
@@ -13,13 +18,19 @@ CoordMode("Mouse", "Screen"), CoordMode("Pixel", "Screen")
 InWine := !!DllCall("GetProcAddress", "ptr", DllCall("GetModuleHandle", "str", "ntdll", "ptr"), "astr", "wine_get_version", "ptr")
 if InWine   ; no WebView2 there: the window alone is enough
     SetTimer(StartWebView, 0), SetTimer(CheckStarted, 0)
-SetTimer(() => (Note("FALHOU: o teste não terminou"), ExitApp(3)), InWine ? -40000 : -100000)
+SetTimer(() => (Note("FALHOU: o teste não terminou"), ExitApp(3)), InWine ? -40000 : Reopened ? -60000 : -170000)
 if !InWine
     Expect("o desenho abriu", WaitUntil(() => Ready && OutlineSeen, 40000), true)
-CheckPlaces()
-if !InWine
-    CheckCaptures(), CheckGlass(), CheckMouse()
-CheckMenu()
+if Reopened
+    CheckReopened()
+else {
+    CheckPlaces()
+    if !InWine
+        CheckCaptures(), CheckGlass(), CheckMouse()
+    CheckMenu()
+    if !InWine
+        Reopen()
+}
 Note(Bad ? "falhas: " Bad : "tudo certo")
 ExitApp(Bad ? 1 : 0)
 
@@ -33,7 +44,7 @@ Prepare() {
     FileAppend("Instruções de teste.", folder "\prompt.txt", "UTF-8-RAW")
 }
 
-Note(text) => FileAppend(text "`n", "*", "UTF-8")
+Note(text) => FileAppend(text "`n", Reopened ? A_ScriptDir "\reaberto.txt" : "*", "UTF-8")
 Expect(what, got, wanted) {
     global Bad += got != wanted
     Note(got = wanted ? "ok: " what : "FALHOU: " what ": veio [" got "], esperava [" wanted "]")
@@ -127,28 +138,54 @@ CheckMouse() {
     Expect("o menu fica em uso", WaitUntil(() => MenuWindow.Chain.Length && WinActive(MenuWindow.Chain[1].Hwnd)), true)
     PushMouse(2, s.x - 280, s.y - 280), Expect("clique fora: fecha", WaitUntil(() => !MenuWindow.Chain.Length), true)
 
+    Drag(-60, -60), Expect("num canto, não arrasta", Spot().x "," Spot().y " " Corner, s.x "," s.y " bottom-right")
     StartMoving(), Sleep(200), was := Clicks
-    ; From a timer: while the capsule is dragged, whoever pressed the button waits
-    steps := 0, SetTimer(DragStep, 25)
-    Expect("arrastado, fica onde foi solto", WaitUntil(() => steps > 14 && !Moving) " " Corner, "1 free"), now := Spot()
+    Drag(-200, -150), Expect("arrastado, fica onde foi solto", (!Moving) " " Corner, "1 free"), now := Spot()
     Expect("no ponto certo", Abs(now.x - s.x + 200) < 4 && Abs(now.y - s.y + 150) < 4, true)
+    CheckAgain("arrastado de novo, sem o menu", 60, 40), CheckAgain("e mais uma vez", -80, -30)
     Expect("arrastar não clica no que está atrás", Clicks, was)
+    now := Spot(), Drag(0, 0), Expect("na livre, o clique curto atravessa", WaitUntil(() => Clicks = was + 1), true)
+    Drag(0, 0), Expect("e outro logo depois também", WaitUntil(() => Clicks = was + 2), true)
+    Expect("sem sair do lugar", Spot().x "," Spot().y, now.x "," now.y)
+    PushMouse(8, now.cx, now.cy), Expect("na livre, o direito abre o menu", WaitUntil(() => MenuWindow.Chain.Length = 1), true), MenuWindow.Dismiss()
     StartMoving(), Press(0x25), Press(0x26), Sleep(100), mid := Spot(), Expect("setas movem", mid.x - now.x "," mid.y - now.y, "-10,-10")
     Press(0x1B), Expect("Esc desiste", WaitUntil(() => !Moving) " " (Spot().x - now.x), "1 0")
     StartMoving(), Press(0x27), Press(0x0D), Expect("Enter confirma", WaitUntil(() => !Moving) " " (Spot().x - now.x), "1 10")
     behind.Destroy(), ChooseCorner("bottom-right"), Sleep(300)
 
-    DragStep() {
-        steps += 1, moves := Max(0, Min(steps - 3, 10))
-        DllCall("SetCursorPos", "int", s.cx - 20 * moves, "int", s.cy - 15 * moves)
-        if steps = 2 || steps = 15
-            MouseButton(steps = 2 ? 2 : 4), steps = 15 && SetTimer(DragStep, 0)
-    }
     Counted(wParam, lParam, message, hwnd) {
         global Clicks
         if hwnd = back
             Clicks += 1
     }
+}
+CheckAgain(what, right, down) {
+    was := Spot(), Drag(right, down), now := Spot()
+    Expect(what, Abs(now.x - was.x - right) < 4 && Abs(now.y - was.y - down) < 4 && !Moving, true)
+}
+; Pelo relógio: enquanto o holograma é arrastado, quem apertou o botão espera.
+Drag(right, down) {
+    s := Spot(), steps := 0, SetTimer(DragStep, 25), WaitUntil(() => steps > 14, 5000), Sleep(300)
+
+    DragStep() {
+        steps += 1, part := Max(0, Min(steps - 3, 10)) / 10
+        DllCall("SetCursorPos", "int", s.cx + Round(right * part), "int", s.cy + Round(down * part))
+        if steps = 2 || steps = 15
+            MouseButton(steps = 2 ? 2 : 4), steps = 15 && SetTimer(DragStep, 0)
+    }
+}
+
+; Outro nome de arquivo, porque o programa só deixa um dele aberto por vez.
+Reopen() {
+    StartMoving(), Drag(-150, -120), last := Spot(), ToggleVisible(), again := A_ScriptDir "\holograma-reaberto.ahk"
+    FileCopy(A_ScriptFullPath, again, true), EnvSet("ULTIMO_LUGAR", last.x "," last.y)
+    code := RunWait('"' A_AhkPath '" /ErrorStdOut=UTF-8 "' again '" "' (A_Args.Length ? A_Args[1] : "") '" reaberto')
+    try Note(FileRead(A_ScriptDir "\reaberto.txt", "UTF-8"))
+    Expect("fechado e aberto de novo", code, 0), ToggleVisible(), ChooseCorner("bottom-right")
+}
+CheckReopened() {
+    Expect("reaberto: no mesmo lugar", Corner " " Spot().x "," Spot().y, "free " EnvGet("ULTIMO_LUGAR"))
+    CheckAgain("reaberto: arrasta sem o menu", -70, -50), CheckAgain("reaberto: e de novo", 50, 30)
 }
 OverAt(x, y) => (DllCall("SetCursorPos", "int", x, "int", y), Sleep(80), OverCapsule())
 MouseButton(event) => DllCall("mouse_event", "uint", event, "int", 0, "int", 0, "uint", 0, "uptr", 0)

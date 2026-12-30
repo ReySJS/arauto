@@ -196,7 +196,7 @@ jobs:
           $fotos = (New-Item _fotos/holograma -ItemType Directory -Force).FullName
           $p = Start-Process _ahk2/AutoHotkey64.exe "/ErrorStdOut=UTF-8 `"$pasta\holograma-e-menu.ahk`" `"$fotos`"" -PassThru -RedirectStandardOutput "$pasta\saida.txt"
           $null = $p.Handle   # sem isto o ExitCode pode vir vazio
-          $fim = $p.WaitForExit(120000)
+          $fim = $p.WaitForExit(200000)
           if (-not $fim) { $p.Kill() }
           Get-Content "$pasta\saida.txt" -Encoding utf8
           if (-not $fim -or $p.ExitCode) { throw 'O holograma ou o menu falhou' }
