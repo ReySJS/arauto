@@ -10,7 +10,7 @@ O programa mostra estes pontos em "Configurar…" quando há versão nova, e a p
 - Dá para acompanhar e cancelar o download. Se algo falhar, a versão que você tinha continua funcionando.
 - O que mudou em cada versão também fica na página dela.
 
-## 0.1.4
+## 0.1.4 - 2026-12-30
 - A Central volta a ser criada no ambiente que você escreveu em Configurar: o Arauto agora o procura na lista "Ambientes" do app do Claude.
 - As instruções só são enviadas quando a tela mostra o destino certo. Na dúvida, o Arauto pergunta ou para e explica.
 - Aviso de versão nova, uma vez por versão, com "Procurar atualização agora" em Configurar. Dá para desligar.
