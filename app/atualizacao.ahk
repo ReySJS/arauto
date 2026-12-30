@@ -62,6 +62,7 @@ UpdateAnswered(status, text) {
 
 ; Pergunta ao GitHub sem esperar: depois chama done(status, texto); status 0 é resposta nenhuma. Com stop, ninguém é chamado.
 WebAsk(address, done) {
+    static wine := DllCall("GetProcAddress", "ptr", DllCall("GetModuleHandle", "str", "ntdll", "ptr"), "astr", "wine_get_version", "ptr")
     ask := {stop: false}, request := 0, limit := A_TickCount + 10000
     try {
         request := ComObject("WinHttp.WinHttpRequest.5.1")
@@ -79,10 +80,10 @@ WebAsk(address, done) {
         status := 0, text := ""
         try {
             if request && !ask.stop {
-                if request.WaitForResponse(0)
+                if request.WaitForResponse(0)   ; the whole answer. Status alone is there before the text
                     status := request.Status
-                else
-                    try status := request.Status   ; an error while there is no answer; under Wine only this tells
+                else if wine                    ; there it never says so: compare the size
+                    try status := StrPut(request.ResponseText, "UTF-8") > Integer(request.GetResponseHeader("Content-Length")) ? request.Status : 0
                 if !status && A_TickCount < limit
                     return
             }

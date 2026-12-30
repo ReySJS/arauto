@@ -51,7 +51,7 @@ Answer(title, button) {
 Falha(name) {
     why := Map("SomaErrada", "não é igual ao da página", "Cortado", "não é igual ao da página", "Queda", "parou no meio", "Grande", "maior do que devia", "Recusado", "não entregou"
         , "SemSoma", "não diz o tamanho e a soma", "OutroArquivo", "não diz o tamanho e a soma", "Rascunho", "não diz o tamanho e a soma", "SemDetalhes", "código 404", "SemDisco", "Não consegui gravar"
-        , "InstaladorFalha", "O instalador parou antes de terminar", "NaoAbre", "O Windows não deixou abrir o instalador")
+        , "InstaladorFalha", "O instalador parou antes de terminar", "Devagar", "O instalador parou antes de terminar", "NaoAbre", "O Windows não deixou abrir o instalador")
     if name = "SemDisco"
         FileAppend("no lugar da pasta", UpdateFolder)
     ShowSettings(), Expect("antes", Notice(), "Versão 0.1.6 disponível / A sua é a 0.1.4.")
@@ -131,7 +131,7 @@ NaoSalvo() {
 Ocupada() {
     global Busy := true
     ShowSettings(), Click("Atualizar"), Expect("não começa", UpdatePhase, ""), Expect("e diz por quê", !!InStr(Last(), "A Central está sendo aberta ou criada"), true)
-    Busy := false, Click("Atualizar"), Wait(() => UpdatePhase = "baixando"), Busy := true
+    Busy := () => UpdatePhase != "", Click("Atualizar")   ; busy as soon as the update has started, however fast it goes
     Expect("baixado, espera a Central", Wait(() => UpdatePhase = "esperando"), true), Sleep(1500)
     Expect("continua esperando", UpdatePhase, "esperando"), Expect("e diz isso", !!InStr(Notice(), "Esperando a Central"), true), Expect("sem abrir o instalador", UpdateJob.worker, 0)
     Busy := false, Expect("depois abre", Wait(() => Said.Length = 2), true), Expect("o instalador de mentira", !!InStr(Last(), "O instalador parou"), true)

@@ -10,6 +10,7 @@ O programa mostra estes pontos em "Configurar…" quando há versão nova, e a p
 - Dá para acompanhar e cancelar o download. Se algo falhar, a versão que você tinha continua funcionando.
 - O que mudou em cada versão também fica na página dela.
 - O Arauto reconhece o ambiente que já veio escolhido na sessão nova e lê os nomes compridos da lista "Ambientes", em que a 0.1.4 parava.
+- Com internet lenta, a procura por versão nova espera a resposta inteira do GitHub.
 
 ## 0.1.4 - 2026-12-30
 - O Arauto passa a procurar na lista "Ambientes" do app do Claude o ambiente que você escreveu em Configurar.

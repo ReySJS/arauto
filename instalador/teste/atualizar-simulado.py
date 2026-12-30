@@ -23,21 +23,26 @@ CHANGES = """# Mudanças
 - Ponto velho.
 """
 PARTS = ["Textos", "Novidades", "SemNovidades", "NaoSalvo", "Ocupada", "Trava", "Retomar", "Cancelar", "Montando", "SomaErrada", "Cortado", "Queda", "Grande", "Recusado", "SemSoma", "OutroArquivo", "Rascunho",
-         "SemDetalhes", "SemDisco", "InstaladorFalha", "NaoAbre"]
+         "SemDetalhes", "SemDisco", "InstaladorFalha", "Devagar", "NaoAbre"]
 
 
 def answers(part, fake, asked):
     big = bytes(range(256)) * 8192     # 2 MB
-    file = fake if part in ("Ocupada", "InstaladorFalha") else big
+    file = fake if part in ("Ocupada", "InstaladorFalha", "Devagar") else big
     digest = "sha256:" + hashlib.sha256(file if part not in ("SomaErrada", "NaoSalvo", "SemNovidades") else b"outro").hexdigest()
 
     def answer(h):
         asked.append((h.path, dict(h.headers)))
 
-        def send(body, status=200, size=None, slow=False):
+        def send(body, status=200, size=None, slow=False, late=0):
             h.send_response(status)
             h.send_header("Content-Length", str(len(body) if size is None else size))
             h.end_headers()
+            if late:     # the start of the answer comes well before the rest
+                h.wfile.write(body[:20])
+                h.wfile.flush()
+                time.sleep(late)
+                body = body[20:]
             for at in range(0, len(body), 20000 if slow else 1 << 20):
                 h.wfile.write(body[at:at + (20000 if slow else 1 << 20)])
                 if slow:
@@ -51,7 +56,7 @@ def answers(part, fake, asked):
                 if part == "OutroArquivo":
                     asset["name"] = "Outro-0.1.6-instalador.exe"
                 release = {"tag_name": "v0.1.6", "draft": part == "Rascunho", "prerelease": False, "body": CHANGES + '"digest": "sha256:0"', "assets": [asset]}
-                send(json.dumps(release, indent=1).encode(), 404 if part == "SemDetalhes" else 200)
+                send(json.dumps(release, indent=1).encode(), 404 if part == "SemDetalhes" else 200, late=2 if part == "Devagar" else 0)
             elif h.path == "/instalador/v0.1.6/" + NAME:
                 if part == "Cortado":
                     send(file[:-1000])

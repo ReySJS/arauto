@@ -31,7 +31,7 @@ global Told := [], Said := [], Noted := [], Busy := false, InMenu := "", Bad := 
 UpdateTell(version) => Told.Push(version)
 UpdateSay(title, text, trouble := false) => Said.Push(title ". " text)
 Notify(text, action := 0, icon := 1) => Noted.Push(text)
-HelperBusy() => Busy
+HelperBusy() => Busy is Func ? Busy() : Busy
 FromInstaller() => true
 ; Quem baixa nos testes: o mesmo código, com os endereços deste computador
 HelperCommand() => '"' A_AhkPath '" /ErrorStdOut=UTF-8 "' A_ScriptDir '\baixador.ahk"'
