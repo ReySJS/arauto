@@ -4,7 +4,7 @@ A versão mais nova vem primeiro. Os números seguem o [SemVer](https://semver.o
 
 O programa mostra estes pontos em "Configurar…" quando há versão nova, e a página de cada versão também os traz. Formato: `## 1.2.3 - 2026-12-31` e uma linha `- ponto` para cada mudança; sem a data, a versão não foi publicada.
 
-## 0.1.6
+## 0.1.6 - 2026-12-30
 - O holograma aparece em prints e gravações de tela.
 - Posição livre: arraste o holograma para onde quiser, em qualquer monitor, e ele lembra o lugar. Se a tela mudar, ele volta para a parte visível.
 - Transparência do holograma, à escolha: nenhuma, só o fundo ou tudo.
