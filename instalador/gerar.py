@@ -5,6 +5,7 @@
                   [--ahk1 AutoHotkeyU64.exe --ahk2exe Ahk2Exe.ahk] [--iscc ISCC.exe --ahk-fonte v2.0.0.zip]
   python gerar.py --textos       refaz README.md e LICENSE com o nome do produto.ini
   python gerar.py --conferir     falha se README.md ou LICENSE estiverem com outro nome, ou se o CHANGELOG.md sair do formato
+  python gerar.py --mudancas PASTA   só escreve o que mudou em cada versão, em PASTA/<versão>.md, para a página dela
 
 Sem opções extras sai só o zip portátil (.ahk, precisa do AutoHotkey v2 instalado).
   --ahk2                 também o zip completo, com o AutoHotkey oficial sem modificação
@@ -82,6 +83,12 @@ def changes():
     return found
 
 
+def write_changes(folder):
+    folder.mkdir(parents=True, exist_ok=True)
+    for version, points in changes().items():
+        (folder / f"{version}.md").write_text("".join(f"- {point}\n" for point in points), "utf-8", newline="\n")
+
+
 def stage_script(source, target, title, exe, version):
     """Copy of a script with the compiler's instructions: icon, names and version of the .exe."""
     text = source.read_text("utf-8-sig")
@@ -152,6 +159,7 @@ def main():
     p.add_argument("--textos", action="store_true")
     p.add_argument("--conferir", action="store_true")
     p.add_argument("--com-mudancas", action="store_true")
+    p.add_argument("--mudancas", type=pathlib.Path)
     p.add_argument("--saida", type=pathlib.Path, default=ROOT / "saida")
     p.add_argument("--produto", type=pathlib.Path, default=ROOT / "produto.ini", help="outro arquivo de definição, para testar um nome")
     for tool in ("ahk2", "ahk1", "ahk2exe", "iscc", "ahk-fonte"):
@@ -167,8 +175,10 @@ def main():
         if old:
             sys.exit(f"Desatualizado: {', '.join(old)}. Rode: python instalador/gerar.py --textos")
         changes()
+    if a.mudancas:
+        write_changes(a.mudancas)
     if not a.versao:
-        if a.textos or a.conferir:
+        if a.textos or a.conferir or a.mudancas:
             return
         sys.exit("Falta --versao")
 
@@ -244,9 +254,7 @@ def main():
                 sys.exit("O Inno Setup falhou")
 
     if points:
-        (out / "mudancas").mkdir()
-        for version, points in changes().items():
-            (out / "mudancas" / f"{version}.md").write_text("".join(f"- {point}\n" for point in points), "utf-8", newline="\n")
+        write_changes(out / "mudancas")
     lines = [f"{hashlib.sha256((out / f).read_bytes()).hexdigest()}  {f}\n" for f in made]
     (out / "SHA256SUMS.txt").write_text("".join(lines), "ascii", newline="\n")
     print("".join(lines), end="")

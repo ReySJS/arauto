@@ -1,0 +1,41 @@
+name: Páginas das versões
+
+# A descrição de cada versão publicada é só o que está na seção dela no CHANGELOG.md. Arquivos, título e tag não mudam.
+on:
+  push:
+    branches: ["main"]
+    paths: ["CHANGELOG.md", ".github/workflows/paginas.yml"]
+
+permissions: {}
+
+concurrency: paginas
+
+jobs:
+  igualar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Igualar a descrição de cada versão ao CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          python3 instalador/gerar.py --mudancas mudancas
+          publicadas=$(gh release list --limit 1000 --json tagName --jq '.[].tagName')
+          ultima=$(gh release view --json tagName --jq .tagName)
+          for arquivo in mudancas/*.md; do
+            tag="v$(basename "$arquivo" .md)"
+            if ! grep -qxF "$tag" <<< "$publicadas"; then echo "$tag: não publicada"; continue; fi
+            agora=$(gh release view "$tag" --json body --jq .body | tr -d '\r')
+            if [ "$agora" = "$(cat "$arquivo")" ]; then echo "$tag: já estava igual"; continue; fi
+            # Sem dizer qual é a mais nova, a edição poderia trocá-la
+            if [ "$tag" = "$ultima" ]; then nova=true; else nova=false; fi
+            gh release edit "$tag" --notes-file "$arquivo" --latest="$nova"
+          done
+          depois=$(gh release view --json tagName --jq .tagName)
+          if [ "$depois" != "$ultima" ]; then echo "A mais nova era a $ultima e virou a $depois"; exit 1; fi

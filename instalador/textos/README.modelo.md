@@ -37,7 +37,7 @@ Você escolhe como a Central chama você, o idioma, o jeito de falar e regras ex
 
 ## Instalar
 
-1. Baixe o instalador na [página de versões](../../releases/latest) e abra. Ele ainda não tem assinatura digital, então o Windows pode avisar.
+1. Na [página de versões](../../releases/latest), baixe o arquivo que termina em `-instalador.exe` e abra. Ele ainda não tem assinatura digital, então o Windows pode avisar.
 2. Responda às perguntas: seu nome, o idioma e o jeito de falar. Só o nome é obrigatório.
 3. Aperte **Win+Alt+C** e converse. Na primeira vez a Central é criada: não mexa no mouse nem no teclado até aparecer o aviso. Essa criação automática ainda é nova: se ela parar, o aviso mostra como terminar pelo próprio app.
 
@@ -45,7 +45,7 @@ Você escolhe como a Central chama você, o idioma, o jeito de falar e regras ex
 
 *A janela de configuração, com dados de exemplo. A imagem foi feita fora do Windows: fonte e bordas mudam um pouco.*
 
-Precisa do Windows 10 ou 11 de 64 bits e do app do Claude instalado, com a sua conta e o Claude Code na nuvem. O programa avisa quando há versão nova e, com um clique em "Atualizar agora", baixa, confere, instala por cima e abre de novo; a configuração fica. Também dá para instalar por cima à mão. O que mudou em cada versão está no [CHANGELOG](CHANGELOG.md).
+Precisa do Windows 10 ou 11 de 64 bits e do app do Claude instalado, com a sua conta e o Claude Code na nuvem. O programa avisa quando há versão nova e, com um clique em "Atualizar agora", baixa, confere, instala por cima e abre de novo; a configuração fica. Também dá para instalar por cima à mão. O `AutoHotkey-…-codigo-fonte.zip` da página é o código-fonte do AutoHotkey, que vai dentro do programa e cuja licença pede isso; você não precisa dele. O que mudou em cada versão está no [CHANGELOG](CHANGELOG.md).
 
 ## Usar
 
@@ -76,7 +76,7 @@ São dois processos. O principal (`app/principal.ahk`) tem o ícone, o holograma
 
 O nome do produto está só em `produto.ini`. Para trocá-lo, edite esse arquivo e rode `python instalador/gerar.py --textos`.
 
-`instalador/gerar.py` monta os pacotes: o instalador e dois zips para quem mexe no código, que ficam só na página da execução no Actions. O workflow em `.github/workflows/` faz isso no Windows, testa a instalação, o aviso de versão nova e a atualização, inclusive as que dão errado, e, ao receber uma tag `v1.2.3`, publica a versão com o que está na seção dela no `CHANGELOG.md`, que é obrigatória. Na página ficam só o instalador e o código-fonte do AutoHotkey que vai dentro dele.
+`instalador/gerar.py` monta os pacotes: o instalador e dois zips para quem mexe no código, que ficam só na página da execução no Actions. O workflow em `.github/workflows/` faz isso no Windows, testa a instalação, o aviso de versão nova e a atualização, inclusive as que dão errado, e, ao receber uma tag `v1.2.3`, publica a versão com o instalador e o código-fonte do AutoHotkey. A descrição dela é só a seção da versão no `CHANGELOG.md`, que é obrigatória; se o arquivo mudar na `main`, as páginas já publicadas são corrigidas.
 
 ### Ideias para depois
 
