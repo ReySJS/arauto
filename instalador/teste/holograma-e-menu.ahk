@@ -44,6 +44,9 @@ CheckPlaces() {
     Expect("só a esfera: centro e canto", InsideCapsule(28, 28, 56, 56) "" InsideCapsule(4, 4, 56, 56), "10")
     c := HologramChoices(), Expect("arquivo antigo: o desconhecido vira o de fábrica", c.place " " c.words c.voice " " c.body " " c.border c.see " " c.size, "bottom-right 11 none 00 normal")
     c := HologramFactory(), Expect("de fábrica", c.place " " c.words c.voice " " c.body " " c.border c.see " " c.size, "taskbar 11 none 00 normal")
+    ; The drawing that was still opening is refused when the program closes: no message may hold it
+    global Closing := true
+    OnController(0x80004004, 0), Closing := false, Expect("fechar durante a abertura não vira erro", Broken, false)
     far := SpotIn(5000, -300, 164, 56, 0, 0, 1920, 1040), Expect("fora da tela vira a borda", far.x = 1 && far.y = 0, true)
     MonitorGetWorkArea(MonitorGetPrimary(), &left, &top, &right, &bottom)
     global FreeSpot

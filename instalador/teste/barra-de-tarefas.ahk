@@ -144,10 +144,10 @@ CheckBar() {
     }
     ; Encostado no que vem depois dele, à direita, ou antes, à esquerda
     CheckSide(what, side) {
-        Sleep(900), CheckPlace(what), Expect(what ": o lado", BarSide, side), spot := Spot(), near := 9999
+        Sleep(900), CheckPlace(what), Expect(what ": o lado", BarSide, side), mine := Spot(), near := 9999
         box := Spot(BarWindow()), blocks := BarBlocks(BarWindow()), blocks.Push([box.x - 1, box.x], [box.x + box.w, box.x + box.w + 1])
         for block in blocks
-            if (away := side = "right" ? block[1] - (spot.x + spot.w - EdgePad) : spot.x + EdgePad - block[2]) >= 0
+            if (away := side = "right" ? block[1] - (mine.x + mine.w - EdgePad) : mine.x + EdgePad - block[2]) >= 0
                 near := Min(near, away)
         Expect(what ": encostado", near, Round(BarGap * BarRead().scale))
     }

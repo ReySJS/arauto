@@ -102,7 +102,7 @@ AddVisualPage(left, right, top) {
     x := left, y := top
     Group("Local do holograma", 1), Choose("where", SettingsWheres, [[0, 0, 152], [152, 0, 184]]), End()
     Group("Posicionamento", 2), Choose("side", SettingsSides, [[0, 0, 152], [0, 1, 152]]), y -= 56   ; one of the two is seen (ShowPlaces)
-    Choose("place", SettingsPlaces, [[0, 0, 64], [64, 0, 146], [210, 0, 126], [64, 1, 146], [210, 1, 126]]), End()
+    Choose("place", SettingsPlaces, [[0, 0, 64], [64, 0, 146], [210, 0, 130], [64, 1, 146], [210, 1, 130]]), End()
     Group("Mostrar com a esfera", 1), Check("words", "Estado e passos escritos", 0, 188), Check("voice", "Acompanhar a voz", 188, 148), y += 28, End()
     Group("Fundo do holograma", 2), Choose("body", SettingsBodies, thirds := [[0, 0, 112], [112, 0, 112], [224, 0, 112]])
     Check("border", "Borda", 0, 112), Check("see", "Esfera translúcida", 112, 148), y += 28, End()
@@ -122,7 +122,7 @@ AddVisualPage(left, right, top) {
         return OnPage("Visual", SettingsWindow.Title("x" x + 14 " y" y - 22 " w332", title, "soft"))
     }
     End() => y += 12
-    ; cells: de cada opção, onde começa, em que linha e a largura, das 336 do grupo
+    ; cells: de cada opção, onde começa, em que linha e a largura, das 340 do grupo
     Choose(name, list, cells) {
         for i, one in list {
             control := SettingsWindow.Mark("Radio", Cell(cells[i]*) (i = 1 ? " Group" : ""), one[2], "soft")

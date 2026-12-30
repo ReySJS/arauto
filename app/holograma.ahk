@@ -753,7 +753,7 @@ StartWebView() {
 
 OnEnvironment(result, environment) {
     global Env
-    if Broken
+    if Closing || Broken
         return
     CheckResult(result, "iniciar o WebView2")
     ObjAddRef(environment), Env := environment
@@ -764,7 +764,7 @@ OnEnvironment(result, environment) {
 
 OnController(result, newController) {
     global Controller, View
-    if Broken
+    if Closing || Broken
         return
     CheckResult(result, "criar a janela do WebView2")
     ObjAddRef(newController), Controller := newController
@@ -786,7 +786,7 @@ OnController(result, newController) {
 
 OnPageLoaded(sender, args) {
     global Ready
-    if Broken
+    if Closing || Broken
         return
     ComCall(3, args, "int*", &success := 0)            ; get_IsSuccess
     if !success {
