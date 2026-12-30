@@ -72,9 +72,9 @@ BarTell(why) {
     SetTimer(() => Notify(text end), -10)
 }
 
-; A pessoa escolheu de novo, ou mudou o que aparece: começa do zero.
-BarForget() {
-    global BarState := "", BarSide := "", BarHits := 0, BarMissed := 0, BarTold := false
+; Começa do zero, porque a escolha mudou. again: a barra acabou de ser escolhida, e pode avisar de novo.
+BarForget(again := false) {
+    global BarState := "", BarSide := "", BarHits := 0, BarMissed := 0, BarTold := BarTold && !again
 }
 
 ; ============================== ESPAÇO LIVRE ==============================

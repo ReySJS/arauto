@@ -94,26 +94,6 @@ BuildTray() {
     A_TrayMenu.Delete()   ; the menu is the program's own (principal.ahk, OpenMenu)
 }
 
-; Os itens do holograma no menu do programa.
-HologramItems() {
-    colors := []
-    for c in LookColors
-        colors.Push({text: c.name, run: ChooseColor.Bind(c.key), on: c.key = Look.hologram, swatch: c.lit})
-    return [{text: "Mostrar o holograma", run: ToggleVisible, on: Visible},
-        {text: "Cor", items: colors},
-        {text: "Tamanho", items: Options("size", ["normal", "Normal"], ["large", "Grande"])},
-        {text: "Posição", items: Options("place", ["bottom-right", "Inferior direito"], ["bottom-left", "Inferior esquerdo"]
-            , ["top-right", "Superior direito"], ["top-left", "Superior esquerdo"], ["taskbar", "Barra de tarefas"], ["free", "Livre"])},
-        {text: "Fundo", items: Options("body", ["none", "Nenhum"], ["glass", "Transparente"], ["full", "Cheio"])}]
-
-    Options(name, list*) {
-        items := []
-        for one in list
-            items.Push({text: one[2], run: ((value) => HologramApply({%name%: value})).Bind(one[1]), on: one[1] = Choices.%name%})
-        return items
-    }
-}
-
 ; ============================== ESCOLHAS ==============================
 ; {place, words, voice, body, border, see, size}: words, voice, border e see são 1 ou 0.
 
@@ -133,12 +113,12 @@ HologramApply(wanted, save := true) {
     for name, key in ChoiceKeys
         if wanted.HasOwnProp(name)
             next.%name% := KnownValue(name, wanted.%name%)
-    Choices := next
+    again := next.place = "taskbar" && Choices.place != "taskbar", Choices := next
     if next.place != "taskbar"
         LoosePlace := next.place
     if save
         SaveChoices(), LoosePlace := ReadLoose()
-    BarForget()   ; barra.ahk
+    BarForget(again)   ; barra.ahk
     Place()
 }
 
@@ -199,15 +179,6 @@ SaveLine(key, value) {
         IniWrite(value, ChoiceFile, "Holograma", key)
     } catch as err
         Log("Escolha não gravada: " err.Message)
-}
-
-; The windows go along, unless they have a colour of their own.
-ChooseColor(key) {
-    chosen := {hologram: key, window: Look.apart ? Look.window : key, ground: Look.ground, apart: Look.apart}
-    try UseLook(chosen)
-    catch as err
-        Log("Escolha não gravada: " err.Message)
-    SettingsTakeLook()   ; the same choice, if that window is open
 }
 
 ; Saves the colours and puts them to use. The windows read them when they open.
