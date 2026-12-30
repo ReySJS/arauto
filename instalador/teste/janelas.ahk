@@ -93,6 +93,7 @@ Key(code) {
 
 ; Nome, papel e estado, pela interface que os leitores de tela usam. Papel 45: opção; 44: caixa de marcar
 CheckReader() {
+    DllCall("LoadLibrary", "str", "oleacc", "ptr")   ; DllCall frees what it loads, and the objects below live in it
     id := Buffer(16), DllCall("ole32\CLSIDFromString", "str", "{618736E0-3C3D-11CF-810C-00AA00389B71}", "ptr", id)
     for item in [["window blue", "Azul", 45, 1], ["window violet", "Violeta", 45, 0], ["HologramaAparte", "Outra cor no holograma", 44, 1], ["Iniciar", "Iniciar com o Windows", 44, 0]] {
         said := "sem resposta", FileAppend("perguntando: " item[2] "`n", "*", "UTF-8")
