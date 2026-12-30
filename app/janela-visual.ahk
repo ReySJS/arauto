@@ -33,7 +33,7 @@ class AppWindow extends Gui {
         if !AppWindow.Token {
             input := Buffer(24, 0), NumPut("uint", 1, input), DllCall("LoadLibrary", "str", "gdiplus")
             DllCall("gdiplus\GdiplusStartup", "ptr*", &token := 0, "ptr", input, "ptr", 0), AppWindow.Token := token
-            for message, action in Map(0x14, "Erase", 0x201, "Press", 0x47, "Moved", 0x02, "Gone")
+            for message, action in Map(0x14, "Erase", 0x201, "Press", 0x47, "Moved", 0x112, "Command", 0x02, "Gone")
                 OnMessage(message, ObjBindMethod(AppWindow, "On" action), 20)
             OnExit((*) => AppWindow.CloseAll())   ; while the script can still answer for its controls
         }
@@ -558,6 +558,12 @@ class AppWindow extends Gui {
     static OnMoved(wParam, lParam, message, hwnd) {
         if (window := AppWindow.Open.Get(hwnd, 0)) && window.behind
             window.Follow()
+    }
+
+    ; O Alt sozinho, que o AutoHotkey aperta para vir à frente, prenderia a janela num menu que não aparece.
+    static OnCommand(wParam, lParam, message, hwnd) {
+        if (wParam & 0xFFF0) = 0xF100 && !lParam && AppWindow.Open.Has(hwnd)   ; SC_KEYMENU; Alt+space brings lParam
+            return 0
     }
 
     static OnGone(wParam, lParam, message, hwnd) {

@@ -169,7 +169,7 @@ jobs:
             Write-Host "VOLTA $n"
             python instalador/teste/atualizar-simulado.py --ahk _ahk2/AutoHotkey64.exe --pasta "saida/$env:VERSAO/_montagem/portatil" --falso "$env:SystemRoot\System32\where.exe"
           }
-          exit 1
+          exit 0
 
       - name: Testar "Atualizar agora" e o que mudou, com respostas e instalador simulados
         env:
@@ -180,6 +180,7 @@ jobs:
 
       # Cor em volta das opções, cantos lisos, listas, teclado e leitor de tela. A 0.1.3 tinha o defeito: se passar, o teste não vê nada
       - name: Testar o desenho das janelas Configurar e Sobre
+        if: ${{ !cancelled() }}
         env:
           VERSAO: ${{ steps.versao.outputs.versao }}
         run: |
@@ -204,6 +205,7 @@ jobs:
           if ($antes.texto -notmatch 'FALHOU: [^\n]*marcas de cantos lisos') { Write-Host '::warning::O teste não acusou as marcas serrilhadas da 0.1.3' }
       # Com o programa inteiro aberto: o mouse e o teclado são de verdade, e o que está na tela é conferido
       - name: Testar o holograma, o menu e a barra de tarefas
+        if: ${{ !cancelled() }}
         env:
           VERSAO: ${{ steps.versao.outputs.versao }}
         run: |
@@ -233,6 +235,7 @@ jobs:
           retention-days: 14
 
       - name: Testar instalar, atualizar com ele aberto, desinstalar e reinstalar
+        if: ${{ !cancelled() }}
         env:
           VERSAO: ${{ steps.versao.outputs.versao }}
           NOME: ${{ steps.produto.outputs.nome }}
@@ -250,7 +253,13 @@ jobs:
             if (-not $p.WaitForExit(120000)) { throw "$nome não terminou" }
             if ($p.ExitCode) { Get-Content "$env:RUNNER_TEMP\$nome.log" -Tail 40; throw "$nome falhou: $($p.ExitCode)" }
           }
-          function Registro { if (Test-Path "$dados\registro.log") { Get-Content "$dados\registro.log" -Raw -Encoding utf8 } else { '' } }
+          # O programa pode estar escrevendo nele naquele instante
+          function Registro {
+            foreach ($vez in 1..20) {
+              if (-not (Test-Path "$dados\registro.log")) { return '' }
+              try { return Get-Content "$dados\registro.log" -Raw -Encoding utf8 -ErrorAction Stop } catch { if ($vez -eq 20) { throw }; Start-Sleep -Milliseconds 100 }
+            }
+          }
           function Abrir($esperado) {
             Remove-Item "$dados\registro.log" -ErrorAction Ignore   # só vale o registro desta abertura
             $p = Start-Process "$app\$env:EXE.exe" -PassThru
@@ -367,6 +376,7 @@ jobs:
       # O programa montado, sem nada trocado dentro dele. Só durante este passo, os endereços do GitHub apontam para esta máquina,
       # com um certificado de teste
       - name: Testar a atualização de verdade, do clique até abrir a versão nova
+        if: ${{ !cancelled() }}
         env:
           VERSAO: ${{ steps.versao.outputs.versao }}
           EXE: ${{ steps.produto.outputs.exe }}

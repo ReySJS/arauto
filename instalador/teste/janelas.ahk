@@ -34,12 +34,24 @@ for ground in LookGrounds {
     CloseSettings(), ShowAbout(), WinSetAlwaysOnTop(1, AboutWindow), WinActivate(AboutWindow), Sleep(700)
     TakePhoto("Sobre-" ground.key, AboutWindow), CheckLook(ground, "Sobre, " ground.name, 1, AboutFields, AboutWindow)
     if A_Index = 1
-        CheckAbout()
+        CheckAbout(), CheckAlt(AboutWindow)
     CloseAbout()
 }
 ExitApp(Bad ? 1 : 0)
 
 Skip(what) => FileAppend("pulado: " what " (só no Windows)`n", "*", "UTF-8")
+
+; Alt alone must not leave the window waiting inside the menu of the system
+CheckAlt(window) {
+    info := Buffer(72, 0), NumPut("uint", 72, info)
+    SetTimer(Look, -400), PostMessage(0x112, 0xF100, 0, , window), Sleep(600)
+    Expect("Alt sozinho não prende a janela", NumGet(info, 4, "uint") & 4, 0)
+    Look() {
+        DllCall("GetGUIThreadInfo", "uint", DllCall("GetCurrentThreadId"), "ptr", info)
+        if NumGet(info, 4, "uint") & 4
+            DllCall("EndMenu"), PostMessage(0x1F, 0, 0, , window)   ; WM_CANCELMODE
+    }
+}
 
 CheckLook(ground, where, options, fields := SettingsFields, window := SettingsWindow) {
     marks := Map()

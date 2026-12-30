@@ -19,8 +19,7 @@ else
 ExitApp(Bad ? 1 : 0)
 
 Notice() => AboutFields["Situacao"].Text
-; The first pause lets a window that has just opened finish: a click in that same instant can be lost
-Click(key) => (Sleep(200), Press(AboutFields[key].Hwnd), Sleep(50))
+Click(key) => (Press(AboutFields[key].Hwnd), Sleep(50))
 Wait(ready, seconds := 30) {
     limit := A_TickCount + seconds * 1000
     while !(ok := ready()) && A_TickCount < limit
