@@ -55,7 +55,13 @@ Falha(name) {
     if name = "SemDisco"
         FileAppend("no lugar da pasta", UpdateFolder)
     ShowAbout(), Expect("antes", Notice(), "A 0.1.6 está disponível.")
-    Click("Atualizar"), Expect("começou", UpdatePhase != "" || Said.Length, true)
+    Click("Atualizar"), Expect("começou", started := UpdatePhase != "" || Said.Length, true)
+    if !started {   ; did the click not arrive, or was it undone?
+        said := ""
+        for line in Logged
+            said .= line "; "
+        FileAppend("registro: " said "botão: " AboutFields["Atualizar"].Text ", ligado " AboutFields["Atualizar"].Enabled "`n", "*", "UTF-8")
+    }
     Expect("terminou", Wait(() => UpdatePhase = "" && Said.Length), true)
     Expect("diz por quê [" Last() "]", !!InStr(Last(), "Não atualizei. ") && !!InStr(Last(), why[name]), true)
     Expect("diz em que versão continua", !!InStr(Last(), "continua na versão 0.1.4"), true)
