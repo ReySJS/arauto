@@ -115,22 +115,25 @@ CheckGlass() {
 }
 
 CheckMouse() {
-    s := Spot(), behind := Gui("-Caption +AlwaysOnTop -DPIScale"), behind.Show("NoActivate x" s.x - 300 " y" s.y - 300 " w" s.w + 310 " h" s.h + 310), WinMoveTop(Win)
+    s := Spot(), behind := Gui("-Caption +AlwaysOnTop +E0x08000000 -DPIScale"), behind.Show("NoActivate x" s.x - 300 " y" s.y - 300 " w" s.w + 310 " h" s.h + 310), WinMoveTop(Win)
     for message in [0x201, 0x204]
         OnMessage(message, Counted)
     PushMouse(2, s.cx, s.cy), Expect("esquerdo sobre a cápsula: atravessa", WaitUntil(() => Clicks = 1), true)
     PushMouse(8, s.x + EdgePad + 1, s.y + EdgePad + 1), Expect("direito no canto, fora do desenho: atravessa", WaitUntil(() => Clicks = 2), true)
     Expect("e não abre o menu", MenuWindow.Chain.Length, 0)
+    Note("a cápsula está à vista: " OverAt(s.cx, s.cy))
     PushMouse(8, s.cx, s.cy), Expect("direito sobre a cápsula: abre o menu", WaitUntil(() => MenuWindow.Chain.Length = 1), true)
     Expect("e não atravessa", Clicks, 2)
-    Expect("o menu fica em uso", WaitUntil(() => WinActive(MenuWindow.Chain[1].Hwnd)), true)
+    Expect("o menu fica em uso", WaitUntil(() => MenuWindow.Chain.Length && WinActive(MenuWindow.Chain[1].Hwnd)), true)
     PushMouse(2, s.x - 280, s.y - 280), Expect("clique fora: fecha", WaitUntil(() => !MenuWindow.Chain.Length), true)
 
     StartMoving(), Sleep(200), was := Clicks
-    DllCall("SetCursorPos", "int", s.cx, "int", s.cy), Sleep(60), MouseButton(2), Sleep(80)
+    DllCall("SetCursorPos", "int", s.cx, "int", s.cy), Sleep(60), MouseButton(2), Sleep(80), held := GetKeyState("LButton", "P")
     loop 10
         DllCall("SetCursorPos", "int", s.cx - 20 * A_Index, "int", s.cy - 15 * A_Index), Sleep(25)
     Sleep(80), MouseButton(4)
+    if Moving
+        Note("o botão, ao arrastar: " held)
     Expect("arrastado, fica onde foi solto", WaitUntil(() => !Moving) " " Corner, "1 free"), now := Spot()
     Expect("no ponto certo", Abs(now.x - s.x + 200) < 4 && Abs(now.y - s.y + 150) < 4, true)
     Expect("arrastar não clica no que está atrás", Clicks, was)
@@ -145,6 +148,7 @@ CheckMouse() {
             Clicks += 1
     }
 }
+OverAt(x, y) => (DllCall("SetCursorPos", "int", x, "int", y), Sleep(80), OverCapsule())
 MouseButton(event) => DllCall("mouse_event", "uint", event, "int", 0, "int", 0, "uint", 0, "uptr", 0)
 PushMouse(down, x, y) {
     DllCall("SetCursorPos", "int", x, "int", y), Sleep(80), MouseButton(down), Sleep(60), MouseButton(down * 2), Sleep(150)
