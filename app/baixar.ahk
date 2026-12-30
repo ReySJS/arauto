@@ -7,6 +7,7 @@
 
 global UpdateAddress := "https://api.github.com/repos/ReySJS/arauto/releases/latest"
 global UpdateDetails := "https://api.github.com/repos/ReySJS/arauto/releases/tags/"          ; + v1.2.3
+global ProjectPage := "https://github.com/ReySJS/arauto"
 global UpdatePage := "https://github.com/ReySJS/arauto/releases/latest"
 global UpdateInstallers := "https://github.com/ReySJS/arauto/releases/download/"              ; + v1.2.3/<nome do instalador>
 global UpdateTexts := "https://raw.githubusercontent.com/ReySJS/arauto/refs/tags/"            ; + v1.2.3/CHANGELOG.md
