@@ -6,7 +6,7 @@ O programa mostra estes pontos em "Sobre…" quando há versão nova, e a págin
 
 ## 0.1.7 - 2026-12-30
 - O holograma tem um desenho só, sem fundo e sem borda. O visual volta ao de fábrica nesta versão; a cor e o tamanho continuam os seus.
-- Ele pode ficar na barra de tarefas, que é o lugar de fábrica, livre ou em um dos quatro cantos. Se não houver espaço na barra, vai para o canto e avisa.
+- Ele pode ficar na barra de tarefas, que é o lugar de fábrica, livre ou em um dos quatro cantos. Se não houver espaço na barra, volta para a posição anterior e avisa.
 - Configurar tem duas abas. Em "Visual", você escolhe o lugar, o texto, a voz, o fundo, a borda, a transparência, o tamanho e as cores, e a mudança aparece na hora.
 - O menu ficou só com o básico.
 - A janela nova "Sobre…" reúne a versão, as atualizações, o que mudou, o diagnóstico, os medidores de som e as licenças.
