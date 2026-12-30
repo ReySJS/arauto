@@ -164,7 +164,7 @@ jobs:
 
           # Escolhas do holograma que ficaram de um uso anterior
           New-Item $dados -ItemType Directory -Force | Out-Null
-          "[Holograma]`r`nCapsula=porthole`r`nCor=green" | Set-Content "$dados\holograma.ini" -Encoding ascii
+          "[Holograma]`r`nCapsula=porthole`r`nCor=amber" | Set-Content "$dados\holograma.ini" -Encoding ascii
           $escolhas = (Get-FileHash "$dados\holograma.ini").Hash
 
           Rodar $setup instalar
@@ -222,7 +222,7 @@ jobs:
             Set-Content "$dados\prompt.txt" 'Instruções de teste, feitas à mão.' -Encoding utf8
             Set-Content "$dados\regras.txt" "Primeira regra.`r`nSegunda: ação." -Encoding utf8
             Set-Content "$dados\link.txt" 'https://claude.ai/code/session_teste' -Encoding ascii
-            "[Holograma]`r`nCapsula=porthole`r`nCor=green" | Set-Content "$dados\holograma.ini" -Encoding ascii
+            "[Holograma]`r`nCapsula=porthole`r`nCor=amber" | Set-Content "$dados\holograma.ini" -Encoding ascii
             $antes = Somas
             $p = Abrir 'Configuração conferida'
             Rodar $setup "atualizar-de-$v"

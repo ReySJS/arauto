@@ -4,7 +4,7 @@
 ; Não recebe clique nem foco e não aparece na barra de tarefas.
 ; Em "Automático" ela reage à conversa pelos medidores de volume do Windows (medidor.ahk):
 ; não abre o microfone e não grava som. Os outros estados da bandeja são só para teste.
-; A cápsula, a cor, o tamanho e a posição são escolhidos na bandeja e lembrados em holograma.ini, na pasta de dados.
+; A cápsula, a cor (também na Configurar), o tamanho e a posição são escolhidos na bandeja e lembrados em holograma.ini, na pasta de dados.
 
 ; ============================== CONFIGURAÇÃO ==============================
 
@@ -27,24 +27,21 @@ global ScanMs       := 1500    ; procura chamada, dispositivo novo ou o Claude r
 ; =========================================================================
 
 global PageFile   := A_ScriptDir "\holograma.html"
-global IconFile   := A_ScriptDir "\holograma.ico"
 global LoaderFile := A_ScriptDir "\WebView2Loader.dll"
 global LogFile    := ProductData "\registro.log"
 global DataDir    := ProductData "\WebView2"
-global ChoiceFile := ProductData "\holograma.ini"
+global ChoiceFile := LookFile()   ; cores.ahk
 
 global States := [["idle", "Repouso"], ["listening", "Ouvindo"], ["thinking", "Pensando"], ["speaking", "Falando"]]
 ; key, name in the menu, size in px at 100% scale (the page draws the same sizes)
 global Capsules := [["pill", "Pílula", 164, 56], ["porthole", "Escotilha", 128, 128]]
-; names known to the page; no orange, too close to the send button of the Claude app
-global Colors := [["blue", "Azul"], ["gold", "Dourado"], ["green", "Verde"], ["violet", "Violeta"], ["white", "Branco"]]
 global Sizes := [["normal", "Normal"], ["large", "Grande"]]
 global LargeFactor := 1.5
 global EdgePad := 2            ; free strip around the capsule, in real px: the window never touches the outline
 global Corners := [["bottom-right", "Inferior direito"], ["bottom-left", "Inferior esquerdo"], ["top-right", "Superior direito"], ["top-left", "Superior esquerdo"]]
 global CapsuleMenu := Menu(), ColorMenu := Menu(), SizeMenu := Menu(), CornerMenu := Menu()
 global Capsule := ReadChoice("Capsula", Capsules), Size := ReadChoice("Tamanho", Sizes), Corner := ReadChoice("Posicao", Corners)
-global Color := ReadChoice("Cor", Colors)
+global Look := SavedLook()     ; the colours of the hologram and of the windows
 global Smooth := true          ; false: this Windows cannot blend the edge, so the window is cut (CheckOutline)
 global OutlineSeen := 0        ; 1 once CheckOutline saw it working on the screen
 global EdgeNote := ""          ; result of CheckOutline, for the diagnostics
@@ -88,7 +85,7 @@ SetTimer(ScanAudio, ScanMs)
 
 BuildTray() {
     A_IconTip := ProductName
-    try TraySetIcon(IconFile)
+    ShowTrayIcon()
     A_TrayMenu.Delete()
     AddProgramItems()   ; principal.ahk
     A_TrayMenu.Add("Mostrar o holograma", ToggleVisible)
@@ -99,8 +96,8 @@ BuildTray() {
     A_TrayMenu.Add()
     for c in Capsules
         CapsuleMenu.Add(c[2], ChooseCapsule, "Radio")
-    for c in Colors
-        ColorMenu.Add(c[2], ChooseColor, "Radio")
+    for c in LookColors
+        ColorMenu.Add(c.name, ChooseColor, "Radio")
     for s in Sizes
         SizeMenu.Add(s[2], ChooseSize, "Radio")
     for c in Corners
@@ -123,7 +120,8 @@ RefreshTray() {
         A_TrayMenu.Uncheck("Mostrar o holograma")
     MarkOnly(A_TrayMenu, [["auto", "Automático"], States*], Mode)
     MarkOnly(CapsuleMenu, Capsules, Capsule)
-    MarkOnly(ColorMenu, Colors, Color)
+    for c in LookColors
+        ColorMenu.%c.key = Look.hologram ? "Check" : "Uncheck"%(c.name)
     MarkOnly(SizeMenu, Sizes, Size)
     MarkOnly(CornerMenu, Corners, Corner)
 }
@@ -142,16 +140,33 @@ ChooseCapsule(name, *) {
     Place()
 }
 
+; The windows go along, unless they have a colour of their own.
 ChooseColor(name, *) {
-    global Color := SaveChoice("Cor", Colors, name)
-    RefreshTray()
-    SendColor()
+    for c in LookColors
+        if c.name = name
+            chosen := {hologram: c.key, window: Look.apart ? Look.window : c.key, ground: Look.ground, apart: Look.apart}
+    try UseLook(chosen)
+    catch as err
+        Log("Escolha não gravada: " err.Message)
+    SettingsTakeLook()   ; the same choice, if that window is open
 }
 
-; The page repaints at once, hidden or not; the window does not change.
-SendColor() {
+; Saves the colours and puts them to use. The windows read them when they open.
+UseLook(chosen) {
+    global Look := chosen
+    RefreshTray(), ShowTrayIcon(), SendColor()
+    SaveLook(chosen)
+}
+
+ShowTrayIcon() {
+    if icon := LookIcon(Look.hologram, SysGet(49))   ; SM_CXSMICON
+        TraySetIcon("HICON:*" icon)
+}
+
+; The page repaints at once, hidden or not; the window does not change. key: just to try it, without saving.
+SendColor(key := Look.hologram) {
     if Ready
-        ComCall(32, View, "wstr", '{"color":"' Color '"}')   ; PostWebMessageAsJson
+        ComCall(32, View, "wstr", '{"color":' HologramColor(key) "}")   ; PostWebMessageAsJson
 }
 
 ChooseSize(name, *) {

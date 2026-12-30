@@ -108,12 +108,31 @@ class CentralScreenFinder {
     HangUp(hwnd) => false
 
     ; Na coluna do botão de voz, em qualquer altura: o campo cresce com o texto colado.
+    ; Um ponto solto desta cor não basta: o holograma e as bordas das janelas, em laranja, âmbar ou coral, têm alguns. Só o
+    ; botão tem um pedaço inteiro dela.
     Send(hwnd, voice) {
         WinGetPos(&wx, &wy, &ww, &wh, hwnd)
         CoordMode("Pixel", "Screen")
-        if PixelSearch(&px, &py, voice.x - (half := CentralPx(CentralSendColumnHalf, hwnd)), wy, voice.x + half, wy + wh - 1, CentralSendColor, CentralSendColorVariation)
-            return {x: px + CentralPx(6, hwnd), y: py + CentralPx(10, hwnd)}  ; primeiro pixel da borda de cima; o botão tem ~28 px
+        half := CentralPx(CentralSendColumnHalf, hwnd), top := wy, bottom := wy + wh - 1
+        while top <= bottom && PixelSearch(&px, &py, voice.x - half, top, voice.x + half, bottom, CentralSendColor, CentralSendColorVariation) {
+            if this.SolidSend(px, py + CentralPx(2, hwnd), CentralPx(8, hwnd), CentralPx(3, hwnd))
+                return {x: px + CentralPx(6, hwnd), y: py + CentralPx(10, hwnd)}  ; primeiro pixel da borda de cima; o botão tem ~28 px
+            top := py + CentralPx(3, hwnd)   ; menos que a altura do botão: ele nunca é pulado
+        }
         return false
+    }
+
+    ; A área w x h a partir de (x, y) tem só a cor do botão de enviar?
+    SolidSend(x, y, w, h) {
+        if !bits := CentralCopyArea(x, y, w, h)
+            return true
+        loop w * h {
+            dot := NumGet(bits, 4 * (A_Index - 1), "uint")
+            for shift in [16, 8, 0]
+                if Abs((dot >> shift & 0xFF) - (CentralSendColor >> shift & 0xFF)) > CentralSendColorVariation
+                    return false
+        }
+        return true
     }
 
     Composer(hwnd, voice) => {x: voice.x + CentralPx(CentralComposerOffsetX, hwnd), y: voice.y + CentralPx(CentralComposerOffsetY, hwnd)}
@@ -278,21 +297,31 @@ class CentralScreenFinder {
 
 ; Grava um pedaço da tela em .bmp.
 CentralSaveArea(path, x, y, w, h) {
+    if !bits := CentralCopyArea(x, y, w, h)
+        return false
+    head := Buffer(54, 0)
+    NumPut("ushort", 0x4D42, "uint", 54 + bits.Size, "uint", 0, "uint", 54, "uint", 40, "int", w, "int", h, "ushort", 1, "ushort", 32, head)
+    try {
+        file := FileOpen(path, "w"), file.RawWrite(head), file.RawWrite(bits), file.Close()
+        return true
+    }
+    return false
+}
+
+; Os pontos de um pedaço da tela, 4 bytes cada, com a linha de baixo primeiro; 0 se não deu.
+CentralCopyArea(x, y, w, h) {
     screen := DllCall("GetDC", "ptr", 0, "ptr"), dc := DllCall("CreateCompatibleDC", "ptr", screen, "ptr")
     info := Buffer(40, 0)
     NumPut("uint", 40, "int", w, "int", h, "ushort", 1, "ushort", 32, info)
-    bitmap := DllCall("CreateDIBSection", "ptr", dc, "ptr", info, "uint", 0, "ptr*", &p := 0, "ptr", 0, "uint", 0, "ptr"), done := false
+    bitmap := DllCall("CreateDIBSection", "ptr", dc, "ptr", info, "uint", 0, "ptr*", &p := 0, "ptr", 0, "uint", 0, "ptr"), bits := 0
     if bitmap {
         old := DllCall("SelectObject", "ptr", dc, "ptr", bitmap, "ptr")
         if DllCall("BitBlt", "ptr", dc, "int", 0, "int", 0, "int", w, "int", h, "ptr", screen, "int", x, "int", y, "uint", 0xCC0020) {
             DllCall("GdiFlush")
-            head := Buffer(14, 0), bits := Buffer(w * h * 4)
-            NumPut("ushort", 0x4D42, "uint", 54 + bits.Size, "uint", 0, "uint", 54, head)
-            DllCall("RtlMoveMemory", "ptr", bits, "ptr", p, "uptr", bits.Size)
-            try file := FileOpen(path, "w"), file.RawWrite(head), file.RawWrite(info), file.RawWrite(bits), file.Close(), done := true
+            bits := Buffer(w * h * 4), DllCall("RtlMoveMemory", "ptr", bits, "ptr", p, "uptr", bits.Size)
         }
         DllCall("SelectObject", "ptr", dc, "ptr", old), DllCall("DeleteObject", "ptr", bitmap)
     }
     DllCall("DeleteDC", "ptr", dc), DllCall("ReleaseDC", "ptr", 0, "ptr", screen)
-    return done
+    return bits
 }

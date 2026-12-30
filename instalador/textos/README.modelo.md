@@ -29,11 +29,11 @@ Isso vem das instruções que o {NOME} escreve para a Central. São orientaçõe
 
 ## Do seu jeito
 
-Você escolhe como a Central chama você, o idioma, o jeito de falar e regras extras. No holograma, são duas cápsulas (pílula e escotilha) e cinco cores, no ícone perto do relógio.
+Você escolhe como a Central chama você, o idioma, o jeito de falar e regras extras. No holograma, são duas cápsulas, pílula e escotilha, no ícone perto do relógio. São oito cores, para as janelas e para o holograma, juntas ou separadas, e três fundos: branco, creme e grafite. A troca aparece na hora, em Configurar, no botão Cores.
 
 ![Os cinco estados em cada cápsula: repouso, ouvindo, pensando, falando e carregando](docs/estados.png)
 
-![As cinco cores: azul, dourado, verde, violeta e branco](docs/cores.png)
+![As oito cores: verde claro, laranja, amarelo, âmbar, coral, turquesa, violeta e azul](docs/cores.png)
 
 ## Instalar
 
@@ -41,7 +41,7 @@ Você escolhe como a Central chama você, o idioma, o jeito de falar e regras ex
 2. Responda às perguntas: seu nome, o idioma e o jeito de falar. Só o nome é obrigatório.
 3. Aperte **Win+Alt+C** e converse. Na primeira vez a Central é criada: não mexa no mouse nem no teclado até aparecer o aviso. Essa criação automática ainda é nova: se ela parar, o aviso mostra como terminar pelo próprio app.
 
-<img src="docs/configurar.png" width="480" alt="Janela de configuração: nome, tratamento, idioma, jeito de falar, regras extras e duas opções desligadas">
+<img src="docs/configurar.png" width="760" alt="Janela de configuração: nome, tratamento, idioma, jeito de falar, regras extras e duas opções desligadas; ao lado, a escolha de cores">
 
 *A janela de configuração, com dados de exemplo. A imagem foi feita fora do Windows: fonte e bordas mudam um pouco.*
 

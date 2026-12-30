@@ -174,23 +174,16 @@ const SHAPES = {
   pill:     {w: 164, h: 56,  orb: 58,  cx: 28, cy: 28, gain: .55, rim: '#3a5c8f', detail: {shell: 62, core: 10, dot: 1.45}},
   porthole: {w: 128, h: 128, orb: 106, cx: 64, cy: 64, gain: 1,  rim: '#8397ae', detail: {shell: 96, core: 20, dot: 1.2}},
 };
-// lit: sphere, marks and sound. The capsule's own colours are written in blue; the others keep their lightness and
-// take this hue, with this share of the chroma, so the contrast stays the same.
-const COLORS = {
-  blue:   {lit: '#3db4ff'},
-  gold:   {lit: '#ffc23d', hue: 82, chroma: .6},
-  green:  {lit: '#3ddc84', hue: 158, chroma: .75},
-  violet: {lit: '#b58cff', hue: 300, chroma: 1},
-  white:  {lit: '#dbe4ee', hue: 255, chroma: .2},
-};
-function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
+// The colour comes from holograma.ahk: {lit, hue, chroma}. lit: sphere, marks and sound. The capsule's own colours are written
+// in blue; with a hue they keep their lightness and take it, with this share of the chroma, so the contrast stays the same.
+function createCapsule(canvas, {shape = 'pill', color = {lit: '#3db4ff'}} = {}) {
   const TAU = Math.PI * 2, HIST = 64;
   const NAMES = {idle: 'Repouso', listening: 'Ouvindo', thinking: 'Pensando', speaking: 'Falando', loading: 'Carregando'};
   const FONT = '600 13px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif', SMALL = FONT.replace('13px', '11px');
   const calmQuery = matchMedia('(prefers-reduced-motion: reduce)');
   const ctx = canvas.getContext('2d'), orb = document.createElement('canvas');
   const mix = {idle: 1, listening: 0, thinking: 0, speaking: 0}, hist = new Float32Array(HIST);
-  let lit = COLORS[color].lit, tints = {}, S, scale, cut, chamber, base, pad = 0, smooth = true, state = 'idle', words = '', lines = [], small = SMALL, target = 0, level = 0, clock = 0, last = 0, holo = null;
+  let tints = {}, S, scale, cut, chamber, base, pad = 0, smooth = true, state = 'idle', words = '', lines = [], small = SMALL, target = 0, level = 0, clock = 0, last = 0, holo = null;
 
   // Resolved once per colour to plain rgb: nothing to convert while drawing
   const probe = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
@@ -198,7 +191,7 @@ function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
     if (hue === undefined) return hex;
     probe.fillStyle = `oklch(from ${hex} l calc(c * ${chroma}) ${hue})`; probe.fillRect(0, 0, 1, 1);
     return `rgb(${probe.getImageData(0, 0, 1, 1).data.slice(0, 3)})`;
-  })(COLORS[color]);
+  })(color);
 
   // --- outlines, in window px ---
   const round = (x, y, w, h, r) => { const p = new Path2D(); p.roundRect(x, y, w, h, r); return p; };
@@ -258,7 +251,7 @@ function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
           + mix.thinking * (tail < 13 ? 1 - tail / 13 : 0)
           + mix.speaking * (.18 + w * 1.1);
         const len = 4 + mix.speaking * w * 3.5, mid = 56.5;
-        for (const [style, al] of [[tint('#3a485a'), 1], [lit, on]]) {
+        for (const [style, al] of [[tint('#3a485a'), 1], [color.lit, on]]) {
           if (al <= .02) continue;
           lamp(al); ctx.strokeStyle = style; ctx.lineWidth = 2; ctx.beginPath();
           ctx.moveTo(64 + c * (mid - len / 2), 64 + s * (mid - len / 2)); ctx.lineTo(64 + c * (mid + len / 2), 64 + s * (mid + len / 2)); ctx.stroke();
@@ -276,7 +269,7 @@ function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
         const v = mix.speaking * at(i * 2) + mix.listening * at((n - 1 - i) * 2);
         const p = (clock * .7 % 1) * (n + 8) - 4, sweep = mix.thinking * Math.max(0, 1 - Math.abs(i - p) / 4);
         const h = 2 + Math.min(1, v) * (two ? 6 : 14) + sweep * (two ? 2 : 4);
-        lamp(.38 + (1 - mix.idle) * .12 + v * 1.4 + sweep * .7); ctx.fillStyle = lit;
+        lamp(.38 + (1 - mix.idle) * .12 + v * 1.4 + sweep * .7); ctx.fillStyle = color.lit;
         bar(x0 + i * step, y - h / 2, 2, h);
       }
     },
@@ -311,7 +304,7 @@ function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
     if (holo) { holo.fit(S.orb, scale, S.detail); draw(); }
   }
   fit(shape);
-  holo = createHologram(orb, {size: S.orb, ratio: scale, detail: S.detail, color: lit, onFrame: paint});
+  holo = createHologram(orb, {size: S.orb, ratio: scale, detail: S.detail, color: color.lit, onFrame: paint});
   return {
     set(s, l = 0, text = words) {
       if (NAMES[s]) state = s;
@@ -319,10 +312,9 @@ function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
       holo.set(s, target * S.gain);
       if (text !== words) { words = text; lines = text ? wrap(text) : []; draw(); }   // with reduced motion there may be no next frame
     },
-    setColor(key) {
-      if (!COLORS[key]) return;
-      color = key; lit = COLORS[key].lit; tints = {};
-      build(); holo.setColor(lit); draw();
+    setColor(next) {
+      color = next; tints = {};
+      build(); holo.setColor(color.lit); draw();
     },
     fit, stats: holo.stats,
   };

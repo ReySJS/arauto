@@ -5,7 +5,7 @@
 ;   regras.txt      regras extras escritas na janela, com as quebras de linha
 ;   prompt.txt      instruções iniciais da Central, montadas a partir do prompt-modelo.txt; podem ser editadas à mão
 ;   link.txt        link da Central criada (o programa grava); dá acesso à sessão
-;   holograma.ini   aparência do holograma
+;   holograma.ini   aparência do holograma e cores das janelas
 ; Só define funções e valores.
 
 global CentralConfigFile  := ProductData "\config.ini"

@@ -1,15 +1,15 @@
 ﻿#Requires AutoHotkey v2.0 64-bit
 
-; janela-visual: a aparência de todas as janelas do programa, num lugar só: cores, cantos redondos, botões, caixas de marcar
-; e campos. Os controles são os comuns do Windows, só pintados: teclado e leitor de tela os tratam como tais.
+; janela-visual: a aparência de todas as janelas do programa, num lugar só: cantos redondos, botões, caixas de marcar e
+; campos, nas cores escolhidas pela pessoa (cores.ahk). Os controles são os comuns do Windows, só pintados: teclado e leitor
+; de tela os tratam como tais.
 ; Com o alto contraste do Windows ligado nada é pintado, e ficam as cores e os controles do sistema.
 ; A janela em si é um retângulo sem barra de título. Os cantos redondos, a borda e a sombra são de outra janela, logo atrás e
 ; um pouco maior, com transparência em cada ponto: por isso são lisos também no Windows 10, que não arredonda janelas.
 
+#Include "cores.ahk"
+
 class AppWindow extends Gui {
-    ; Contraste do texto sobre o fundo: 4,5:1 ou mais em todos os pares. Azul só no botão principal, no foco e em detalhes.
-    static Colors := {back: 0xFFFFFF, soft: 0xF7F5F2, softHot: 0xEBE7E1, text: 0x1E1919, main: 0x0061FF, mainHot: 0x004FD1,
-        mainText: 0xFFFFFF, rim: 0xD5D0C9, field: 0x8A837C, trouble: 0x8F4A00}
     static Open := Map()   ; by window handle
     static Rim := 5, Shadow := 14, Radius := 14   ; at 100% scale; the square corners of the window stay inside the round ones
     static Token := 0
@@ -17,14 +17,16 @@ class AppWindow extends Gui {
     ; settings, todos opcionais: owner (janela dona), topmost, passive (o clique passa e ela não recebe o foco), hidden (fora das
     ; capturas de tela)
     __New(title, settings := {}) {
-        this.plain := AppWindow.HighContrast(), this.marks := [], this.fields := [], this.behind := 0
+        this.plain := AppWindow.HighContrast(), this.marks := [], this.fields := [], this.onSoft := Map(), this.behind := 0
+        look := SavedLook(), this.colors := WindowColors(look.window, look.ground), this.iconColor := look.hologram
         this.passive := settings.HasOwnProp("passive"), this.hidden := settings.HasOwnProp("hidden")
         super.__New("-Caption -MinimizeBox +0x2000000" (this.plain ? " +Border" : "")   ; 0x2000000: never paints over its controls
             . (settings.HasOwnProp("topmost") ? " +AlwaysOnTop" : "") (this.passive ? " +ToolWindow +E0x08080020" : "")
             . (settings.HasOwnProp("owner") && settings.owner ? " +Owner" settings.owner.Hwnd : ""), title)
         this.MarginX := 26, this.MarginY := 22
         if !this.plain
-            this.BackColor := AppWindow.Hex("back")
+            this.BackColor := this.Hex("back")
+        this.ShowIcon()
         AppWindow.Open[this.Hwnd] := this
         if !AppWindow.Token {
             input := Buffer(24, 0), NumPut("uint", 1, input), DllCall("LoadLibrary", "str", "gdiplus")
@@ -35,17 +37,25 @@ class AppWindow extends Gui {
         this.Font()
     }
 
-    Font(options := "s10 w400", color := "text") => this.SetFont(options (this.plain ? "" : " c" AppWindow.Hex(color)), "Segoe UI")
+    Font(options := "s10 w400", color := "text") => this.SetFont(options (this.plain ? "" : " c" this.Hex(color)), "Segoe UI")
+
+    ; Texto corrido. on: a cor em volta.
+    Label(options, text, on := "back") {
+        control := this.AddText(options (this.plain || on = "back" ? "" : " Background" this.Hex(on)), text)
+        if on = "soft"
+            this.onSoft[control.Hwnd] := true
+        return control
+    }
 
     ; O nome da janela, com o desenho do programa ao lado. trouble: no lugar dele, uma exclamação.
     Heading(title, wide, trouble := false) {
-        icon := trouble ? 0 : AppWindow.Icon()
+        icon := trouble ? 0 : LookIcon(this.iconColor, AppWindow.Px(32))
         if trouble && !this.plain {
-            this.SetFont("s15 w700 c" AppWindow.Hex("trouble"))
-            this.AddText("xm+3 ym+3 w26 h26 Center 0x200 Background" AppWindow.Hex("soft"), "!")
+            this.SetFont("s15 w700 c" this.Hex("trouble"))
+            this.AddText("xm+3 ym+3 w26 h26 Center 0x200 Background" this.Hex("soft"), "!")
             this.marks.Push({at: [this.MarginX - 4, this.MarginY - 4, 40, 40], radius: 20, fill: "soft", line: "rim"})
         } else if icon && !this.plain   ; painted, not a control: a screen reader would say the path of the file
-            this.marks.Push({at: [this.MarginX, this.MarginY, 32, 32], icon: icon})
+            this.marks.Push({at: [this.MarginX, this.MarginY, 32, 32], icon: true})
         beside := !this.plain && (trouble || icon)
         this.Font("s14 w600")
         this.AddText(beside ? "xm+46 ym+2 w" wide - 46 : "xm ym w" wide, AppWindow.Literal(title))
@@ -59,7 +69,7 @@ class AppWindow extends Gui {
         this.Font()
         control.OnEvent("Click", action)
         if !this.plain
-            control.OnNotify(-12, ObjBindMethod(AppWindow, "PaintButton", main))   ; NM_CUSTOMDRAW
+            control.OnNotify(-12, (control, info) => this.PaintButton(main, control, info))   ; NM_CUSTOMDRAW
         return control
     }
 
@@ -73,7 +83,15 @@ class AppWindow extends Gui {
     Mark(type, options, text, on := "back") {
         control := this.Add%type%(options " h24", text)
         if !this.plain
-            control.OnNotify(-12, ObjBindMethod(AppWindow, "PaintMark", type = "Radio", on))
+            control.OnNotify(-12, (control, info) => this.PaintMark(type = "Radio", on, control, info))
+        return control
+    }
+
+    ; Uma cor a escolher: uma bola com ela e o nome ao lado. É um Radio comum. fill: a cor; on: a cor em volta.
+    Swatch(options, text, fill, on := "back") {
+        control := this.AddRadio(options " h30", text)
+        if !this.plain
+            control.OnNotify(-12, (control, info) => this.PaintSwatch(fill, on, control, info))
         return control
     }
 
@@ -84,7 +102,7 @@ class AppWindow extends Gui {
             control.GetPos(, &cy, , &ch), this.below := cy + ch
         } else {
             this.SetFont("s10")
-            look := " Background" AppWindow.Hex("back")
+            look := " Background" this.Hex("back")
             if choices
                 control := this.AddComboBox(x "+7 y+" gap + 5 " w" wide - 14 look, choices)
             else
@@ -93,8 +111,10 @@ class AppWindow extends Gui {
             if choices   ; its height is up to Windows: centered in the 34 of the frame
                 control.Move(, cy += 12 - ch / 2)
             high := choices ? 34 : ch + 14, left := cx - (choices ? 7 : 11)
-            field := {control: control, at: [left, choices ? cy + ch / 2 - 17 : cy - 7, wide, high], choices: choices}
+            field := {control: control, at: [left, choices ? cy + ch / 2 - 17 : cy - 7, wide, high], choices: choices, bar: rows > 1}
             this.fields.Push(field), this.below := field.at[2] + high
+            if this.colors.dark
+                this.DressBars()
             if choices
                 AppWindow.CropList(control)
             for event in ["Focus", "LoseFocus"]
@@ -116,10 +136,46 @@ class AppWindow extends Gui {
         control.Enabled := on
         if this.plain
             return
-        control.Opt("Background" AppWindow.Hex(on ? "back" : "soft"))
+        control.Opt("Background" this.Hex(on ? "back" : "soft"))
         for field in this.fields
             if field.control = control
                 this.Refresh(field)
+    }
+
+    ; Troca as cores com a janela aberta. Só a Configurar faz isso, enquanto a pessoa experimenta.
+    Recolor(color, ground, iconColor) {
+        this.iconColor := iconColor, wasDark := this.colors.dark, this.colors := WindowColors(color, ground), this.ShowIcon()
+        if !this.plain {
+            this.BackColor := this.Hex("back")
+            for hwnd, control in this {
+                control.SetFont("c" this.Hex("text"))
+                if this.onSoft.Has(hwnd)
+                    control.Opt("Background" this.Hex("soft"))
+            }
+            for field in this.fields
+                field.control.Opt("Background" this.Hex(field.control.Enabled ? "back" : "soft"))
+            if wasDark != this.colors.dark
+                this.DressBars()
+            if this.behind
+                this.behindSize := "", this.Follow()
+        }
+        for hwnd, control in this   ; the window goes last, over what a list draws outside its crop
+            DllCall("RedrawWindow", "ptr", hwnd, "ptr", 0, "ptr", 0, "uint", 0x185)
+        DllCall("InvalidateRect", "ptr", this.Hwnd, "ptr", 0, "int", 1)
+    }
+
+    ; O desenho na barra de tarefas e no Alt+Tab.
+    ShowIcon() {
+        for big in [0, 1]
+            if icon := LookIcon(this.iconColor, SysGet(big ? 11 : 49))
+                SendMessage(0x80, big, icon, this)   ; WM_SETICON
+    }
+
+    ; As barras de rolagem são do Windows: no fundo escuro, pede as escuras.
+    DressBars() {
+        for field in this.fields
+            if field.bar
+                DllCall("uxtheme\SetWindowTheme", "ptr", field.control.Hwnd, "str", this.colors.dark ? "DarkMode_Explorer" : "Explorer", "ptr", 0)
     }
 
     Refresh(field) {
@@ -144,12 +200,7 @@ class AppWindow extends Gui {
 
     ; ---------- desenho ----------
 
-    static Icon() {
-        static icon := DllCall("LoadImage", "ptr", 0, "str", A_ScriptDir "\holograma.ico", "uint", 1, "int", AppWindow.Px(32), "int", AppWindow.Px(32), "uint", 0x10, "ptr")
-        return icon
-    }
-
-    static Hex(name) => Format("{:06X}", AppWindow.Colors.%name%)
+    Hex(name) => Format("{:06X}", this.colors.%name%)
     static Px(n) => Round(n * A_ScreenDPI / 96)
     static Literal(text) => StrReplace(text, "&", "&&")   ; a lone "&" would turn the next letter, or the space bar, into a shortcut
 
@@ -200,16 +251,16 @@ class AppWindow extends Gui {
 
     static Bgr(rgb) => (rgb & 0xFF) << 16 | rgb & 0xFF00 | rgb >> 16
 
-    ; O fundo: branco, as áreas de apoio e as molduras dos campos. A do campo em uso é azul e mais grossa.
+    ; O fundo, as áreas de apoio e as molduras dos campos. A do campo em uso tem a cor escolhida e é mais grossa.
     static OnErase(hdc, lParam, message, hwnd) {
         if !(window := AppWindow.Open.Get(hwnd, 0)) || window.plain
             return
-        box := Buffer(16), DllCall("GetClientRect", "ptr", hwnd, "ptr", box), colors := AppWindow.Colors, solid := 0xFF000000
+        box := Buffer(16), DllCall("GetClientRect", "ptr", hwnd, "ptr", box), colors := window.colors, solid := 0xFF000000
         AppWindow.Fill(hdc, box, colors.back), focused := DllCall("GetFocus", "ptr"), px := A_ScreenDPI / 96
         AppWindow.Paint(hdc, Draw)
         for mark in window.marks
             if mark.HasOwnProp("icon")
-                b := window.Box(mark.at), DllCall("DrawIconEx", "ptr", hdc, "int", b[1], "int", b[2], "ptr", mark.icon, "int", b[3], "int", b[4], "uint", 0, "ptr", 0, "uint", 3)
+                b := window.Box(mark.at), DllCall("DrawIconEx", "ptr", hdc, "int", b[1], "int", b[2], "ptr", LookIcon(window.iconColor, AppWindow.Px(32)), "int", b[3], "int", b[4], "uint", 0, "ptr", 0, "uint", 3)
         return 1
 
         Draw(graphics) {
@@ -222,7 +273,7 @@ class AppWindow extends Gui {
                 on := focused && (focused = field.control.Hwnd || DllCall("GetParent", "ptr", focused, "ptr") = field.control.Hwnd)
                 b := window.Box(field.at)
                 AppWindow.Round(graphics, b, 8 * px, solid | (field.control.Enabled ? colors.back : colors.soft)
-                    , solid | (on ? colors.main : field.control.Enabled ? colors.field : colors.rim), (on ? 2 : 1) * px)
+                    , solid | (on ? colors.focus : field.control.Enabled ? colors.field : colors.rim), (on ? 2 : 1) * px)
                 if field.choices   ; the arrow
                     x := b[1] + b[3] - 20 * px, y := b[2] + b[4] / 2 - 2 * px, AppWindow.Lines(graphics, [[x, y], [x + 5 * px, y + 5 * px], [x + 10 * px, y]], solid | colors.text, 1.6 * px)
             }
@@ -251,10 +302,10 @@ class AppWindow extends Gui {
     }
 
     ; O Windows avisa antes de desenhar cada parte do botão; aqui ele é desenhado inteiro.
-    static PaintButton(main, control, lParam) {
+    PaintButton(main, control, lParam) {
         if NumGet(lParam, 24, "uint") != 1   ; CDDS_PREPAINT
             return 0
-        state := NumGet(lParam, 64, "uint"), hdc := NumGet(lParam, 32, "ptr"), box := lParam + 40, colors := AppWindow.Colors
+        state := NumGet(lParam, 64, "uint"), hdc := NumGet(lParam, 32, "ptr"), box := lParam + 40, colors := this.colors
         hot := state & 0x41, focus := state & 0x10, solid := 0xFF000000, px := A_ScreenDPI / 96
         AppWindow.Fill(hdc, box, colors.back)
         x := NumGet(box, 0, "int"), y := NumGet(box, 4, "int"), w := NumGet(box, 8, "int") - x, h := NumGet(box, 12, "int") - y
@@ -264,16 +315,16 @@ class AppWindow extends Gui {
 
         Draw(graphics) {
             fill := solid | (main ? hot ? colors.mainHot : colors.main : hot ? colors.softHot : colors.soft)
-            AppWindow.Round(graphics, [x, y, w, h], 8 * px, fill, main ? fill : solid | (focus ? colors.main : colors.rim), (focus ? 2 : 1) * px)
+            AppWindow.Round(graphics, [x, y, w, h], 8 * px, fill, main ? fill : solid | (focus ? colors.focus : colors.rim), (focus ? 2 : 1) * px)
             if main && focus
                 AppWindow.Round(graphics, [x + 2 * px, y + 2 * px, w - 4 * px, h - 4 * px], 6 * px, fill, solid | colors.mainText, 2 * px)
         }
     }
 
-    static PaintMark(dot, on, control, lParam) {
+    PaintMark(dot, on, control, lParam) {
         if NumGet(lParam, 24, "uint") != 1
             return 0
-        state := NumGet(lParam, 64, "uint"), hdc := NumGet(lParam, 32, "ptr"), box := lParam + 40, colors := AppWindow.Colors
+        state := NumGet(lParam, 64, "uint"), hdc := NumGet(lParam, 32, "ptr"), box := lParam + 40, colors := this.colors
         solid := 0xFF000000, px := A_ScreenDPI / 96, checked := SendMessage(0xF0, 0, 0, control) = 1   ; BM_GETCHECK
         AppWindow.Fill(hdc, box, colors.%on%)
         x := NumGet(box, 0, "int") + 2 * px, side := 18 * px, y := (NumGet(box, 4, "int") + NumGet(box, 12, "int") - side) / 2
@@ -283,14 +334,38 @@ class AppWindow extends Gui {
 
         Draw(graphics) {
             if state & 0x10   ; the focus: a ring around the mark
-                AppWindow.Round(graphics, [x - 2 * px, y - 2 * px, side + 4 * px, side + 4 * px], (dot ? 11 : 7) * px, solid | colors.%on%, solid | colors.main, 1.5 * px)
+                AppWindow.Round(graphics, [x - 2 * px, y - 2 * px, side + 4 * px, side + 4 * px], (dot ? 11 : 7) * px, solid | colors.%on%, solid | colors.focus, 1.5 * px)
             inset := state & 0x10 ? 1.5 * px : 0
             AppWindow.Round(graphics, [x + inset, y + inset, side - 2 * inset, side - 2 * inset], (dot ? 9 : 5) * px
-                , solid | (checked ? colors.main : colors.back), solid | (checked ? colors.main : colors.field), px)
+                , solid | (checked ? colors.main : colors.back), solid | (checked ? colors.focus : colors.field), px)
             if checked && dot
                 AppWindow.Round(graphics, [x + 6 * px, y + 6 * px, 6 * px, 6 * px], 3 * px, solid | colors.mainText)
             else if checked
                 AppWindow.Lines(graphics, [[x + 5 * px, y + 9.3 * px], [x + 8 * px, y + 12.2 * px], [x + 13 * px, y + 6.3 * px]], solid | colors.mainText, 2 * px)
+        }
+    }
+
+    PaintSwatch(color, on, control, lParam) {
+        if NumGet(lParam, 24, "uint") != 1
+            return 0
+        state := NumGet(lParam, 64, "uint"), hdc := NumGet(lParam, 32, "ptr"), box := lParam + 40, colors := this.colors
+        solid := 0xFF000000, px := A_ScreenDPI / 96, checked := SendMessage(0xF0, 0, 0, control) = 1
+        AppWindow.Fill(hdc, box, colors.%on%)
+        x := NumGet(box, 0, "int"), y := NumGet(box, 4, "int"), w := NumGet(box, 8, "int") - x, h := NumGet(box, 12, "int") - y
+        AppWindow.Paint(hdc, Draw)
+        AppWindow.Write(hdc, box, control, colors.text, 0x824, Round(31 * px))
+        return 4
+
+        Draw(graphics) {
+            if state & 0x10
+                AppWindow.Round(graphics, [x, y, w, h], 8 * px, solid | colors.%on%, solid | colors.focus, 1.5 * px)
+            left := x + 5 * px, top := y + h / 2 - 10 * px
+            if checked   ; a ring around the ball, besides the tick in it
+                AppWindow.Round(graphics, [left, top, 20 * px, 20 * px], 10 * px, solid | colors.%on%, solid | colors.focus, 2 * px)
+            inset := (checked ? 3.5 : 1.5) * px
+            AppWindow.Round(graphics, [left + inset, top + inset, 20 * px - 2 * inset, 20 * px - 2 * inset], 9 * px, solid | color, solid | colors.field, px)
+            if checked
+                AppWindow.Lines(graphics, [[left + 7 * px, top + 10.2 * px], [left + 9.2 * px, top + 12.4 * px], [left + 13 * px, top + 8 * px]], solid | (ReadsWhite(color) ? 0xFFFFFF : 0x1E1919), 1.8 * px)
         }
     }
 
@@ -318,11 +393,11 @@ class AppWindow extends Gui {
         box := Buffer(16), DllCall("GetWindowRect", "ptr", this.Hwnd, "ptr", box), more := AppWindow.Px(AppWindow.Rim) + AppWindow.Px(AppWindow.Shadow)
         x := NumGet(box, 0, "int"), y := NumGet(box, 4, "int"), w := NumGet(box, 8, "int") - x + 2 * more, h := NumGet(box, 12, "int") - y + 2 * more
         if this.behindSize != w "x" h
-            this.behindSize := w "x" h, AppWindow.Backdrop(this.behind.Hwnd, x - more, y - more, w, h)
+            this.behindSize := w "x" h, AppWindow.Backdrop(this.behind.Hwnd, x - more, y - more, w, h, this.colors)
         DllCall("SetWindowPos", "ptr", this.behind.Hwnd, "ptr", this.Hwnd, "int", x - more, "int", y - more, "int", 0, "int", 0, "uint", 0x51)   ; right behind it, no activation
     }
 
-    static Backdrop(hwnd, x, y, w, h) {
+    static Backdrop(hwnd, x, y, w, h, colors) {
         info := Buffer(40, 0), NumPut("uint", 40, "int", w, "int", -h, "ushort", 1, "ushort", 32, info), px := A_ScreenDPI / 96
         screen := DllCall("GetDC", "ptr", 0, "ptr"), hdc := DllCall("CreateCompatibleDC", "ptr", screen, "ptr")
         bitmap := DllCall("CreateDIBSection", "ptr", screen, "ptr", info, "uint", 0, "ptr*", &bits := 0, "ptr", 0, "uint", 0, "ptr")
@@ -335,7 +410,7 @@ class AppWindow extends Gui {
             grow := (12 - A_Index) * px
             AppWindow.Round(graphics, [edge - grow, edge - grow + down, w - 2 * edge + 2 * grow, h - 2 * edge + 2 * grow], AppWindow.Radius * px + grow, 0x05000000)
         }
-        AppWindow.Round(graphics, [edge, edge, w - 2 * edge, h - 2 * edge], AppWindow.Radius * px, 0xFF000000 | AppWindow.Colors.back, 0xFF000000 | AppWindow.Colors.rim, px)
+        AppWindow.Round(graphics, [edge, edge, w - 2 * edge, h - 2 * edge], AppWindow.Radius * px, 0xFF000000 | colors.back, 0xFF000000 | colors.rim, px)
         DllCall("gdiplus\GdipDeleteGraphics", "ptr", graphics), DllCall("gdiplus\GdipDisposeImage", "ptr", image)
         place := Buffer(8), NumPut("int", x, "int", y, place), size := Buffer(8), NumPut("int", w, "int", h, size), zero := Buffer(8, 0)
         DllCall("UpdateLayeredWindow", "ptr", hwnd, "ptr", screen, "ptr", place, "ptr", size, "ptr", hdc, "ptr", zero, "uint", 0, "uint*", 0x01FF0000, "uint", 2)

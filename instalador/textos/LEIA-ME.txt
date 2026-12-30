@@ -32,6 +32,8 @@ No ícone perto do relógio também ficam:
 - Copiar diagnóstico, para pedir ajuda. Ele não leva o seu nome, as suas regras,
   o ambiente, links nem títulos de sessões.
 - A cápsula, a cor, o tamanho e a posição do holograma, e os medidores de som.
+Em "Configurar…", o botão Cores muda a cor das janelas e do holograma, juntas
+ou separadas, e o fundo das janelas (branco, creme ou grafite).
 
 PRECISA DE
 - Windows 10 ou 11 de 64 bits, com o Microsoft Edge WebView2 Runtime (já vem

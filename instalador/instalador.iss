@@ -107,7 +107,7 @@ begin
   DeleteFile(DataFolder() + '\nomes-da-interface.txt');
   DeleteFile(DataFolder() + '\ultimo-passo.ini');
   if DirExists(DataFolder()) and not UninstallSilent() then
-    if MsgBox('Apagar também a sua configuração (nome, instruções da Central, link e aparência do holograma)?' + #13#10#13#10
+    if MsgBox('Apagar também a sua configuração (nome, instruções da Central, link, cores e aparência do holograma)?' + #13#10#13#10
         + 'Em "Não", ela fica guardada para quando você instalar de novo.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
       DelTree(DataFolder(), True, True, True);
   RemoveDir(DataFolder());   { only if empty }
