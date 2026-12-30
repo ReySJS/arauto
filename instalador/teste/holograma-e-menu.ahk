@@ -134,6 +134,7 @@ CheckMouse() {
         DllCall("SetCursorPos", "int", s.cx - 20 * A_Index, "int", s.cy - 15 * A_Index), Sleep(25)
     Sleep(80), MouseButton(4)
     Expect("arrastado, fica onde foi solto", WaitUntil(() => !Moving) " " Corner, "1 free"), now := Spot()
+    Note("foi de " s.x "," s.y " a " now.x "," now.y "`n" SubStr(FileRead(LogFile, "UTF-8"), -1500))
     Expect("no ponto certo", Abs(now.x - s.x + 200) < 4 && Abs(now.y - s.y + 150) < 4, true)
     Expect("arrastar não clica no que está atrás", Clicks, was)
     StartMoving(), Press(0x25), Press(0x26), Sleep(100), mid := Spot(), Expect("setas movem", mid.x - now.x "," mid.y - now.y, "-10,-10")
