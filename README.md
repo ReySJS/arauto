@@ -29,7 +29,7 @@ Isso vem das instruções que o Arauto escreve para a Central. São orientaçõe
 
 ## Do seu jeito
 
-Você escolhe como a Central chama você, o idioma, o jeito de falar e regras extras. O holograma fica na barra de tarefas, em um dos quatro cantos ou solto onde você quiser. Ele vem sem fundo e sem borda, e você decide o que aparece: o texto, o som da voz, o fundo, a borda e a transparência da esfera. São oito cores, para as janelas e para o holograma, juntas ou separadas, e três fundos de janela: branco, creme e grafite. A troca aparece na hora, em Configurar, na aba Visual.
+Você escolhe como a Central chama você, o idioma, o jeito de falar e regras extras. O holograma fica na barra de tarefas, do lado direito ou do esquerdo, em um dos quatro cantos ou solto onde você quiser. Ele vem sem fundo e sem borda, e você decide o que aparece: o texto, o som da voz, o fundo, a borda e a transparência da esfera. São oito cores, para as janelas e para o holograma, juntas ou separadas, e três fundos de janela: branco, creme e grafite. A troca aparece na hora, em Configurar, na aba Visual.
 
 ![Os cinco estados, solto na tela e na barra de tarefas escura e clara: repouso, ouvindo, pensando, falando e abrindo](docs/estados.png)
 
@@ -41,7 +41,7 @@ Você escolhe como a Central chama você, o idioma, o jeito de falar e regras ex
 2. Responda às perguntas: seu nome, o idioma e o jeito de falar. Só o nome é obrigatório.
 3. Aperte **Win+Alt+C** e converse. Na primeira vez a Central é criada: não mexa no mouse nem no teclado até aparecer o aviso. Essa criação automática ainda é nova: se ela parar, o aviso mostra como terminar pelo próprio app.
 
-<img src="docs/configurar.png" width="900" alt="As duas abas de Configurar. Central: nome, tratamento, idioma, jeito de falar, regras extras e ambiente. Visual: lugar, fundo, tamanho e cores do holograma e das janelas">
+<img src="docs/configurar.png" width="900" alt="As duas abas de Configurar. Central: nome, tratamento, idioma, jeito de falar, regras extras e ambiente. Visual: local, posicionamento, fundo, tamanho e cores do holograma e das janelas">
 
 *A janela de configuração, com dados de exemplo. A imagem foi feita fora do Windows: fonte e bordas mudam um pouco.*
 
@@ -49,7 +49,7 @@ Precisa do Windows 10 ou 11 de 64 bits e do app do Claude instalado, com a sua c
 
 ## Usar
 
-O menu abre com o botão direito no holograma ou no ícone perto do relógio: abrir a Central, configurar, mostrar o holograma e **Sobre…**, com a versão, as atualizações e o diagnóstico. O clique esquerdo passa pelo holograma e vai para o que está atrás. Para pôr o holograma onde quiser, escolha **Livre** em "Configurar", na aba Visual; a partir daí, é só arrastar quando quiser. Na barra de tarefas, ele usa um espaço vazio; sem espaço, volta para a posição anterior e avisa. Duas opções vêm desligadas: **ligar a voz ao abrir a Central**, que só clica se não houver chamada em andamento, e **iniciar com o Windows**.
+O menu abre com o botão direito no holograma ou no ícone perto do relógio: abrir a Central, configurar, mostrar o holograma e **Sobre…**, com a versão, as atualizações e o diagnóstico. O clique esquerdo passa pelo holograma e vai para o que está atrás. Para pôr o holograma onde quiser, escolha **Fora da barra de tarefas** e **Livre** em "Configurar", na aba Visual; a partir daí, é só arrastar quando quiser. Na barra de tarefas, ele usa um espaço vazio do lado escolhido, ou do outro; sem espaço em nenhum, volta para a posição anterior e avisa. Duas opções vêm desligadas: **ligar a voz ao abrir a Central**, que só clica se não houver chamada em andamento, e **iniciar com o Windows**.
 
 Em "Configurar", **Regras extras** aceita o que mais a sua Central deve saber ou seguir, uma regra por linha. Mudar as respostas vale para a próxima Central criada; a que já existe continua com as instruções que recebeu.
 

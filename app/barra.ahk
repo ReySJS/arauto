@@ -2,21 +2,21 @@
 
 ; barra: o lugar do holograma na barra de tarefas do monitor principal.
 ; É uma janela própria, por cima da barra: nada é posto dentro do Explorer.
-; Lê onde estão os ícones, escolhe o maior espaço livre e acompanha a barra.
-; Sem espaço ou sem leitura, fica no último lugar solto até caber de novo.
+; Lê onde estão os ícones, fica na ponta escolhida, ou na outra sem espaço, e acompanha a barra.
+; Sem espaço em nenhuma, ou sem leitura, fica no último lugar solto até caber de novo.
 
 ; ============================== CONFIGURAÇÃO ==============================
 
 global BarLookMs := 250      ; a barra mudou de lugar, sumiu ou ficou por cima? (barato)
 global BarReadMs := 3000     ; onde estão os ícones (pergunta ao Explorer)
 global BarGap    := 8        ; distância dos ícones, em px na escala 100%
-global BarReturn := 24       ; folga a mais para voltar à barra, para não ficar indo e vindo
+global BarReturn := 24       ; folga a mais para voltar à barra ou à ponta escolhida, para não ficar indo e vindo
 global BarWaitMs := 20000    ; o Explorer reiniciando: espera isto antes de desistir
 
 ; =========================================================================
 
 global BarState := ""        ; "in": na barra; "out": não coube; "": ainda não se sabe
-global BarSide := ""         ; "left" ou "right": em qual ponta do espaço livre ele está
+global BarSide := ""         ; "left" ou "right": em qual ponta da barra ele está
 global BarHidden := false    ; a barra está recolhida ou coberta: o holograma some com ela
 global BarHits := 0, BarMissed := 0, BarTold := false, BarCost := 0, BarNote := ""
 global BarHook := 0, BarHookOf := 0
@@ -37,7 +37,11 @@ BarSpot() {
     if why = "" {
         unit := bar.scale, tall := Max(20, Min(40, Round((bar.bottom - bar.top) / unit) - 8)), gap := Round(BarGap * unit)
         w := Round(HologramWidth(tall) * unit), h := Round(tall * unit)
-        room := BarChoose(bar.gaps, w + 2 * gap + (BarState = "out" ? Round(BarReturn * unit) : 0), BarSide)
+        need := w + 2 * gap, spare := Round(BarReturn * unit), middle := (bar.left + bar.right) // 2
+        room := BarChoose(bar.gaps, need + (BarState = "out" ? spare : 0), Choices.side, middle)
+        if room && BarSide != "" && room.side != BarSide && room.to - room.from < need + spare   ; it only comes back with room to spare
+            if (same := BarChoose(bar.gaps, need, BarSide, middle)) && same.side = BarSide
+                room := same
         if room {
             if BarState = "out" && ++BarHits < 2
                 return 0
@@ -143,7 +147,7 @@ BarBlocks(tray) {
     }
 }
 
-; Os espaços livres entre left e right. last: o que encosta no relógio, ou no fim da barra.
+; Os espaços livres entre left e right.
 BarGaps(left, right, blocks) {
     gaps := [], at := left, rest := blocks.Clone()
     while rest.Length {
@@ -153,26 +157,22 @@ BarGaps(left, right, blocks) {
                 first := i
         one := rest.RemoveAt(first)
         if one[1] > at
-            gaps.Push({from: at, to: Min(one[1], right), last: false})
+            gaps.Push({from: at, to: Min(one[1], right)})
         at := Max(at, one[2])
     }
     if at < right
-        gaps.Push({from: at, to: right, last: false})
-    if gaps.Length
-        gaps[gaps.Length].last := true
+        gaps.Push({from: at, to: right})
     return gaps
 }
 
-; O maior espaço onde cabe `room`, de preferência do lado em que ele já está. 0: não cabe.
-BarChoose(gaps, room, side := "") {
+; O espaço onde cabe `room` mais perto da ponta pedida, e em que ponta dele ficar. 0: não cabe.
+BarChoose(gaps, room, side, middle) {
     best := 0
-    for gap in gaps {
-        gap.side := gap.last ? "right" : "left"
-        if gap.to - gap.from >= room && (!best || gap.side = side && best.side != side
-            || (best.side != side || gap.side = side) && gap.to - gap.from > best.to - best.from)
+    for gap in gaps
+        if gap.to - gap.from >= room && (!best || side = "right")
             best := gap
-    }
-    return best
+    ; All of it on the other half of the taskbar: it goes to that end
+    return best && {from: best.from, to: best.to, side: best.to <= middle ? "left" : best.from >= middle ? "right" : side}
 }
 
 ; ============================== ACOMPANHAR ==============================
@@ -181,9 +181,11 @@ BarWatch() {
     static last := "", read := 0
     if Choices.place != "taskbar" || !Visible || Broken || !Ready || Moving
         return
-    tray := BarWindow(), BarListen(tray)
-    DllCall("GetWindowRect", "ptr", tray, "ptr", box := Buffer(16, 0))
-    now := tray " " NumGet(box, 0, "int") "," NumGet(box, 4, "int") "," NumGet(box, 8, "int") "," NumGet(box, 12, "int")
+    tray := BarWindow(), BarListen(tray), now := tray
+    for window in [tray, DllCall("FindWindowEx", "ptr", tray, "ptr", 0, "str", "TrayNotifyWnd", "ptr", 0, "ptr")] {   ; the clock area grows
+        DllCall("GetWindowRect", "ptr", window, "ptr", box := Buffer(16, 0))
+        now .= " " NumGet(box, 0, "int") "," NumGet(box, 4, "int") "," NumGet(box, 8, "int") "," NumGet(box, 12, "int")
+    }
     if now != last || A_TickCount - read > Max(BarReadMs, Min(15000, 50 * BarCost))
         last := now, read := A_TickCount, Place()
     if BarState = "in"

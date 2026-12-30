@@ -4,6 +4,10 @@ A versão mais nova vem primeiro. Os números seguem o [SemVer](https://semver.o
 
 O programa mostra estes pontos em "Sobre…" quando há versão nova, e a página de cada versão também os traz. Formato: `## 1.2.3 - 2026-12-31` e uma linha `- ponto` para cada mudança; sem a data, a versão não foi publicada.
 
+## 0.1.8 - 2026-12-30
+- Na barra de tarefas, o holograma fica do lado direito, junto do relógio, e dá para escolher o esquerdo. Sem espaço em um lado, ele usa o outro.
+- Em Configurar, na aba Visual, "Local do holograma" diz se ele fica na barra de tarefas ou fora dela, e "Posicionamento", em que lado ou canto. As opções têm moldura, e a escolhida aparece marcada.
+
 ## 0.1.7 - 2026-12-30
 - O holograma tem um desenho só, sem fundo e sem borda. O visual volta ao de fábrica nesta versão; a cor e o tamanho continuam os seus.
 - Ele pode ficar na barra de tarefas, que é o lugar de fábrica, livre ou em um dos quatro cantos. Se não houver espaço na barra, volta para a posição anterior e avisa.

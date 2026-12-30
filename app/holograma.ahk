@@ -33,7 +33,7 @@ global ChoiceFile := LookFile()   ; cores.ahk
 global States := [["idle", "Repouso"], ["listening", "Ouvindo"], ["thinking", "Pensando"], ["speaking", "Falando"]]
 ; What the person chooses, in the [Holograma] section of ChoiceFile.
 ; The first value is the factory one, used for anything unknown.
-global ChoiceKeys := Map("place", ["Lugar", ["taskbar", "free", "bottom-right", "bottom-left", "top-right", "top-left"]], "words", ["Detalhes", [1, 0]]
+global ChoiceKeys := Map("place", ["Lugar", ["taskbar", "free", "bottom-right", "bottom-left", "top-right", "top-left"]], "side", ["LadoDaBarra", ["right", "left"]], "words", ["Detalhes", [1, 0]]
     , "voice", ["Voz", [1, 0]], "body", ["Fundo", ["none", "glass", "full"]], "border", ["Borda", [0, 1]], "see", ["EsferaTranslucida", [0, 1]]
     , "size", ["Tamanho", ["normal", "large"]])
 global LargeFactor := 1.5
@@ -106,6 +106,9 @@ HologramFactory() {
     return made
 }
 
+; O lugar fora da barra de tarefas: o de agora ou o último.
+HologramLoose() => LoosePlace
+
 ; Vale na hora. O que faltar em wanted fica como está. save: false só experimenta.
 HologramApply(wanted, save := true) {
     global Choices, LoosePlace
@@ -113,7 +116,7 @@ HologramApply(wanted, save := true) {
     for name, key in ChoiceKeys
         if wanted.HasOwnProp(name)
             next.%name% := KnownValue(name, wanted.%name%)
-    again := next.place = "taskbar" && Choices.place != "taskbar", Choices := next
+    again := next.place = "taskbar" && (Choices.place != "taskbar" || Choices.side != next.side), Choices := next
     if next.place != "taskbar"
         LoosePlace := next.place
     if save

@@ -30,15 +30,19 @@ CheckGaps() {
     Text(gaps) {
         out := ""
         for gap in gaps
-            out .= gap.from "-" gap.to (gap.last ? "* " : " ")
+            out .= gap.from "-" gap.to " "
         return RTrim(out)
     }
     centre := BarGaps(0, 1920, [[1700, 1920], [700, 740], [740, 1200], [720, 760]])
-    Expect("vãos com os ícones no centro", Text(centre), "0-700 1200-1700*")
-    Expect("o maior", BarChoose(centre, 200).side, "left"), Expect("cabendo, fica do lado em que está", BarChoose(centre, 200, "right").side, "right")
-    Expect("sem caber desse lado, muda", BarChoose(centre, 600, "right").side, "left"), Expect("não cabe em nenhum", BarChoose(centre, 701), 0)
-    Expect("ícones à esquerda: junto do relógio", BarChoose(BarGaps(0, 1920, [[0, 300], [1700, 1920]]), 200).side, "right")
-    Expect("com o botão do tempo à esquerda", Text(BarGaps(0, 1920, [[0, 150], [700, 1200], [1700, 1920]])), "150-700 1200-1700*")
+    Expect("vãos com os ícones no centro", Text(centre), "0-700 1200-1700")
+    Side(blocks, room, side) => (one := BarChoose(BarGaps(0, 1920, blocks), room, side, 960)) ? one.side " " one.from "-" one.to : "não cabe"
+    icons := [[700, 1200], [1700, 1920]]
+    Expect("à direita, junto do relógio", Side(icons, 200, "right"), "right 1200-1700"), Expect("à esquerda, na outra ponta", Side(icons, 200, "left"), "left 0-700")
+    Expect("sem caber à direita, vai para a esquerda", Side(icons, 600, "right"), "left 0-700"), Expect("e o contrário", Side([[0, 1200], [1700, 1920]], 200, "left"), "right 1200-1700")
+    Expect("não cabe em nenhum", Side(icons, 701, "right"), "não cabe")
+    Expect("ícones à esquerda: junto do relógio", Side([[0, 300], [1700, 1920]], 200, "right"), "right 300-1700"), Expect("ou junto dos ícones", Side([[0, 300], [1700, 1920]], 200, "left"), "left 300-1700")
+    Expect("a sobra depois do relógio não conta", Side([[700, 1200], [1700, 1910]], 200, "right"), "right 1200-1700")
+    Expect("com o botão do tempo à esquerda", Text(BarGaps(0, 1920, [[0, 150], [700, 1200], [1700, 1920]])), "150-700 1200-1700")
     Expect("barra lotada", BarGaps(0, 1000, [[0, 600], [600, 1000]]).Length, 0)
 }
 
@@ -85,6 +89,7 @@ CheckBar() {
     for one in [[0, 0], [1, 0], [0, 1], [1, 1]] {
         HologramApply({words: one[1], voice: one[2]}), Sleep(900), CheckPlace("detalhes " one[1] ", voz " one[2])
     }
+    CheckSides()
     MarkUpdate(true), Sleep(400), Expect("a marca da versão nova", Format("{:06X}", MarkColor()), "FFFFFF"), MarkUpdate(false)
 
     WinActivate("ahk_class Shell_TrayWnd"), Sleep(400), Expect("a barra em uso não passa por cima dele", AboveBar(), true)
@@ -128,6 +133,24 @@ CheckBar() {
     Expect("e o holograma volta para ela", WaitUntil(() => Where = "taskbar" && !BarHidden && AboveBar(), 25000), true), Sleep(3500), Describe(), CheckPlace("depois do Explorer")
     s := Spot(), Photo("barra-depois.png", 0, s.y - 40, A_ScreenWidth, s.h + 60)
 
+    ; Só a esfera cabe dos dois lados desta tela pequena; com os ícones à esquerda, tudo cabe
+    CheckSides() {
+        HologramApply({words: 0, voice: 0}), CheckSide("esfera à direita", "right"), HologramApply({side: "left"}), CheckSide("esfera à esquerda", "left"), HologramApply({side: "right"})
+        advanced := "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", was := RegRead(advanced, "TaskbarAl", "")
+        RegWrite(0, "REG_DWORD", advanced, "TaskbarAl"), HologramApply({words: 1, voice: 1}), WaitUntil(() => BarSide = "right", 8000), Sleep(1500)
+        CheckSide("ícones à esquerda, ele à direita", "right"), Describe(), Photo("barra-direita.png", 0, Spot().y - 40, A_ScreenWidth, Spot().h + 60)
+        HologramApply({side: "left"}), CheckSide("ícones à esquerda, ele junto deles", "left"), HologramApply({side: "right"})
+        was = "" ? RegDelete(advanced, "TaskbarAl") : RegWrite(was, "REG_DWORD", advanced, "TaskbarAl"), Sleep(4000), CheckPlace("ícones de volta ao centro"), s := Spot()
+    }
+    ; Encostado no que vem depois dele, à direita, ou antes, à esquerda
+    CheckSide(what, side) {
+        Sleep(900), CheckPlace(what), Expect(what ": o lado", BarSide, side), spot := Spot(), near := 9999
+        box := Spot(BarWindow()), blocks := BarBlocks(BarWindow()), blocks.Push([box.x - 1, box.x], [box.x + box.w, box.x + box.w + 1])
+        for block in blocks
+            if (away := side = "right" ? block[1] - (spot.x + spot.w - EdgePad) : spot.x + EdgePad - block[2]) >= 0
+                near := Min(near, away)
+        Expect(what ": encostado", near, Round(BarGap * BarRead().scale))
+    }
     CheckTheme(light) {
         RegWrite(light, "REG_DWORD", key, "SystemUsesLightTheme"), DllCall("SendMessageTimeout", "ptr", 0xFFFF, "uint", 0x1A, "ptr", 0, "str", "ImmersiveColorSet", "uint", 2, "uint", 3000, "ptr*", 0)
         Expect("tema " (light ? "claro" : "escuro") ": muda sem reabrir", WaitUntil(() => !!InStr(Layout, " clara") = light, 8000), true), Sleep(1500)
@@ -145,7 +168,7 @@ Describe() {
     bar := BarRead(), text := ""
     if bar.state = ""
         for gap in bar.gaps
-            text .= gap.from "-" gap.to (gap.last ? "* " : " ")
+            text .= gap.from "-" gap.to " "
     s := Spot(), Note("barra [" bar.state "] " (bar.state = "" ? bar.left "," bar.top "," bar.right "," bar.bottom " escala " bar.scale : "") "; livres " text "; leitura " BarCost " ms " BarNote "; holograma " s.x "," s.y " " s.w "x" s.h " " Where " " Layout)
     text := ""
     try for block in BarBlocks(BarWindow())

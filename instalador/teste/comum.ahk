@@ -30,9 +30,10 @@ SendColor(key := "") => 0
 UseLook(look) => SaveLook(look)
 ToggleDiagnostics(*) => 0
 ; O holograma de mentira: o que está gravado, o que está à mostra e o que foi pedido a ele
-global Kept := {place: "taskbar", words: true, voice: true, body: "none", border: false, see: false, size: "normal"}, Seen := Kept.Clone(), Asked := ""
+global Kept := {place: "taskbar", side: "right", words: true, voice: true, body: "none", border: false, see: false, size: "normal"}, Seen := Kept.Clone(), Asked := ""
 HologramChoices() => Kept.Clone()
-HologramFactory() => {place: "taskbar", words: true, voice: true, body: "none", border: false, see: false, size: "normal"}
+HologramLoose() => "bottom-right"
+HologramFactory() => {place: "taskbar", side: "right", words: true, voice: true, body: "none", border: false, see: false, size: "normal"}
 HologramApply(choices, save := true) {
     global Seen := choices.Clone(), Kept := save ? choices.Clone() : Kept, Asked .= save ? "gravar " : "mostrar "
 }

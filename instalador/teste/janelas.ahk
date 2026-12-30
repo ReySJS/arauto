@@ -27,7 +27,7 @@ for ground in LookGrounds {
         CloseSettings()
         continue
     }
-    for one in [["Central", 4], ["Visual", 11 + 4 + 1 + 19]]
+    for one in [["Central", 4], ["Visual", 9 + 4 + 1 + 19]]
         ShowPage(A_Index), Sleep(700), TakePhoto(one[1] "-" ground.key), CheckLook(ground, one[1] ", " ground.name, one[2])
     if A_Index = 1
         CheckTabs(), CheckKeyboard(), CheckChoices(), InWine ? Skip("leitor de tela") : CheckReader()
@@ -53,20 +53,28 @@ CheckAlt(window) {
     }
 }
 
+TextWidth(control) {
+    hdc := DllCall("GetDC", "ptr", control.Hwnd, "ptr"), old := DllCall("SelectObject", "ptr", hdc, "ptr", SendMessage(0x31, 0, 0, control), "ptr"), text := control.Text
+    DllCall("GetTextExtentPoint32", "ptr", hdc, "str", text, "int", StrLen(text), "ptr", size := Buffer(8))
+    DllCall("SelectObject", "ptr", hdc, "ptr", old), DllCall("ReleaseDC", "ptr", control.Hwnd, "ptr", hdc)
+    return NumGet(size, 0, "int")
+}
 CheckLook(ground, where, options, fields := SettingsFields, window := SettingsWindow) {
     marks := Map()
     for name, control in fields
         if (control is Gui.Radio || control is Gui.CheckBox) && control.Visible
             marks[name] := control
-    wrong := "", rough := ""
+    wrong := "", rough := "", cut := ""
     for name, control in marks {
-        b := Place(control), around := name ~= "^(window|ground|hologram|place|body|size) |^(HologramaAparte|same|words|voice|border|see|AvisarVersao)$|^Ambiente" ? ground.soft : ground.back
+        b := Place(control), around := name ~= "^(window|ground|hologram|where|side|place|body|size) |^(HologramaAparte|same|words|voice|border|see|AvisarVersao)$|^Ambiente" ? ground.soft : ground.back
         ; Where neither the mark nor the text reaches: the four corners and the far end of the line
-        for point in [[1, 1], [b.w - 2, 1], [1, b.h - 2], [b.w - 2, b.h - 2], [b.w - 2, b.h // 2]]
-            if (seen := Dot(b.x + point[1], b.y + point[2])) != around {
+        for point in [[0, 0], [b.w - 1, 0], [0, b.h - 1], [b.w - 1, b.h - 1], [b.w - AppWindow.Px(5), b.h // 2]]
+            if (seen := Dot(b.x + point[1], b.y + point[2])) != (A_Index = 5 && around = ground.soft && control.Enabled ? ground.back : around) {
                 wrong .= name " " Format("{:06X}", seen) "; "
                 break
             }
+        if around = ground.soft && TextWidth(control) + AppWindow.Px(26 + 3) > b.w
+            cut .= name " "
         ; A smooth circle or corner has many shades between two colors; the one Windows draws without a theme has a handful
         colors := Map(), side := Min(b.h, AppWindow.Px(27))
         loop side * side
@@ -75,6 +83,7 @@ CheckLook(ground, where, options, fields := SettingsFields, window := SettingsWi
             rough .= name " " colors.Count "; "
     }
     Expect(where ": opções conferidas", marks.Count, options)
+    Expect(where ": texto dentro da moldura", cut, "")
     Expect(where ": em volta de cada opção, a cor do painel ou da janela", wrong, "")
     if InWine   ; it does not smooth at 100%
         Skip(where ": marcas de cantos lisos")
@@ -124,21 +133,29 @@ Shown(keys*) {
 ; O que cada escolha faz na hora, e o que fica depois de salvar ou desistir
 CheckChoices() {
     global Kept, Asked := ""
+    Expect("na barra, só o lado", Shown("side right", "side left", "place free", "place bottom-right"), "1 1 0 0")
+    one := SettingsFields["side left"], b := Place(one), SendMessage(0x200, 0, 0x50005, one), Expect("mouse em cima: percebido", AppWindow.Under, one.Hwnd)
+    SendMessage(0x2A3, 0, 0, one), Expect("e a saída também", AppWindow.Under, 0)
+    Sleep(100), AppWindow.Under := one.Hwnd, WinRedraw(one), Sleep(50), TakePhoto("mouse-em-cima"), Expect("mouse em cima: outro fundo", Dot(b.x + b.w - AppWindow.Px(5), b.y + b.h // 2), SettingsWindow.colors.softHot)
+    AppWindow.Under := 0, WinRedraw(one)
+    Pick("side left"), Expect("o lado: na hora, sem gravar", Seen.place " " Seen.side " " Kept.side, "taskbar left right"), Asked := ""
+    Pick("where loose"), Expect("fora dela, só o lugar", Seen.place " " Shown("side right", "side left", "place free", "place bottom-right"), "bottom-right 0 0 1 1")
+    Sleep(200), TakePhoto("fora-da-barra"), CheckLook(LookGrounds[1], "fora da barra", 9 + 3 + 4 + 1 + 19), Asked := ""
     Pick("place free"), Expect("lugar: na hora, sem gravar", Seen.place " " Kept.place " " Asked, "free taskbar mostrar ")
     Expect("fora da barra, o tamanho vale", SettingsFields["size large"].Enabled " " SettingsFields["TituloTamanho"].Text, "1 Tamanho")
     Pick("size large"), Pick("body glass"), Pick("words"), Pick("see"), Pick("border")
     Expect("o resto também", Seen.size " " Seen.body " " Seen.words Seen.voice Seen.see Seen.border, "large glass 0111")
-    Pick("place taskbar"), Expect("na barra, o tamanho não vale", SettingsFields["size large"].Enabled " " SettingsFields["TituloTamanho"].Text, "0 Tamanho (na barra, a altura dela manda)")
+    Pick("where taskbar"), Expect("na barra, o tamanho não vale", SettingsFields["size large"].Enabled " " SettingsFields["TituloTamanho"].Text, "0 Tamanho (na barra, a altura dela manda)")
     Sleep(200), TakePhoto("tamanho-desligado")
     was := Asked, Pick("ground cream"), Expect("cor não mexe no holograma", SettingsLook.ground " " (Asked = was), "cream 1")
     Pick("same"), Expect("igual à do holograma: some a lista", SettingsLook.window " " SettingsFields["window blue"].Visible, "mint 0"), Sleep(200), TakePhoto("mesma-cor")
     Pick("hologram coral"), Expect("e a janela vai junto", SettingsLook.window " " Format("{:06X}", SettingsWindow.colors.main), "coral FF6F61")
     Pick("same"), Expect("separada, começa da mesma", SettingsLook.window " " SettingsLook.apart " " SettingsFields["window coral"].Visible, "coral 1 1")
     Expect("nada disso foi gravado", SavedLook().hologram " " SavedLook().window " " SavedLook().ground, "mint blue white")
-    Press(SettingsFields["Fabrica"].Hwnd), Sleep(100), Expect("de fábrica", Seen.place " " Seen.body " " Seen.words " " SettingsLook.hologram " " SettingsLook.window " " SettingsLook.ground " " SettingsFields["same"].Value, "taskbar none 1 blue blue white 1")
-    Pick("place top-left"), Asked := "", CloseSettings(), Expect("desistir volta ao que estava", Seen.place " " Asked, "taskbar voltar ")
+    Press(SettingsFields["Fabrica"].Hwnd), Sleep(100), Expect("de fábrica", Seen.place " " Seen.side " " Seen.body " " Seen.words " " SettingsLook.hologram " " SettingsLook.window " " SettingsLook.ground " " SettingsFields["same"].Value, "taskbar right none 1 blue blue white 1")
+    Pick("where loose"), Pick("place top-left"), Asked := "", CloseSettings(), Expect("desistir volta ao que estava", Seen.place " " Asked, "taskbar voltar ")
     Asked := "", ShowSettings(), CloseSettings(), Expect("sem mexer, não pede nada", Asked, "")
-    ShowSettings(), ShowPage(2), Pick("place bottom-left"), Pick("hologram violet"), Expect("há o que salvar", SettingsChanged(), true)
+    ShowSettings(), ShowPage(2), Pick("where loose"), Pick("place bottom-left"), Pick("hologram violet"), Expect("há o que salvar", SettingsChanged(), true)
     Asked := "", SettingsFields["Tratamento"].Text := "chefe", save := SaveSettings, save(true)   ; by name: the 0.1.3 has another one, and would not load
     Expect("Salvar grava as duas abas", Kept.place " " Asked SavedLook().hologram " " ReadPairs(CentralConfigFile).Get("Tratamento", ""), "bottom-left gravar violet chefe")
     ShowSettings(), Expect("e abre como ficou", SettingsFields["place bottom-left"].Value SettingsFields["hologram violet"].Value SettingsChanged(), "110")
@@ -211,7 +228,7 @@ Chord(held, code, window := SettingsWindow) {
 ; Papel 45: opção; 44: caixa de marcar; 60: lista de abas; 37: aba
 CheckReader() {
     ShowPage(2)
-    for item in [["window blue", "Azul", 45, 1], ["window violet", "Violeta", 45, 0], ["place taskbar", "Barra de tarefas", 45, 1], ["same", "Igual à do holograma", 44, 0]]
+    for item in [["window blue", "Azul", 45, 1], ["window violet", "Violeta", 45, 0], ["where taskbar", "Na barra de tarefas", 45, 1], ["side right", "Lado direito", 45, 1], ["same", "Igual à do holograma", 44, 0]]
         FileAppend("perguntando: " item[2] "`n", "*", "UTF-8"), Expect("leitor de tela: " item[2], Reader(SettingsFields[item[1]]), item[2] ", papel " item[3] ", marcada " item[4] ", só leitura 0")
     tabs := ReaderOf(SettingsFields["Abas"]), said := ""
     loop 2

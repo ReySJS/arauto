@@ -16,6 +16,7 @@ class AppWindow extends Gui {
     static Rim := 5, Shadow := 14, Radius := 14   ; at 100% scale; the square corners of the window stay inside the round ones
     static Token := 0
     static Procedure := 0, Painters := Map()   ; control handle => what paints it
+    static Under := 0   ; the painted control under the mouse
 
     ; settings: owner, topmost, passive (sem clique nem foco), menu (fixa)
     __New(title, settings := {}) {
@@ -89,7 +90,7 @@ class AppWindow extends Gui {
         return Max(110, width + 36)
     }
 
-    ; type: Checkbox ou Radio. on: a cor em volta.
+    ; type: Checkbox ou Radio. on: a cor em volta; em "soft", cada opção tem a sua moldura, como um botão.
     Mark(type, options, text, on := "back") {
         control := this.Add%type%(options " h24", text)
         if !this.plain
@@ -99,7 +100,7 @@ class AppWindow extends Gui {
 
     ; Uma cor a escolher: uma bola com ela e o nome ao lado. É um Radio comum. fill: a cor; on: a cor em volta.
     Swatch(options, text, fill, on := "back") {
-        control := this.AddRadio(options " h28", text)
+        control := this.AddRadio(options " h24", text)
         if !this.plain
             AppWindow.TakePaint(control, (hdc, box) => this.PaintSwatch(fill, on, control, hdc, box))
         return control
@@ -401,6 +402,11 @@ class AppWindow extends Gui {
                     DllCall("comctl32\RemoveWindowSubclass", "ptr", hwnd, "ptr", AppWindow.Procedure, "uptr", id)
             }
         }
+        if paint && message = 0x200 && AppWindow.Under != hwnd {   ; WM_MOUSEMOVE: it came in
+            AppWindow.Under := hwnd, DllCall("InvalidateRect", "ptr", hwnd, "ptr", 0, "int", 0)
+            info := Buffer(24, 0), NumPut("uint", 24, "uint", 2, "ptr", hwnd, info), DllCall("TrackMouseEvent", "ptr", info)   ; TME_LEAVE
+        } else if message = 0x2A3 && AppWindow.Under = hwnd   ; WM_MOUSELEAVE
+            AppWindow.Under := 0
         result := DllCall("comctl32\DefSubclassProc", "ptr", hwnd, "uint", message, "ptr", wParam, "ptr", lParam, "ptr")
         if paint && changes.Has(message)
             DllCall("InvalidateRect", "ptr", hwnd, "ptr", 0, "int", 0)
@@ -445,22 +451,33 @@ class AppWindow extends Gui {
         focus := DllCall("GetFocus", "ptr") = control.Hwnd, colors := this.colors
         solid := 0xFF000000, px := A_ScreenDPI / 96, checked := SendMessage(0xF0, 0, 0, control) = 1   ; BM_GETCHECK
         Tone(name) => control.Enabled ? colors.%name% : MixColors(colors.%name%, colors.%on%, 0.55)   ; faded when it is off
+        framed := on = "soft"
         AppWindow.Fill(hdc, box, colors.%on%)
-        x := NumGet(box, 0, "int") + 2 * px, side := 18 * px, y := (NumGet(box, 4, "int") + NumGet(box, 12, "int") - side) / 2
+        x := NumGet(box, 0, "int") + (framed ? 6 : 2) * px, side := (framed ? 14 : 18) * px, y := (NumGet(box, 4, "int") + NumGet(box, 12, "int") - side) / 2
         AppWindow.Paint(hdc, Draw)
-        AppWindow.Write(hdc, box, control, Tone("text"), 0x824, Round(30 * px))
+        AppWindow.Write(hdc, box, control, Tone("text"), 0x824, Round((framed ? 26 : 30) * px))
 
         Draw(graphics) {
-            if focus   ; the focus: a ring around the mark
+            if framed
+                this.PaintFrame(graphics, control, box, checked, focus)
+            else if focus   ; the focus: a ring around the mark
                 AppWindow.Round(graphics, [x - 2 * px, y - 2 * px, side + 4 * px, side + 4 * px], (dot ? 11 : 7) * px, solid | colors.%on%, solid | colors.focus, 1.5 * px)
-            inset := focus ? 1.5 * px : 0
-            AppWindow.Round(graphics, [x + inset, y + inset, side - 2 * inset, side - 2 * inset], (dot ? 9 : 5) * px
+            inset := focus && !framed ? 1.5 * px : 0, grow := side / (18 * px)
+            AppWindow.Round(graphics, [x + inset, y + inset, side - 2 * inset, side - 2 * inset], (dot ? 9 : 5) * px * grow
                 , solid | (checked ? Tone("main") : colors.back), solid | (checked ? Tone("focus") : Tone("field")), px)
             if checked && dot
-                AppWindow.Round(graphics, [x + 6 * px, y + 6 * px, 6 * px, 6 * px], 3 * px, solid | colors.mainText)
+                AppWindow.Round(graphics, [x + 6 * px * grow, y + 6 * px * grow, 6 * px * grow, 6 * px * grow], 3 * px * grow, solid | colors.mainText)
             else if checked
-                AppWindow.Lines(graphics, [[x + 5 * px, y + 9.3 * px], [x + 8 * px, y + 12.2 * px], [x + 13 * px, y + 6.3 * px]], solid | colors.mainText, 2 * px)
+                AppWindow.Lines(graphics, [[x + 5 * px * grow, y + 9.3 * px * grow], [x + 8 * px * grow, y + 12.2 * px * grow], [x + 13 * px * grow, y + 6.3 * px * grow]], solid | colors.mainText, 2 * px)
         }
+    }
+
+    ; A moldura de uma opção: mais forte na escolhida, escura e grossa com o foco, com outro fundo sob o mouse.
+    PaintFrame(graphics, control, box, checked, focus) {
+        colors := this.colors, solid := 0xFF000000, px := A_ScreenDPI / 96, thick := (focus ? 2 : checked ? 1.5 : 1) * px
+        line := !control.Enabled ? colors.rim : focus ? colors.text : checked ? colors.focus : colors.field
+        AppWindow.Round(graphics, [0, 0, NumGet(box, 8, "int"), NumGet(box, 12, "int")], 6 * px
+            , solid | (control.Enabled ? AppWindow.Under = control.Hwnd ? colors.softHot : colors.back : colors.soft), solid | line, thick)
     }
 
     ; A aba aberta: nome em negrito e um traço de cor. quiet: um controle com a letra das outras.
@@ -489,20 +506,16 @@ class AppWindow extends Gui {
         focus := DllCall("GetFocus", "ptr") = control.Hwnd, colors := this.colors
         solid := 0xFF000000, px := A_ScreenDPI / 96, checked := SendMessage(0xF0, 0, 0, control) = 1
         AppWindow.Fill(hdc, box, colors.%on%)
-        x := NumGet(box, 0, "int"), y := NumGet(box, 4, "int"), w := NumGet(box, 8, "int") - x, h := NumGet(box, 12, "int") - y
+        x := NumGet(box, 0, "int"), y := NumGet(box, 4, "int"), h := NumGet(box, 12, "int") - y
         AppWindow.Paint(hdc, Draw)
-        AppWindow.Write(hdc, box, control, colors.text, 0x824, Round(31 * px))
+        AppWindow.Write(hdc, box, control, colors.text, 0x824, Round(27 * px))
 
         Draw(graphics) {
-            if focus
-                AppWindow.Round(graphics, [x, y, w, h], 8 * px, solid | colors.%on%, solid | colors.focus, 1.5 * px)
-            left := x + 5 * px, top := y + h / 2 - 10 * px
-            if checked   ; a ring around the ball, besides the tick in it
-                AppWindow.Round(graphics, [left, top, 20 * px, 20 * px], 10 * px, solid | colors.%on%, solid | colors.focus, 2 * px)
-            inset := (checked ? 3.5 : 1.5) * px
-            AppWindow.Round(graphics, [left + inset, top + inset, 20 * px - 2 * inset, 20 * px - 2 * inset], 9 * px, solid | color, solid | colors.field, px)
+            this.PaintFrame(graphics, control, box, checked, focus)
+            left := x + 5 * px, top := y + h / 2 - 8 * px
+            AppWindow.Round(graphics, [left, top, 16 * px, 16 * px], 8 * px, solid | color, solid | colors.field, px)
             if checked
-                AppWindow.Lines(graphics, [[left + 7 * px, top + 10.2 * px], [left + 9.2 * px, top + 12.4 * px], [left + 13 * px, top + 8 * px]], solid | (ReadsWhite(color) ? 0xFFFFFF : 0x1E1919), 1.8 * px)
+                AppWindow.Lines(graphics, [[left + 4.6 * px, top + 8.2 * px], [left + 7 * px, top + 10.6 * px], [left + 11.4 * px, top + 5.8 * px]], solid | (ReadsWhite(color) ? 0xFFFFFF : 0x1E1919), 1.8 * px)
         }
     }
 
