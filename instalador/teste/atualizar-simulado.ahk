@@ -60,7 +60,11 @@ Falha(name) {
         lines := ""
         for line in Logged
             lines .= line "; "
-        FileAppend("registro: " lines "botão: " AboutFields["Atualizar"].Text ", ligado " AboutFields["Atualizar"].Enabled "`n", "*", "UTF-8")
+        FileAppend("registro: " lines "botão: " AboutFields["Atualizar"].Text ", ligado " AboutFields["Atualizar"].Enabled ", crítico " A_IsCritical ", novidades " UpdateNews.state "`n", "*", "UTF-8")
+        Sleep(1000), late := UpdatePhase != "" || Said.Length
+        if !late
+            Click("Atualizar")
+        FileAppend("depois de 1 s: " (late ? "começou sozinho" : "não; segundo clique: " (UpdatePhase != "" || Said.Length ? "começou" : "nada")) "`n", "*", "UTF-8")
     }
     Expect("terminou", Wait(() => UpdatePhase = "" && Said.Length), true)
     Expect("diz por quê [" Last() "]", !!InStr(Last(), "Não atualizei. ") && !!InStr(Last(), why[name]), true)
