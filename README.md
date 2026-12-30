@@ -1,40 +1,82 @@
 <!-- Gerado de instalador/textos/README.modelo.md por instalador/gerar.py --textos. Edite o modelo, não este arquivo. -->
 # Arauto
 
-Atalho e holograma para conversar por voz com o app do Claude no Windows. **Win+Alt+C** traz para a frente a sua Central, uma sessão fixa do Claude Code que conversa com você e alcança as suas outras sessões, ou a cria se ela não existir. No canto da tela, uma esfera de partículas acompanha a conversa: repouso, ouvindo, pensando e falando.
+**Uma sessão do Claude Code que cuida das outras, e com quem você conversa por voz.** O Arauto cria essa sessão, a sua Central, no app do Claude para Windows, e a chama com um atalho.
+
+![Demonstração, com app, sessões e conversa simulados: a Central conta como estão três sessões, traz a pergunta de uma delas e espera o sim antes de publicar](docs/central.png)
+
+**[Baixar o instalador](../../releases/latest)** · Windows 10 ou 11 de 64 bits · app do Claude em português · gratuito, licença MIT
 
 Projeto da comunidade, não oficial e sem vínculo com a Anthropic.
 
+## O que a Central faz
+
+Você fala com uma sessão só, e ela cuida das outras:
+
+- **Andamento:** diz como está cada sessão e o que ela espera de você.
+- **Recados:** manda mensagens às sessões e traz a resposta.
+- **Sessões novas:** propõe o título e o pedido e, com o seu "sim", abre a sessão, já orientada a avisar a Central quando terminar ou precisar de uma decisão.
+- **Perguntas:** traz as das outras sessões uma por vez e devolve a sua resposta.
+- **O seu "sim":** pede confirmação antes de publicar, apagar ou arquivar.
+
+Isso vem das instruções que o Arauto escreve para a Central. São orientações a uma sessão do Claude, não uma trava: ela pode errar, e as permissões do Claude Code continuam sendo a sua proteção.
+
+## O atalho e o holograma
+
+**Win+Alt+C** traz a Central para a frente, ou a cria se ela não existir. No canto da tela, uma esfera de partículas acompanha a conversa: repouso, ouvindo, pensando e falando. Enquanto a Central abre, ela gira depressa, e a pílula diz em que passo está.
+
+![O holograma nas duas cápsulas, passando por carregando, ouvindo, pensando, falando e repouso](docs/animacao.gif)
+
+## Do seu jeito
+
+Você escolhe como a Central chama você, o idioma, o jeito de falar e regras extras. No holograma, são duas cápsulas, pílula e escotilha, no ícone perto do relógio. São oito cores, para as janelas e para o holograma, juntas ou separadas, e três fundos: branco, creme e grafite. A troca aparece na hora, em Configurar, no botão Cores.
+
+![Os cinco estados em cada cápsula: repouso, ouvindo, pensando, falando e carregando](docs/estados.png)
+
+![As oito cores: verde claro, laranja, amarelo, âmbar, coral, turquesa, violeta e azul](docs/cores.png)
+
 ## Instalar
 
-Baixe o instalador na página de versões e siga a janela da primeira abertura, que pergunta seu nome, idioma, jeito de falar e ambiente de nuvem. Também há um zip completo, que não instala nada, e um portátil, para quem já tem o AutoHotkey v2 de 64 bits.
+1. Baixe o instalador na [página de versões](../../releases/latest) e abra. Ele ainda não tem assinatura digital, então o Windows pode avisar.
+2. Responda às perguntas: seu nome, o idioma e o jeito de falar. Só o nome é obrigatório.
+3. Aperte **Win+Alt+C** e converse. Na primeira vez a Central é criada: não mexa no mouse nem no teclado até aparecer o aviso. Essa criação automática ainda é nova: se ela parar, o aviso mostra como terminar pelo próprio app.
 
-Precisa do Windows 10 ou 11 de 64 bits, do app do Claude em português e, para criar a Central, da tela na escala 100%.
+<img src="docs/configurar.png" width="760" alt="Janela de configuração: nome, tratamento, idioma, jeito de falar, regras extras, três opções e a versão instalada; ao lado, a escolha de cores">
+
+*A janela de configuração, com dados de exemplo. A imagem foi feita fora do Windows: fonte e bordas mudam um pouco.*
+
+Precisa do Windows 10 ou 11 de 64 bits e do app do Claude instalado, com a sua conta e o Claude Code na nuvem. O programa avisa quando há versão nova e, com um clique em "Atualizar agora", baixa, confere, instala por cima e abre de novo; a configuração fica. Também dá para instalar por cima à mão. O que mudou em cada versão está no [CHANGELOG](CHANGELOG.md).
 
 ## Usar
 
 Tudo fica no ícone perto do relógio: abrir a Central, configurar, a aparência do holograma e o diagnóstico. Duas opções vêm desligadas: **ligar a voz ao abrir a Central**, que só clica se não houver chamada em andamento, e **iniciar com o Windows**.
 
+Em "Configurar", **Regras extras** aceita o que mais a sua Central deve saber ou seguir, uma regra por linha. Mudar as respostas vale para a próxima Central criada; a que já existe continua com as instruções que recebeu.
+
+A Central nasce no ambiente de nuvem que o app do Claude já usa. Para escolher outro, abra "Opções avançadas" e escreva o nome dele, ou também o código, que começa com `env_`. O nome tem de ser igual ao da lista "Ambientes" do app. Antes de criar, o programa confere na tela que o ambiente é de nuvem; quando a tela não mostra isso, pergunta a você uma vez; sem a sua confirmação, não cria nada.
+
 ## Privacidade
 
-A sua configuração fica só no seu computador, em `%LOCALAPPDATA%\Arauto`, e nunca neste repositório. Atualizar e reinstalar não a apagam; a desinstalação pergunta antes. O programa lê os medidores de volume do Windows, sem abrir o microfone nem gravar áudio, e não envia nada por conta própria.
+A sua configuração fica só no seu computador, em `%LOCALAPPDATA%\Arauto`, e nunca neste repositório. Ao criar a Central, as respostas entram nas instruções que o app do Claude envia para ela. Atualizar e reinstalar não a apagam; a desinstalação pergunta antes. O programa lê os medidores de volume do Windows, sem abrir o microfone nem gravar áudio.
+
+A única coisa que ele faz na internet sem você pedir é perguntar ao GitHub qual é a última versão: uma vez por dia, ao abrir ou enquanto estiver aberto, e só depois de configurado. Sem resposta, tenta de novo mais tarde, sem avisar. A pergunta é a mesma para todo mundo e não leva o seu nome, a sua configuração nem a versão que você usa. Como em qualquer acesso à internet, o GitHub vê o seu endereço de internet (IP). Havendo versão nova, ele avisa uma vez e a mostra em "Configurar", com o que mudou, que é lido deste repositório quando você abre essa janela; o instalador só é baixado se você clicar em "Atualizar agora". Antes de instalar, ele confere se o arquivo tem o tamanho e a soma SHA-256 que o GitHub informa. Isso garante que chegou inteiro o arquivo da página da versão, mas não substitui a assinatura digital, que o programa ainda não tem. Para desligar o aviso, desmarque **Avisar quando houver versão nova** em "Configurar": aí ele só pergunta quando você clicar em "Procurar atualização agora".
 
 Por padrão, a cápsula não aparece em prints nem em tela compartilhada. Para mudar, use `HideFromCapture` no topo do `app/holograma.ahk`.
 
 ## Problemas
 
-- **Não acha os botões do app:** confira o idioma do app e a escala da tela. O passo em que parou fica em `auxiliar.log`, na pasta da configuração.
-- **O holograma não reage à conversa:** veja "Diagnóstico" no menu do ícone.
-- **Retângulo em volta da cápsula:** desmarque "Borda lisa" no mesmo menu.
+- **Parou no meio:** o aviso diz como terminar pelo próprio app. "Copiar diagnóstico", no aviso e no menu do ícone, junta o que ajuda a entender o problema, sem o seu nome, as suas regras, o ambiente, links ou títulos de sessões.
+- **O app do Claude está em outro idioma:** por enquanto o programa só conhece os botões em português. Ele avisa e mostra como criar a Central pelo app; depois disso, Win+Alt+C a encontra em qualquer idioma.
+- **O holograma não reage à conversa:** veja "Medidores de som" no menu do ícone.
 - **O Windows bloqueou:** o programa ainda não tem assinatura digital. Não desligue a proteção.
 
 ## Por dentro
 
-São dois processos. O principal (`app/principal.ahk`) tem o ícone, o holograma, a configuração e o atalho de teclado. O auxiliar (`app/auxiliar.ahk`) abre só para mexer no app do Claude e fecha em seguida: se ele falhar, o principal continua. Os botões do app são achados e acionados pelo nome, com a UI Automation (`app/acessibilidade.ahk`). Quando um não aparece por aí, vale a imagem, a cor ou a leitura de texto (`app/botoes.ahk`), que também cuidam dos itens de menu e do botão de enviar. A tabela de nomes por idioma está no topo do `acessibilidade.ahk`; hoje só tem português, conferido no app. Para ajudar com outro idioma, veja `nomes-da-interface.txt` na pasta da configuração: ele guarda só nomes de botões, sem títulos de sessões.
+São dois processos. O principal (`app/principal.ahk`) tem o ícone, o holograma, a configuração, o atalho de teclado o aviso de versão nova (`app/atualizacao.ahk`) e a atualização (`app/atualizar.ahk`). O auxiliar (`app/auxiliar.ahk`) abre só para mexer no app do Claude, ou para baixar uma versão nova (`app/baixar.ahk`), e fecha em seguida: se ele falhar, o principal continua. Os botões do app são achados e acionados pelo nome, com a UI Automation (`app/acessibilidade.ahk`). Quando um não aparece por aí, vale a imagem, a cor ou a leitura de texto (`app/botoes.ahk`), que também cuida do botão de enviar. Menus e seletores são abertos e lidos pelo `app/lista.ahk`, que confere o que mudou na tela antes de cada ação. A tabela de nomes por idioma está no topo do `acessibilidade.ahk`; hoje só tem português, conferido no app. Para ajudar com outro idioma, use "Copiar diagnóstico": ele traz os nomes dos botões, sem títulos de sessões. O que ainda não foi conferido no app real está marcado no código com `A-CONFIRMAR-NO-APP`.
 
 O nome do produto está só em `produto.ini`. Para trocá-lo, edite esse arquivo e rode `python instalador/gerar.py --textos`.
 
-`instalador/gerar.py` monta os pacotes. O workflow em `.github/workflows/` faz isso no Windows, testa a instalação e, ao receber uma tag `v1.2.3`, publica a versão.
+`instalador/gerar.py` monta os pacotes: o instalador e dois zips para quem mexe no código, que ficam só na página da execução no Actions. O workflow em `.github/workflows/` faz isso no Windows, testa a instalação, o aviso de versão nova e a atualização, inclusive as que dão errado, e, ao receber uma tag `v1.2.3`, publica a versão com o que está na seção dela no `CHANGELOG.md`, que é obrigatória. Na página ficam só o instalador e o código-fonte do AutoHotkey que vai dentro dele.
 
 ### Ideias para depois
 

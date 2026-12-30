@@ -6,15 +6,16 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent;user-selec
 canvas{display:block;position:absolute;left:0;top:0}
 </style></head><body><canvas id="holo" role="img" aria-label="Holograma do Claude"></canvas>
 <script>
-/* h.set(state, level)  state: 'idle'|'listening'|'thinking'|'speaking', level: 0..1 */
+/* h.set(state, level)  state: 'idle'|'listening'|'thinking'|'speaking'|'loading', level: 0..1 */
 function createHologram(canvas, {color = '#3db4ff', size = 180, reducedMotion, ratio, detail = {shell: 130, core: 26, dot: 1}, onFrame} = {}) {
-  const TAU = Math.PI * 2, FPS = {idle: 12, listening: 30, thinking: 30, speaking: 30};
+  const TAU = Math.PI * 2, FPS = {idle: 12, listening: 30, thinking: 30, speaking: 30, loading: 30};
   const LOOK = {
     //          light     spin       level reaction  wave direction  signals     line strength
     idle:      {glow: .34, spin: .05, react: 0,   dir: 0,  sig: 0,   line: .45},
     listening: {glow: .70, spin: .10, react: .45, dir: -1, sig: .12, line: .7},
     thinking:  {glow: .80, spin: .85, react: 0,   dir: 0,  sig: 1,   line: .9},
     speaking:  {glow: 1,   spin: .22, react: 1,   dir: 1,  sig: .35, line: 1},
+    loading:   {glow: 1,   spin: 1.8, react: 1,   dir: 1,  sig: .35, line: 1},   // speaking, spinning fast
   };
   const ctx = canvas.getContext('2d');
   const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
@@ -165,32 +166,24 @@ function createHologram(canvas, {color = '#3db4ff', size = 180, reducedMotion, r
   };
 }
 
-/* c.set(state, level): same contract as the sphere. c.fit(shape, w, h, pad, smooth): shape and size in real screen
+/* c.set(state, level, text): same contract as the sphere; text takes the place of the state word in the pill. c.fit(shape, w, h, pad, smooth): shape and size in real screen
    pixels, plus a free strip of pad pixels on every side, so that the window never touches the outline.
    smooth: the drawing carries its own soft outline, fully transparent outside and fully opaque inside.
    Otherwise the canvas is opaque and holograma.ahk cuts the window. gain keeps loud peaks inside the chamber. */
 const SHAPES = {
   pill:     {w: 164, h: 56,  orb: 58,  cx: 28, cy: 28, gain: .55, rim: '#3a5c8f', detail: {shell: 62, core: 10, dot: 1.45}},
   porthole: {w: 128, h: 128, orb: 106, cx: 64, cy: 64, gain: 1,  rim: '#8397ae', detail: {shell: 96, core: 20, dot: 1.2}},
-  pod:      {w: 88,  h: 144, orb: 75,  cx: 44, cy: 72, gain: .6, rim: '#70859c', detail: {shell: 74, core: 14, dot: 1.35}},
 };
-// lit: sphere, marks and sound. The capsule's own colours are written in blue; the others keep their lightness and
-// take this hue, with this share of the chroma, so the contrast stays the same.
-const COLORS = {
-  blue:   {lit: '#3db4ff'},
-  gold:   {lit: '#ffc23d', hue: 82, chroma: .6},
-  green:  {lit: '#3ddc84', hue: 158, chroma: .75},
-  violet: {lit: '#b58cff', hue: 300, chroma: 1},
-  white:  {lit: '#dbe4ee', hue: 255, chroma: .2},
-};
-function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
+// The colour comes from holograma.ahk: {lit, hue, chroma}. lit: sphere, marks and sound. The capsule's own colours are written
+// in blue; with a hue they keep their lightness and take it, with this share of the chroma, so the contrast stays the same.
+function createCapsule(canvas, {shape = 'pill', color = {lit: '#3db4ff'}} = {}) {
   const TAU = Math.PI * 2, HIST = 64;
-  const NAMES = {idle: 'Repouso', listening: 'Ouvindo', thinking: 'Pensando', speaking: 'Falando'};
-  const FONT = '600 13px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif';
+  const NAMES = {idle: 'Repouso', listening: 'Ouvindo', thinking: 'Pensando', speaking: 'Falando', loading: 'Carregando'};
+  const FONT = '600 13px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif', SMALL = FONT.replace('13px', '11px');
   const calmQuery = matchMedia('(prefers-reduced-motion: reduce)');
   const ctx = canvas.getContext('2d'), orb = document.createElement('canvas');
   const mix = {idle: 1, listening: 0, thinking: 0, speaking: 0}, hist = new Float32Array(HIST);
-  let lit = COLORS[color].lit, tints = {}, S, scale, cut, chamber, base, pad = 0, smooth = true, state = 'idle', target = 0, level = 0, clock = 0, last = 0, holo = null;
+  let tints = {}, S, scale, cut, chamber, base, pad = 0, smooth = true, state = 'idle', words = '', lines = [], small = SMALL, target = 0, level = 0, clock = 0, last = 0, holo = null;
 
   // Resolved once per colour to plain rgb: nothing to convert while drawing
   const probe = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
@@ -198,19 +191,13 @@ function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
     if (hue === undefined) return hex;
     probe.fillStyle = `oklch(from ${hex} l calc(c * ${chroma}) ${hue})`; probe.fillRect(0, 0, 1, 1);
     return `rgb(${probe.getImageData(0, 0, 1, 1).data.slice(0, 3)})`;
-  })(COLORS[color]);
+  })(color);
 
   // --- outlines, in window px ---
-  function chamfer(x, y, w, h, c) {
-    const p = new Path2D();
-    [[x + c, y], [x + w - c, y], [x + w, y + c], [x + w, y + h - c], [x + w - c, y + h], [x + c, y + h], [x, y + h - c], [x, y + c]]
-      .forEach(([a, b], i) => i ? p.lineTo(a, b) : p.moveTo(a, b));
-    p.closePath(); return p;
-  }
   const round = (x, y, w, h, r) => { const p = new Path2D(); p.roundRect(x, y, w, h, r); return p; };
   const disc = (x, y, r) => { const p = new Path2D(); p.arc(x, y, r, 0, TAU); return p; };
-  const cutOf = () => shape === 'porthole' ? disc(64, 64, 64) : shape === 'pill' ? round(0, 0, 164, 56, 28) : chamfer(0, 0, 88, 144, 18);
-  const chamberOf = () => shape === 'porthole' ? disc(64, 64, 50.5) : shape === 'pill' ? disc(28, 28, 24.5) : chamfer(11, 24, 66, 96, 12);
+  const cutOf = () => shape === 'porthole' ? disc(64, 64, 64) : round(0, 0, 164, 56, 28);
+  const chamberOf = () => shape === 'porthole' ? disc(64, 64, 50.5) : disc(28, 28, 24.5);
   const snap = v => Math.round(v * scale) / scale;             // to whole screen pixels
   const bar = (x, y, w, h) => { const a = snap(x), b = snap(y); ctx.fillRect(a, b, Math.max(1 / scale, snap(w)), Math.max(1 / scale, snap(y + h) - b)); };
 
@@ -220,26 +207,36 @@ function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
     x.setTransform(scale, 0, 0, scale, pad, pad);
     const body = paint => { x.save(); x.beginPath(); x.rect(0, 0, S.w, S.h); x.clip(); paint(); x.restore(); };
     if (shape === 'porthole') body(() => { x.fillStyle = tint('#1b2430'); x.fillRect(0, 0, 128, 128); });
-    else if (shape === 'pill') body(() => { x.fillStyle = tint('#0f2140'); x.fillRect(0, 0, 164, 56); });
-    else body(() => {
-      x.fillStyle = tint('#3d4e61'); x.fillRect(0, 0, 88, 144);
-      x.fillStyle = tint('#4c5f74'); x.fillRect(0, 0, 88, 18);
-      x.fillStyle = tint('#334253'); x.fillRect(0, 126, 88, 18);
-    });
+    else body(() => { x.fillStyle = tint('#0f2140'); x.fillRect(0, 0, 164, 56); });
     // The rim's colour runs on outside the outline, so neither the soft edge nor a cut window can eat it
     x.strokeStyle = tint(S.rim); x.lineWidth = rim * 2; x.stroke(cut);
     const around = new Path2D(); around.rect(-9, -9, S.w + 18, S.h + 18); around.addPath(cut);
     x.fillStyle = tint(S.rim); x.fill(around, 'evenodd');
-    x.fillStyle = tint({porthole: '#080f1a', pill: '#070f1e', pod: '#070e19'}[shape]); x.fill(chamber);
-    if (shape !== 'pill') { x.strokeStyle = tint(shape === 'pod' ? '#202c39' : '#0a111b'); x.lineWidth = 1.5; x.stroke(chamber); }
+    x.fillStyle = tint({porthole: '#080f1a', pill: '#070f1e'}[shape]); x.fill(chamber);
+    if (shape === 'porthole') { x.strokeStyle = tint('#0a111b'); x.lineWidth = 1.5; x.stroke(chamber); }
     // Last, and only once: alpha becomes the outline's coverage and no other colour is mixed into the edge
     if (smooth) { x.globalCompositeOperation = 'destination-in'; x.fillStyle = '#000'; x.fill(cut); }
   }
 
-  const calmLevel = () => state === 'speaking' ? .55 : state === 'listening' ? .35 : 0;
+  const look = () => state === 'loading' ? 'speaking' : state;   // around the sphere, loading looks like speaking
+  const calmLevel = () => look() === 'speaking' ? .55 : state === 'listening' ? .35 : 0;
   const at = k => calmQuery.matches ? calmLevel() * (.55 + .45 * Math.cos(k * 1.7)) : hist[Math.min(HIST - 1, Math.max(0, Math.round(k)))];
   const now = () => calmQuery.matches ? calmLevel() : level;
   const lamp = a => { ctx.globalAlpha = Math.max(0, Math.min(1, a)); };
+
+  // At most two lines of 96 units. A phrase that does not fit gets narrower, never cut.
+  function wrap(text) {
+    small = SMALL; ctx.font = small;
+    const room = 96, wide = t => ctx.measureText(t).width, all = text.split(' ');
+    if (wide(text) <= room) return [text];
+    let best = [text], width = Infinity;
+    for (let i = 1; i < all.length; i++) {
+      const pair = [all.slice(0, i).join(' '), all.slice(i).join(' ')], w = Math.max(...pair.map(wide));
+      if (w < width) { width = w; best = pair; }
+    }
+    if (width > room) small = SMALL.replace('11px', 11 * room / width + 'px');
+    return best;
+  }
 
   const DETAIL = {
     // 40 marks on the ring: gauge from the bottom (listening), orbit (thinking), wave from the bottom (speaking)
@@ -254,7 +251,7 @@ function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
           + mix.thinking * (tail < 13 ? 1 - tail / 13 : 0)
           + mix.speaking * (.18 + w * 1.1);
         const len = 4 + mix.speaking * w * 3.5, mid = 56.5;
-        for (const [style, al] of [[tint('#3a485a'), 1], [lit, on]]) {
+        for (const [style, al] of [[tint('#3a485a'), 1], [color.lit, on]]) {
           if (al <= .02) continue;
           lamp(al); ctx.strokeStyle = style; ctx.lineWidth = 2; ctx.beginPath();
           ctx.moveTo(64 + c * (mid - len / 2), 64 + s * (mid - len / 2)); ctx.lineTo(64 + c * (mid + len / 2), 64 + s * (mid + len / 2)); ctx.stroke();
@@ -263,36 +260,17 @@ function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
     },
     // State word and the most recent sound: it enters from the right when heard, leaves the sphere when spoken
     pill() {
-      lamp(.68 + .32 * (1 - mix.idle)); ctx.fillStyle = tint('#e8f1fc'); ctx.font = FONT; ctx.textBaseline = 'alphabetic';
-      ctx.fillText(NAMES[state], snap(62), snap(25));
-      const n = 21, x0 = 62, step = 4, y = 38;
+      lamp(words ? 1 : .68 + .32 * (1 - mix.idle)); ctx.fillStyle = tint('#e8f1fc'); ctx.font = FONT; ctx.textBaseline = 'alphabetic';
+      if (words) ctx.font = small;   // a step of the work, smaller, in place of the state
+      if (words) lines.forEach((line, i) => ctx.fillText(line, snap(62), snap(lines.length > 1 ? 18 + i * 12.5 : 25)));
+      else ctx.fillText(NAMES[state], snap(62), snap(25));
+      const two = lines.length > 1, n = 21, x0 = 62, step = 4, y = two ? 42 : 38;
       for (let i = 0; i < n; i++) {
         const v = mix.speaking * at(i * 2) + mix.listening * at((n - 1 - i) * 2);
         const p = (clock * .7 % 1) * (n + 8) - 4, sweep = mix.thinking * Math.max(0, 1 - Math.abs(i - p) / 4);
-        const h = 2 + Math.min(1, v) * 14 + sweep * 4;
-        lamp(.38 + (1 - mix.idle) * .12 + v * 1.4 + sweep * .7); ctx.fillStyle = lit;
+        const h = 2 + Math.min(1, v) * (two ? 6 : 14) + sweep * (two ? 2 : 4);
+        lamp(.38 + (1 - mix.idle) * .12 + v * 1.4 + sweep * .7); ctx.fillStyle = color.lit;
         bar(x0 + i * step, y - h / 2, 2, h);
-      }
-    },
-    // Slats close over the sphere at rest and open for the conversation; side rungs show the level
-    pod() {
-      ctx.save(); ctx.clip(chamber);
-      const n = 8, pitch = 12;
-      for (let i = 0; i < n; i++) {
-        const run = Math.max(0, Math.cos((clock * .45 - i / n) * TAU)) ** 3;
-        const shut = mix.idle * .7 + mix.listening * .1 + mix.thinking * (.1 + run * .42);
-        const h = pitch * shut; if (h < .4) continue;
-        lamp(1); ctx.fillStyle = tint('#2b3948'); bar(11, 24 + i * pitch, 66, h);
-        ctx.fillStyle = tint('#5a6f86'); bar(11, 24 + i * pitch, 66, Math.min(1, h));
-      }
-      ctx.restore();
-      const v = now() * (mix.listening + mix.speaking);
-      for (let i = 0; i < 13; i++) {
-        const k = Math.abs(i - 6), y = 35 + i * 6, on = v * 7.5 > k ? 1 : 0, run = mix.thinking * Math.max(0, Math.cos((clock * .45 - (y - 24) / 96) * TAU)) ** 3;
-        for (const x of [4, 80]) {
-          lamp(1); ctx.fillStyle = tint('#25313e'); bar(x, y, 4, 2);
-          lamp(Math.max(on * (.55 + .45 * mix.speaking), run * .9, k ? 0 : .45)); ctx.fillStyle = lit; bar(x, y, 4, 2);
-        }
       }
     },
   };
@@ -300,7 +278,7 @@ function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
   function paint(t) {
     const dt = Math.min(.12, last ? (t - last) / 1000 : .033); last = t;
     const ease = 1 - Math.exp(-dt * 6);
-    for (const k in mix) mix[k] += ((k === state ? 1 : 0) - mix[k]) * ease;
+    for (const k in mix) mix[k] += ((k === look() ? 1 : 0) - mix[k]) * ease;
     level += (target - level) * (1 - Math.exp(-dt * (target > level ? 28 : 11)));
     if (!calmQuery.matches) { hist.copyWithin(1, 0); hist[0] = level; clock += dt; }
     draw();
@@ -326,17 +304,17 @@ function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
     if (holo) { holo.fit(S.orb, scale, S.detail); draw(); }
   }
   fit(shape);
-  holo = createHologram(orb, {size: S.orb, ratio: scale, detail: S.detail, color: lit, onFrame: paint});
+  holo = createHologram(orb, {size: S.orb, ratio: scale, detail: S.detail, color: color.lit, onFrame: paint});
   return {
-    set(s, l = 0) {
+    set(s, l = 0, text = words) {
       if (NAMES[s]) state = s;
       target = Math.max(0, Math.min(1, +l || 0));
       holo.set(s, target * S.gain);
+      if (text !== words) { words = text; lines = text ? wrap(text) : []; draw(); }   // with reduced motion there may be no next frame
     },
-    setColor(key) {
-      if (!COLORS[key]) return;
-      color = key; lit = COLORS[key].lit; tints = {};
-      build(); holo.setColor(lit); draw();
+    setColor(next) {
+      color = next; tints = {};
+      build(); holo.setColor(color.lit); draw();
     },
     fit, stats: holo.stats,
   };
@@ -344,7 +322,7 @@ function createCapsule(canvas, {shape = 'pill', color = 'blue'} = {}) {
 
 const holo = createCapsule(document.getElementById('holo'));
 
-// Simulated voice, only for testing the states from the tray menu
+// Simulated voice, for loading and for testing the states from the tray menu
 let until = 0, syl = null, left = 0, fake = 0;
 function speech(t) {
   if (t > until) {
@@ -367,14 +345,15 @@ function arrange({capsule, width, height, pad, smooth, id}) {
   };
   requestAnimationFrame(wait);
 }
-// Message from holograma.ahk: {capsule, width, height, pad, smooth, id}, {color}, {state, level} or, for the test, {state, simulate: true}
+// Message from holograma.ahk: {capsule, width, height, pad, smooth, id}, {color}, {state, level} or, for loading and for the test, {state, simulate: true}.
+// text: what the pill says in place of the state, while the Central is being opened
 function receive(message) {
   if (message.capsule) return arrange(message);
   if (message.color) return holo.setColor(message.color);
-  const {state, level = 0, simulate = false} = message;
+  const {state, level = 0, simulate = false, text = ''} = message;
   clearInterval(fake); fake = 0;
-  holo.set(state, level);
-  if (simulate && (state === 'listening' || state === 'speaking'))
+  holo.set(state, level, text);
+  if (simulate && (state === 'listening' || state === 'speaking' || state === 'loading'))
     fake = setInterval(() => { if (!document.hidden) holo.set(state, speech(performance.now() / 1000) * (state === 'listening' ? .75 : 1)); }, 33);
 }
 window.chrome?.webview?.addEventListener('message', e => receive(e.data));

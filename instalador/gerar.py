@@ -2,28 +2,31 @@
 """Gera os pacotes do programa. O nome vem do produto.ini, na raiz do repositório.
 
   python gerar.py --versao 1.0.0 [--ahk2 AutoHotkey64.exe]
-                  [--ahk1 AutoHotkeyU64.exe --ahk2exe Ahk2Exe.ahk] [--iscc ISCC.exe]
+                  [--ahk1 AutoHotkeyU64.exe --ahk2exe Ahk2Exe.ahk] [--iscc ISCC.exe --ahk-fonte v2.0.0.zip]
   python gerar.py --textos       refaz README.md e LICENSE com o nome do produto.ini
-  python gerar.py --conferir     falha se README.md ou LICENSE estiverem com outro nome
+  python gerar.py --conferir     falha se README.md ou LICENSE estiverem com outro nome, ou se o CHANGELOG.md sair do formato
 
 Sem opções extras sai só o zip portátil (.ahk, precisa do AutoHotkey v2 instalado).
   --ahk2                 também o zip completo, com o AutoHotkey oficial sem modificação
   --ahk1 e --ahk2exe     também os dois .exe compilados (o Ahk2Exe é um script de AutoHotkey v1)
-  --iscc                 também o instalador
+  --iscc                 também o instalador; precisa do --ahk-fonte
+  --com-mudancas         falha se o CHANGELOG.md não tiver a seção desta versão (o workflow exige numa tag);
+                         tendo, o que mudou sai em MUDANCAS.md, para a página da versão
+  --ahk-fonte            o zip oficial do código-fonte da mesma versão do AutoHotkey, para publicar junto dos .exe
 Os arquivos do repositório não são alterados, fora o --textos. Fora do Windows, os .exe rodam pelo Wine (variável WINE64).
 """
-import argparse, hashlib, os, pathlib, re, shutil, subprocess, sys, zipfile
+import argparse, datetime, hashlib, os, pathlib, re, shutil, subprocess, sys, zipfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 APP = ROOT / "app"
 AHK_SOURCE = "https://github.com/AutoHotkey/AutoHotkey/tree/v"
-SCRIPTS = ["principal.ahk", "auxiliar.ahk", "produto.ahk", "configuracao.ahk", "janela-configuracao.ahk",
-           "holograma.ahk", "medidor.ahk", "atalho.ahk", "botoes.ahk", "acessibilidade.ahk"]
+AHK_SOURCE_ZIP = "AutoHotkey-{}-codigo-fonte.zip"
+SCRIPTS = ["principal.ahk", "auxiliar.ahk", "produto.ahk", "configuracao.ahk", "janela-configuracao.ahk", "diagnostico.ahk",
+           "holograma.ahk", "medidor.ahk", "atalho.ahk", "botoes.ahk", "acessibilidade.ahk", "lista.ahk", "janela-pergunta.ahk", "janela-visual.ahk", "cores.ahk", "passos.ahk", "atualizacao.ahk",
+           "atualizar.ahk", "baixar.ahk"]
 DATA = ["holograma.html", "holograma.ico", "WebView2Loader.dll", "WebView2Loader-LICENCA.txt", "prompt-modelo.txt",
         "ocr.ps1", "imagens/voz.png", "imagens/menu.png", "imagens/barra.png"]
-# Folders of the test versions: sharing one would mix, or erase, settings
-TAKEN = {"holograma", "centralclaude"}
 
 
 def product(path):
@@ -33,8 +36,8 @@ def product(path):
     if not re.fullmatch(r"[^\W_](?:[\w .-]*[^\W_])?", name):
         sys.exit("produto.ini: Nome só pode ter letras, números, espaço, ponto e hífen")
     for key, value in (("Exe", exe), ("PastaDados", data)):
-        if not re.fullmatch(r"[A-Za-z0-9]+", value) or value.lower() in TAKEN:
-            sys.exit(f"produto.ini: {key} só pode ter letras sem acento e números, e não pode ser {', '.join(sorted(TAKEN))}")
+        if not re.fullmatch(r"[A-Za-z0-9]+", value):
+            sys.exit(f"produto.ini: {key} só pode ter letras sem acento e números")
     return name, exe, data
 
 
@@ -48,6 +51,35 @@ def fill(path, **more):
     for key, value in {"NOME": NAME, "EXE": EXE, "PASTA": FOLDER, **more}.items():
         text = text.replace("{" + key + "}", value)
     return text
+
+
+def changes():
+    """{version: points} of CHANGELOG.md, the only source of what changed. The program reads the same lines (atualizar.ahk, NewsBetween)."""
+    found, last = {}, None
+    for number, line in enumerate((ROOT / "CHANGELOG.md").read_text("utf-8").split("\n"), 1):
+        wrong = lambda why: sys.exit(f"CHANGELOG.md, linha {number}: {why}")
+        if line.startswith("##"):
+            title = re.fullmatch(r"## ((?:0|[1-9]\d{0,4})(?:\.(?:0|[1-9]\d{0,4})){2})(?: - (\d{4}-\d\d-\d\d))?", line)
+            if not title:
+                wrong("o título é ## 1.2.3 - 2026-12-31, ou sem a data")
+            if title[2]:
+                try:
+                    datetime.date.fromisoformat(title[2])
+                except ValueError:
+                    wrong("essa data não existe")
+            if last and tuple(map(int, title[1].split("."))) >= tuple(map(int, last.split("."))):
+                wrong("a versão mais nova vem primeiro, e cada uma só uma vez")
+            last, found[title[1]] = title[1], []
+        elif last and line.startswith("- "):
+            if len(line) > 302:
+                wrong("o ponto passa de 300 letras, e o programa o cortaria")
+            found[last].append(line[2:])
+        elif last and line.strip():
+            wrong("depois do primeiro título, só títulos e linhas que começam com '- '")
+    empty = [version for version, points in found.items() if not points]
+    if empty or not found:
+        sys.exit(f"CHANGELOG.md: sem pontos em {', '.join(empty) or 'nenhuma versão'}")
+    return found
 
 
 def stage_script(source, target, title, exe, version):
@@ -84,13 +116,27 @@ def file_version(exe):
 
 def papers(folder, version, ahk_version, how):
     """Readme, our licence and the third-party notices."""
-    ahk = f"versão {ahk_version}, código em {AHK_SOURCE}{ahk_version}" if ahk_version else "não incluído neste pacote"
-    for name, text in (("LICENCAS.txt", fill(HERE / "textos/LICENCAS.txt", AHK=ahk)),
+    ahk = f"versão {ahk_version}" if ahk_version else "não incluído neste pacote"
+    source = (f"Código-fonte dessa versão: arquivo {AHK_SOURCE_ZIP.format(ahk_version)}, na mesma\n  página de onde veio o instalador, e em\n  {AHK_SOURCE}{ahk_version}"
+              if ahk_version else f"Código-fonte: {AHK_SOURCE.removesuffix('/tree/v')}")
+    for name, text in (("LICENCAS.txt", fill(HERE / "textos/LICENCAS.txt", AHK=ahk, FONTE=source)),
                        ("LEIA-ME.txt", fill(HERE / "textos/LEIA-ME.txt", VERSAO=version, COMO=how)),
                        ("LICENCA.txt", fill(HERE / "textos/LICENSE.modelo"))):
         (folder / name).write_text(text, "utf-8-sig", newline="\r\n")
     if ahk_version:
-        shutil.copy(HERE / "textos/AutoHotkey-LICENCA.txt", folder)
+        for name in ("AutoHotkey-LICENCA.txt", "PCRE-LICENCA.txt"):
+            shutil.copy(HERE / "textos" / name, folder)
+
+
+def source_version(path):
+    """Version of the source code in GitHub's zip of an AutoHotkey tag, by its only top folder."""
+    with zipfile.ZipFile(path) as z:
+        names = z.namelist()
+    top = {n.split("/")[0] for n in names}
+    found = re.fullmatch(r"AutoHotkey-([\d.]+)", top.pop()) if len(top) == 1 else None
+    if not found or not any("/source/" in n for n in names):
+        sys.exit(f"{path} não parece o código-fonte do AutoHotkey")
+    return found[1]
 
 
 def zip_folder(folder, target):
@@ -105,9 +151,10 @@ def main():
     p.add_argument("--versao")
     p.add_argument("--textos", action="store_true")
     p.add_argument("--conferir", action="store_true")
+    p.add_argument("--com-mudancas", action="store_true")
     p.add_argument("--saida", type=pathlib.Path, default=ROOT / "saida")
     p.add_argument("--produto", type=pathlib.Path, default=ROOT / "produto.ini", help="outro arquivo de definição, para testar um nome")
-    for tool in ("ahk2", "ahk1", "ahk2exe", "iscc"):
+    for tool in ("ahk2", "ahk1", "ahk2exe", "iscc", "ahk-fonte"):
         p.add_argument("--" + tool, type=pathlib.Path)
     a = p.parse_args()
     NAME, EXE, FOLDER = product(a.produto)
@@ -119,6 +166,7 @@ def main():
         old = [path.name for path, text in texts().items() if not path.is_file() or path.read_text("utf-8") != text]
         if old:
             sys.exit(f"Desatualizado: {', '.join(old)}. Rode: python instalador/gerar.py --textos")
+        changes()
     if not a.versao:
         if a.textos or a.conferir:
             return
@@ -128,12 +176,18 @@ def main():
         sys.exit("A versão precisa ser no formato 1.2.3")
     if a.iscc and not a.ahk2exe or a.ahk2exe and not (a.ahk1 and a.ahk2):
         sys.exit("O instalador precisa do --ahk2exe, que precisa de --ahk1 e --ahk2")
-    for tool in (a.ahk2, a.ahk1, a.ahk2exe, a.iscc):
+    if a.iscc and not a.ahk_fonte or a.ahk_fonte and not a.ahk2:
+        sys.exit("O instalador precisa do --ahk-fonte, que precisa do --ahk2")
+    for tool in (a.ahk2, a.ahk1, a.ahk2exe, a.iscc, a.ahk_fonte):
         if tool and not tool.is_file():
             sys.exit(f"Não achei {tool}")
     missing = [f for f in SCRIPTS + DATA if not (APP / f).is_file()]
     if missing:
         sys.exit("Faltam em app: " + ", ".join(missing))
+
+    points = changes().get(a.versao)
+    if a.com_mudancas and not points:
+        sys.exit(f"CHANGELOG.md: falta a seção ## {a.versao}")
 
     out = a.saida.resolve() / a.versao
     shutil.rmtree(out, ignore_errors=True)
@@ -156,6 +210,11 @@ def main():
 
     if a.ahk2:
         ahk_version = file_version(a.ahk2)
+        if a.ahk_fonte:
+            if source_version(a.ahk_fonte) != ahk_version:
+                sys.exit(f"O código-fonte é da versão {source_version(a.ahk_fonte)}, e o AutoHotkey é {ahk_version}")
+            made.append(AHK_SOURCE_ZIP.format(ahk_version))
+            shutil.copy(a.ahk_fonte, out / made[-1])
         full = folder("completo", SCRIPTS)
         # AutoHotkey opens the script that has its own name, in its own folder.
         shutil.copy(a.ahk2, full / "AutoHotkey64.exe")
@@ -184,6 +243,8 @@ def main():
             if r.returncode or not (out / made[-1]).is_file():
                 sys.exit("O Inno Setup falhou")
 
+    if points:
+        (out / "MUDANCAS.md").write_text("".join(f"- {point}\n" for point in points), "utf-8", newline="\n")
     lines = [f"{hashlib.sha256((out / f).read_bytes()).hexdigest()}  {f}\n" for f in made]
     (out / "SHA256SUMS.txt").write_text("".join(lines), "ascii", newline="\n")
     print("".join(lines), end="")

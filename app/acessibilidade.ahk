@@ -13,17 +13,18 @@
 ; Nomes por idioma do app. Só entram nomes vistos no app real; outro idioma é mais uma linha igual a esta.
 ; Português: conferido no app 20.3155.2.0. Inglês: ainda sem fonte, então o app em inglês usa imagem e OCR.
 ;   voice       botão de voz                dictate   fica logo à esquerda dele
+;   hangUp      no lugar do de voz durante uma chamada, também no rascunho de uma sessão nova
 ;   more        antes do título: "⋯" da sessão, no topo e em cada linha da barra lateral
 ;   hideSidebar só existe com a barra aberta (o nome com ela fechada não é conhecido)
 ;   environment antes do nome do ambiente, embaixo do campo de mensagem
 global CentralNames := Map(
-    "português", {voice: "Falar com o Claude", dictate: "Ditar", more: "Mais opções para ", hideSidebar: "Ocultar barra lateral", environment: "Ambiente: "}
+    "português", {voice: "Falar com o Claude", hangUp: "Encerrar chamada", dictate: "Ditar", more: "Mais opções para ", hideSidebar: "Ocultar barra lateral", environment: "Ambiente: "}
 )
+
+global CentralRunFrame := 14         ; ver CentralInFrame
 
 global CentralPageTimeout := 4000    ; espera a página aparecer na primeira consulta (ms)
 global CentralPageRetry   := 10000   ; se não apareceu, só tenta de novo depois disto (ms)
-; Nomes de interface ainda desconhecidos (menu aberto, durante a chamada...), para completar a tabela acima
-global CentralNamesFile   := ProductData "\nomes-da-interface.txt"
 
 ; ==========================================================================
 
@@ -37,6 +38,8 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
         button := this.One(hwnd, "voz", (b, n) => b.invoke && b.name == n.voice)
         return button == "" ? super.Voice(hwnd) : button
     }
+
+    HangUp(hwnd) => this.One(hwnd, "encerrar chamada", (b, n) => b.invoke && b.name == n.hangUp) || false
 
     SessionMenu(hwnd) {
         button := this.One(hwnd, "menu da sessão", (b, n) => b.expand && b.top && InStr(b.name, n.more, true) = 1)
@@ -58,17 +61,151 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
         return row ? {x: row.x - 7 * row.w, y: row.y} : false
     }
 
-    ; O texto dos chips continua vindo do OCR. Onde houver um único botão de ambiente embaixo do texto, ele é o alvo.
-    DraftChips(hwnd, voice, labels) {
-        found := super.DraftChips(hwnd, voice, labels)
-        for label, chip in found {
-            point := chip   ; a loop variable cannot be read inside the function below
-            button := this.One(hwnd, "ambiente", (b, n) => b.expand && InStr(b.name, n.environment, true) = 1
-                && Abs(point.x - b.x) <= b.w / 2 + 4 && Abs(point.y - b.y) <= b.h / 2 + 4)
-            if button
-                found[label] := button
+    ; Os botões que dizem onde a sessão nasce, embaixo do campo de mensagem. Vistos no app 20.10192.0.0, sempre com um destes:
+    ;   "Começar do zero" e, à direita, "Nuvem" ou o nome de um ambiente;  ou só o ambiente, em "Ambiente: <nome>".
+    ; O primeiro abre a lista de pastas, repositórios e ambientes; o da direita, "Executar em", que não tem os ambientes.
+    ; Com uma pasta ou um repositório o nome do botão não é conhecido: vale o primeiro da linha, só para abrir a lista.
+    Place(hwnd, voice, name) {
+        named := [], zeros := [], others := [], edge := this.SidebarEdge(hwnd)
+        for b in this.Buttons(hwnd) {
+            if !b.usable || !b.expand || b.top || b.x <= edge || this.IsExtra(b.name)
+                continue
+            if CentralEnvironmentIn(b.name) != ""
+                named.Push(b)
+            else if RegExMatch(CentralBare(b.name), "\Q" CentralZeroLabel "\E$")
+                zeros.Push(b)
+            else if b.y > voice.y + CentralPx(CentralChipRowTop, hwnd) && b.y < voice.y + CentralPx(CentralChipRowBottom, hwnd)
+                others.Push(b)
         }
+        if named.Length > 1 || zeros.Length > 1 {
+            this.Note("onde a sessão nasce: mais de um candidato, não aciono nenhum")
+            return false
+        }
+        first := zeros.Length ? zeros[1] : named.Length ? named[1] : ""
+        if !first {
+            for b in others
+                first := !first || b.x < first.x ? b : first
+            if !first
+                return super.Place(hwnd, voice, name)
+        }
+        run := zeros.Length ? this.BesideZero(hwnd) : "", crowded := false
+        for b in this.Row(hwnd, first)
+            if b.expand && b.name != "" && !this.IsExtra(b.name) && Abs(b.x - first.x) > 6 && !(run && Abs(b.x - run.x) <= 6)
+                crowded := true
+        shown := named.Length ? named[1] : run, holds := ""
+        if shown && name != ""
+            holds := (own := CentralEnvironmentIn(shown.name)) != "" ? (own = name ? "certo" : "") : CentralNameHolds(shown.name, name) || (CentralInFrame(shown.name, name) ? "talvez" : "")
+        return {button: first, zero: zeros.Length = 1, run: run, holds: holds, crowded: crowded, seen: false, sign: first.name "|" (run ? run.name : "")}
+    }
+
+    ; Na mesma linha, os botões que não dizem onde a sessão nasce.
+    IsExtra(name) => RegExMatch(name, "i)(*UCP)^\W*adicionar\b|\bmodelo\b|\b(opus|sonnet|haiku|fable)\b")
+
+    Row(hwnd, chip) {
+        found := [], edge := this.SidebarEdge(hwnd)
+        for b in this.Everything(hwnd)
+            if b.usable && b.x > edge && b.h < CentralPx(60, hwnd) && Abs(b.y - chip.y) <= CentralPx(14, hwnd)
+                found.Push(b)
         return found
+    }
+
+    ; Todos os tipos de elemento, também os das janelas próprias (popups) e os vizinhos do que está com o foco.
+    Everything(hwnd, popups := "") {
+        if !this.ReadyFor(hwnd)
+            return []
+        try all := this.Read_(hwnd, 0)
+        catch as err {
+            this.Note("Leitura da janela falhou: " this.Short(err))
+            return []
+        }
+        if popups {
+            seen := Map()
+            for b in all
+                seen[b.key] := 1
+            for popup in popups
+                try for b in this.Read_(popup.hwnd, 0)
+                    b.popup := true, seen[b.key] := 1, all.Push(b)
+            try for b in this.AroundFocus(hwnd)
+                if !seen.Has(b.key)
+                    seen[b.key] := 1, all.Push(b)
+        }
+        return all
+    }
+
+    ; O pai do elemento com foco, com tudo dentro: uma lista pode ficar fora da árvore da janela.
+    AroundFocus(hwnd) {
+        ComCall(8, this.uia, "ptr*", element := ComValue(13, 0))                   ; GetFocusedElement
+        ComCall(20, element, "int*", &pid := 0)                                    ; get_CurrentProcessId
+        if pid != WinGetPID(hwnd)
+            return []
+        ComCall(14, this.uia, "ptr*", walker := ComValue(13, 0))                   ; get_ControlViewWalker
+        ComCall(3, walker, "ptr", element, "ptr*", &p := 0)                        ; GetParentElement
+        return p ? this.Read_(hwnd, 0, ComValue(13, p)) : []
+    }
+
+    Focused(hwnd) {
+        try {
+            ComCall(12, this.uia, "ptr", this.Cache(true), "ptr*", element := ComValue(13, 0))   ; GetFocusedElementBuildCache
+            ComCall(20, element, "int*", &pid := 0)
+            WinGetPos(&wx, &wy, &ww, &wh, hwnd)
+            if pid = WinGetPID(hwnd) {
+                b := this.Describe(element, wx, wy, ww, wh, 0), b.key := this.Key(element, b)
+                return b
+            }
+        }
+        return ""
+    }
+
+    ListState(button) {
+        if !button.HasOwnProp("element") || !button.expand
+            return ""
+        try {
+            ComCall(5, this.Pattern(button, CentralAccessibilityFinder.EXPAND, "{619BE086-1F4E-4EE4-BAFA-210128738730}"), "int*", &state := 0)
+            return state
+        }
+        return ""
+    }
+
+    FocusOn(button) {
+        if !button.HasOwnProp("element")
+            return false
+        try {
+            ComCall(3, button.element)                                             ; SetFocus
+            Sleep(150)
+            ComCall(8, this.uia, "ptr*", focused := ComValue(13, 0))               ; GetFocusedElement
+            ComCall(3, this.uia, "ptr", button.element, "ptr", focused, "int*", &same := 0)   ; CompareElements
+            return !!same
+        }
+        return false
+    }
+
+    ; O "⋯" de cada sessão fica na ponta direita da linha: o mais à direita marca o fim da barra.
+    SidebarEdge(hwnd) {
+        edge := 0
+        for b in this.Buttons(hwnd)
+            for language, names in CentralNames
+                if b.usable && !b.top && InStr(b.name, names.more, true) = 1
+                    edge := Max(edge, b.x + b.w)
+        return edge
+    }
+
+    ; O botão à direita de "Começar do zero", que diz onde a sessão roda: mostra "Nuvem" ou o nome do ambiente, e o nome dele não
+    ; começa por "Ambiente: " (o texto inteiro ainda não é conhecido). false se não houver.
+    BesideZero(hwnd) {
+        zeros := [], edge := this.SidebarEdge(hwnd)
+        for b in this.Buttons(hwnd)
+            if b.usable && b.expand && !b.top && b.x > edge && RegExMatch(CentralBare(b.name), "\Q" CentralZeroLabel "\E$")
+                zeros.Push(b)
+        if zeros.Length != 1
+            return false
+        zero := zeros[1], best := false
+        for b in this.Row(hwnd, zero)
+            if b.expand && b.name != "" && b.x > zero.x + 6 && (!best || b.x < best.x)
+                best := b
+        gap := best ? best.x - best.w / 2 - zero.x - zero.w / 2 : 0
+        if !best || gap > CentralPx(40, hwnd) || CentralListName(best.name) = "Adicionar" || RegExMatch(best.name, "i)\b(opus|sonnet|haiku|fable)\b")
+            return false
+        return best
     }
 
     ; Aciona pelo próprio botão. Sem elemento (achado por imagem ou OCR), clica.
@@ -76,7 +213,9 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
         if !target.HasOwnProp("element")
             return super.Press(target)
         try {
-            if target.invoke
+            if !target.invoke && target.HasOwnProp("select") && target.select
+                ComCall(3, this.Pattern(target, 10010, "{A8EFA66A-0FDA-421A-9194-38021F3578EA}"))   ; Select
+            else if target.invoke
                 ComCall(3, this.Pattern(target, CentralAccessibilityFinder.INVOKE, "{FB377FBE-8EA6-46D5-9C73-6499642D3059}"))   ; Invoke
             else {
                 pattern := this.Pattern(target, CentralAccessibilityFinder.EXPAND, "{619BE086-1F4E-4EE4-BAFA-210128738730}")
@@ -138,16 +277,19 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
             return false
         deadline := A_TickCount + CentralPageTimeout
         loop {
+            unknown := 0
             try {
                 if !this.uia
                     this.uia := ComObject("{ff48dba4-60ef-4201-aa87-54103eef594e}", "{30cbe57d-d9d0-452a-ab13-7ac5ac4825ee}")
-                for b in this.Read_(hwnd, [50000])
+                for b in this.Read_(hwnd, [50000]) {
+                    unknown += b.usable && b.name != ""
                     for language, names in CentralNames
                         if b.name == names.hideSidebar || b.name == names.dictate || InStr(b.name, names.more, true) = 1 {
-                            this.ready := hwnd, this.lastNote := ""
+                            this.ready := hwnd, this.lastNote := "", this.foreign := false
                             CentralLog("Botões do app visíveis pelo nome")
                             return true
                         }
+                }
             } catch as err {
                 this.Note("UI Automation não respondeu: " this.Short(err))
                 break
@@ -157,19 +299,23 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
             Sleep(300)
         }
         this.waitUntil := A_TickCount + CentralPageRetry
+        ; Many buttons, none known: another language, or the interface changed. The frame has 3 or 4 of its own.
+        if unknown > 7 && !this.foreign
+            this.foreign := true, CentralNote("nenhum botão com nome conhecido")
         this.Note("Botões do app não apareceram pelo nome, vou pela imagem e pelo texto")
         return false
     }
 
     ; Method numbers are the positions in UIAutomationClient.h.
-    Read_(hwnd, types) {
-        uia := this.uia
-        ComCall(6, uia, "ptr", hwnd, "ptr*", window := ComValue(13, 0))            ; ElementFromHandle
-        ComCall(20, uia, "ptr*", cache := ComValue(13, 0))                         ; CreateCacheRequest
-        for id in [30001, 30003, 30005, 30010, 30022, 30031, 30028]                ; rect, type, name, enabled, offscreen, invoke, expand
-            ComCall(3, cache, "int", id)                                           ; AddProperty
-        condition := 0
-        for type in types {
+    ; types 0: every element, with the details the lista.ahk needs. root: another element to read, in place of the window.
+    Read_(hwnd, types, root := 0) {
+        uia := this.uia, window := root
+        if !root
+            ComCall(6, uia, "ptr", hwnd, "ptr*", window := ComValue(13, 0))        ; ElementFromHandle
+        cache := this.Cache(!types), condition := 0
+        if !types
+            ComCall(21, uia, "ptr*", condition := ComValue(13, 0))                 ; CreateTrueCondition
+        else for type in types {
             value := Buffer(24, 0)                                                 ; VARIANT, VT_I4; by address on x64
             NumPut("ushort", 3, value, 0), NumPut("int", type, value, 8)
             ComCall(23, uia, "int", 30003, "ptr", value, "ptr*", one := ComValue(13, 0))   ; CreatePropertyCondition
@@ -185,12 +331,26 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
         list := ComValue(13, p)
         ComCall(3, list, "int*", &count := 0)                                      ; get_Length
         WinGetPos(&wx, &wy, &ww, &wh, hwnd)
-        strip := CentralTopStripPx * DllCall("GetDpiForWindow", "ptr", hwnd, "uint") / 96
+        strip := CentralPx(CentralTopStripPx, hwnd)
         loop count {
             ComCall(4, list, "int", A_Index - 1, "ptr*", element := ComValue(13, 0))   ; GetElement
-            items.Push(this.Describe(element, wx, wy, ww, wh, strip))
+            items.Push(b := this.Describe(element, wx, wy, ww, wh, strip))
+            if !types {
+                b.select := this.Has(element, 30036), b.toggle := this.Has(element, 30041), b.chosen := b.select && this.Has(element, 30079)
+                b.key := this.Key(element, b)
+            }
         }
         return items
+    }
+
+    Cache(details) {
+        ComCall(20, this.uia, "ptr*", cache := ComValue(13, 0))                    ; CreateCacheRequest
+        for id in [30001, 30003, 30005, 30010, 30022, 30031, 30028]                ; rect, type, name, enabled, offscreen, invoke, expand
+            ComCall(3, cache, "int", id)                                           ; AddProperty
+        if details
+            for id in [30000, 30036, 30041, 30079]                                 ; runtime id, selection item, toggle, selected
+                ComCall(3, cache, "int", id)
+        return cache
     }
 
     Describe(element, wx, wy, ww, wh, strip) {
@@ -198,7 +358,7 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
         ComCall(60, element, "int*", &enabled := 0), ComCall(70, element, "int*", &offscreen := 0)
         ComCall(75, element, "ptr", rect := Buffer(16, 0))
         x := NumGet(rect, 0, "int"), y := NumGet(rect, 4, "int"), w := NumGet(rect, 8, "int") - x, h := NumGet(rect, 12, "int") - y
-        b := {element: element, type: type, x: x + w // 2, y: y + h // 2, w: w, h: h, name: "", top: y + h // 2 < wy + strip}
+        b := {element: element, type: type, x: x + w // 2, y: y + h // 2, w: w, h: h, name: "", top: y + h // 2 < wy + strip, popup: false}
         if name
             b.name := StrGet(name, "UTF-16"), DllCall("oleaut32\SysFreeString", "ptr", name)
         b.usable := enabled && !offscreen && w > 4 && h > 4 && b.x > wx && b.x < wx + ww && b.y > wy && b.y < wy + wh
@@ -213,17 +373,29 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
         return !!yes
     }
 
+    ; O que identifica o elemento enquanto ele existir.
+    Key(element, b) {
+        ComCall(12, element, "int", 30000, "ptr", value := Buffer(24, 0)), key := ""
+        if NumGet(value, 0, "ushort") = 0x2003 && (list := NumGet(value, 8, "ptr"))   ; VT_ARRAY of VT_I4
+            loop NumGet(list, 24, "uint")
+                key .= NumGet(NumGet(list, 16, "ptr"), (A_Index - 1) * 4, "int") "."
+        DllCall("oleaut32\VariantClear", "ptr", value)
+        return key != "" ? key : b.type "|" b.name "|" b.x "|" b.y
+    }
+
     Short(err) => SubStr(RegExReplace(err.Message, "\s+", " "), 1, 90)
 
     ; ---------- nomes para completar a tabela ----------
 
-    ; Guarda os nomes de interface na tela neste momento (menu_da_sessao, em_chamada...). Só palavras comuns em
+    ; Vai para o diagnóstico que a pessoa pode copiar. Guarda os nomes de interface na tela neste momento (menu_da_sessao, em_chamada...). Só palavras comuns em
     ; interfaces, sem a barra lateral e sem nada que contenha o título de uma sessão.
     NoteNames(hwnd, moment) {
         try {
-            if !this.ReadyFor(hwnd)
+            if !this.ReadyFor(hwnd) && !this.foreign
                 return
             elements := this.Read_(hwnd, [50000, 50031, 50011, 50007]), titles := [CentralSessionName(WinGetTitle(hwnd))], edge := 0
+            if titles[1] = "Claude"   ; a draft: that is the app, not a session, and it would hide "Falar com o Claude"
+                titles := []
             for b in elements
                 for language, names in CentralNames
                     if InStr(b.name, names.more, true) = 1 {
@@ -231,16 +403,66 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
                         if !b.top
                             edge := Max(edge, b.x + b.w)
                     }
-            seen := Map(), text := ""
+            seen := Map(), text := "", chip := ""
             for b in elements
-                if b.usable && !(b.x < edge && !b.top) && CentralIsInterfaceName(b.name, titles) && !seen.Has(b.name "|" b.type) {
-                    seen[b.name "|" b.type] := 1
-                    text .= (text = "" ? "" : "; ") b.name " (" CentralAccessibilityFinder.TYPES[b.type] (b.invoke ? ", Invoke" : "") (b.expand ? ", ExpandCollapse" : "") ")"
+                for language, names in CentralNames
+                    if b.usable && b.expand && InStr(b.name, names.environment, true) = 1
+                        chip := b
+            if !chip
+                chip := this.BesideZero(hwnd) || ""
+            for b in elements   ; beside the environment there may be a repository: there only the texts known one by one
+                if b.usable && !(b.x < edge && !b.top) && (name := chip && Abs(b.y - chip.y) <= CentralPx(14, hwnd) ? CentralListName(b.name) : CentralInterfaceName(b.name, titles)) != "" && !seen.Has(name "|" b.type) {
+                    seen[name "|" b.type] := 1
+                    text .= (text = "" ? "" : "; ") name " (" CentralAccessibilityFinder.TYPES[b.type] (b.invoke ? ", Invoke" : "") (b.expand ? ", ExpandCollapse" : "") ")"
                 }
             WritePairs(CentralNamesFile, Map(moment, text))
         } catch as err
             CentralLog("Nomes não guardados: " this.Short(err))
     }
+}
+
+; O que vem depois de "Ambiente: " no nome de um botão, ou "".
+CentralEnvironmentIn(name) {
+    for language, names in CentralNames
+        if InStr(name, names.environment, true) = 1
+            return Trim(SubStr(name, StrLen(names.environment) + 1))
+    return ""
+}
+
+; O nome do ambiente dentro do nome de um botão: "certo" quando é tudo ou está separado do resto por pontuação, "talvez" quando só
+; um espaço os separa (pode ser o fim ou o começo de outro nome, maior) e "" quando não está. Maiúsculas não contam, como na lista.
+CentralNameHolds(full, name) {
+    full := CentralBare(full), quoted := "\Q" name "\E"
+    if name = "" || InStr(name, "\E")
+        return ""
+    if full = name || RegExMatch(full, "i)(*UCP)[:;,(\[\x{2013}\x{2014}\x{B7}]\s*" quoted "$") || RegExMatch(full, "i)(*UCP)^" quoted "\s*[:;,(\x{2013}\x{2014}\x{B7}]")
+        return "certo"
+    return RegExMatch(full, "i)(*UCP)(?<![\w-])" quoted "$") || RegExMatch(full, "i)(*UCP)^" quoted "(?![\w-])") ? "talvez" : ""
+}
+
+; No app 20.10192.0.0 o botão ao lado de "Começar do zero" tem 14 letras além de "Nuvem" ou do nome do ambiente, sempre as mesmas 14.
+CentralInFrame(full, name) => name != "" && InStr(full, name, true) && StrLen(CentralBare(full)) - StrLen(name) = CentralRunFrame
+
+; O botão mostra este nome, e não outro que termine igual? Só com dois sinais: o nome separado do resto, as 14 letras de sempre em
+; volta dele, o texto na tela igual ao nome.
+CentralButtonProves(hwnd, button, name) {
+    if !button.HasOwnProp("name") || !button.HasOwnProp("element") || name = "" || !InStr(button.name, name, true)
+        return false
+    holds := CentralNameHolds(button.name, name), frame := CentralInFrame(button.name, name)
+    if holds = "certo" && frame
+        return true
+    return (holds != "" || frame) && CentralSeenText(hwnd, button) = name
+}
+
+; O nome que pode ser guardado, ou "". Do ambiente e das sessões fica só o começo, que é da interface.
+CentralInterfaceName(name, titles) {
+    for language, names in CentralNames {
+        if InStr(name, names.more, true) = 1
+            return names.more "(título)"
+        if InStr(name, names.environment, true) = 1 && SubStr(name, StrLen(names.environment) + 1) != CentralCloudLabel
+            return names.environment "(nome)"
+    }
+    return CentralIsInterfaceName(name, titles) ? Trim(RegExReplace(name, "\s+", " ")) : ""
 }
 
 ; Todas as palavras são comuns em interfaces e o nome não contém nenhum dos títulos.
@@ -249,8 +471,12 @@ CentralIsInterfaceName(name, titles) {
         . "|abrir|fechar|enviar|nova|novo|sessão|conversa|mais|opções|voz|usar|modo|mensagem|barra|lateral|copiar|parar|adicionar|configurações|buscar|procurar|voltar|avançar|"
         . "|minimizar|maximizar|restaurar|iniciar|começar|zero|encerrar|terminar|sair|chamada|ligar|desligar|microfone|mudo|botão|menu|janela|aba|painel|página|lista|ações|opção|"
         . "|ativar|desativar|silenciar|reativar|som|áudio|falar|ouvir|ditar|ditado|conversar|pausar|continuar|retomar|cancelar|confirmar|salvar|editar|excluir|apagar|remover|renomear|"
-        . "|mudar|nome|fixar|desafixar|arquivar|desarquivar|compartilhar|link|anexar|arquivo|arquivos|mostrar|ocultar|exibir|expandir|recolher|tudo|interromper|resposta|"
+        . "|pasta|executar|executando|onde|atual|trocar|selecionado|selecionada|remoto|mudar|nome|fixar|desafixar|arquivar|desarquivar|compartilhar|link|anexar|arquivo|arquivos|mostrar|ocultar|exibir|expandir|recolher|tudo|interromper|resposta|"
         . "|selecionar|escolher|alterar|modelo|esforço|ambiente|ambientes|nuvem|local|repositório|"
+        . "|open|close|send|new|session|conversation|chat|more|options|for|voice|use|mode|message|sidebar|copy|stop|add|settings|search|back|forward|minimize|maximize|restore|"
+        . "|start|scratch|from|end|exit|leave|call|microphone|mute|unmute|button|window|tab|panel|page|list|actions|turn|on|off|sound|audio|talk|speak|listen|dictate|dictation|"
+        . "|pause|resume|cancel|confirm|save|edit|delete|remove|rename|name|pin|unpin|archive|unarchive|share|attach|file|files|show|hide|expand|collapse|all|response|select|"
+        . "|choose|change|model|effort|environment|environments|cloud|repository|to|the|with|your|"
     name := Trim(RegExReplace(name, "\s+", " "))
     if name = "" || StrLen(name) > 60 || RegExMatch(name, "[\d@/\\]")
         return false

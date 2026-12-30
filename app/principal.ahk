@@ -8,21 +8,25 @@ Persistent
 
 global VoiceItem := "Ligar a voz ao abrir a Central", StartItem := "Iniciar com o Windows"
 global ShortcutItem := "Abrir a Central`tWin+Alt+C"
-global OldShortcutOpen := false
 global HelperHandle := 0       ; process handle while the helper works
+global NotifyAction := 0
 global StartKey := "HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
 
 #Include "produto.ahk"
 #Include "configuracao.ahk"
-if imported := ImportOldFiles()   ; before the hologram reads its choices
-    SetTimer(() => Log("Aproveitado de versões de teste: " imported), -1)
+#Include "diagnostico.ahk"
 #Include "medidor.ahk"
+#Include "passos.ahk"
 #Include "holograma.ahk"
+#Include "janela-pergunta.ahk"
 #Include "janela-configuracao.ahk"
+#Include "atualizacao.ahk"
+#Include "atualizar.ahk"
 
-Hotkey("#!c", OpenCentral, "Off")
-WatchOldShortcut()
-SetTimer(WatchOldShortcut, 5000)
+Hotkey("#!c", OpenCentral)
+Log("Atalho Win+Alt+C ligado")
+OnMessage(0x404, NotifyClicked)
+UpdateResume(), UpdateStart()
 if problem := CentralConfigProblem() {
     Log("Falta configurar: " problem)
     ShowSettings()
@@ -31,6 +35,10 @@ if problem := CentralConfigProblem() {
 
 ; ============================== BANDEJA ==============================
 
+CopyDiagnosticFromTray(*) {
+    Notify(CopyDiagnostic() ? "Diagnóstico copiado. Cole onde quiser enviar." : "Não consegui copiar. Tente de novo.")
+}
+
 ; Called by BuildTray (holograma.ahk), above the hologram's own items.
 AddProgramItems() {
     A_TrayMenu.Add(ShortcutItem, OpenCentral)
@@ -38,6 +46,7 @@ AddProgramItems() {
     A_TrayMenu.Add()
     A_TrayMenu.Add("Configurar…", ShowSettings)
     A_TrayMenu.Add(StartItem, ToggleStart)
+    A_TrayMenu.Add("Copiar diagnóstico", CopyDiagnosticFromTray)
     A_TrayMenu.Add()
     MarkProgramItems()
 }
@@ -55,6 +64,37 @@ ToggleVoice(*) {
 ToggleStart(*) {
     SetStartWithWindows(!StartsWithWindows())
     MarkProgramItems()
+}
+
+; O item da versão nova, no alto do menu; "" o tira.
+UpdateMenu(version) {
+    static item := ""
+    if item != ""
+        A_TrayMenu.Delete(item)
+    if (item := version = "" ? "" : "Atualizar para a versão " version) != ""
+        A_TrayMenu.Insert("1&", item, UpdateNow)
+}
+
+; Uma vez por versão.
+UpdateTell(version) => Notify("Versão " version " disponível. Clique aqui para atualizar, ou veja o que mudou em Configurar.", UpdateNow)
+
+; O que a atualização tem a dizer, numa janela. trouble: não deu, e a página da versão é a saída.
+UpdateSay(title, text, trouble := false) {
+    buttons := trouble ? [["Abrir a página", "page"], ["Fechar", ""]] : [["Entendi", ""]]
+    if AskPerson(title, text, buttons, {trouble: trouble, safe: buttons.Length, owner: SettingsWindow}) = "page"
+        UpdateOpenPage()
+}
+
+; Aviso perto do relógio. action: o que o clique nele faz; só o do último aviso vale.
+Notify(text, action := 0, icon := 1) {
+    global NotifyAction := action
+    TrayTip(text, ProductName, icon)
+}
+
+NotifyClicked(wParam, lParam, *) {
+    global NotifyAction
+    if (lParam & 0xFFFF) = 0x405 && action := NotifyAction   ; NIN_BALLOONUSERCLICK
+        NotifyAction := 0, SetTimer(action, -10)
 }
 
 ; ============================== INICIAR COM O WINDOWS ==============================
@@ -76,26 +116,35 @@ SetStartWithWindows(on) {
 
 ; ============================== ATALHO ==============================
 
-OpenCentral(*) {
+; agreed: the person just said yes to creating it, on the first-time window.
+OpenCentral(agreed := "", *) {
     global HelperHandle
     if HelperHandle
         return Log("Atalho ignorado: o anterior ainda está trabalhando")
+    if UpdatePhase = "instalando"
+        return Log("Atalho ignorado: o " ProductName " está sendo atualizado")
     if problem := CentralConfigProblem() {
         Log("Falta configurar: " problem)
         return ShowSettings()
     }
-    if !Visible && !Broken
-        ToggleVisible()
-    try Run(HelperCommand() " abrir" (CentralOption("LigarVoz") ? " voz" : ""), A_ScriptDir, , &pid)
+    StartWork()
+    try Run(HelperCommand() " abrir" (CentralOption("LigarVoz") ? " voz" : "") (agreed == true ? " novo" : "") " aviso=" A_ScriptHwnd, A_ScriptDir, , &pid)
     catch as err {
+        EndWork(false)
         Log("Auxiliar não abriu: " err.Message)
-        return MsgBox("Não consegui abrir a parte que cuida da Central.`n`n" err.Message, ProductName, "Icon!")
+        return AskPerson("Não abriu", "Não consegui abrir a parte que cuida da Central.`n`n" err.Message, [["Fechar", ""]], {trouble: true})
     }
     DllCall("AllowSetForegroundWindow", "uint", pid)
     HelperHandle := DllCall("OpenProcess", "uint", 0x101000, "int", 0, "uint", pid, "ptr")   ; query, wait
     Log("Auxiliar aberto")
     SetTimer(WatchHelper, 300)
 }
+
+; O instalador só troca a cópia que ele mesmo pôs; uma pasta solta (dos zips) a pessoa troca à mão.
+FromInstaller() => A_IsCompiled && FileExist(A_ScriptDir "\unins*.exe") != ""
+
+; A Central está sendo aberta ou criada?
+HelperBusy() => !!HelperHandle
 
 HelperCommand() {
     if A_IsCompiled
@@ -113,29 +162,8 @@ WatchHelper() {
     if HelperHandle
         DllCall("GetExitCodeProcess", "ptr", HelperHandle, "uint*", &code), DllCall("CloseHandle", "ptr", HelperHandle)
     HelperHandle := 0
+    EndWork(code = 0)   ; it already told so, unless it died
     Log("Auxiliar terminou, código " code)
     if code < 0 || code > 2
-        TrayTip("A parte que abre a Central parou sozinha. Tente o atalho de novo.", ProductName, 2)
-}
-
-; The test version of the shortcut (central-voz.ahk) answers to the same keys: with it open, ours stays off.
-WatchOldShortcut() {
-    global OldShortcutOpen
-    static first := true
-    hidden := DetectHiddenWindows(true), matching := SetTitleMatchMode(2)
-    open := !!WinExist("\central-voz.ahk ahk_class AutoHotkey")
-    DetectHiddenWindows(hidden), SetTitleMatchMode(matching)
-    if open = OldShortcutOpen && !first
-        return
-    first := false, OldShortcutOpen := open
-    Hotkey("#!c", open ? "Off" : "On")
-    Log("Atalho Win+Alt+C " (open ? "desligado: o central-voz.ahk antigo está aberto" : "ligado"))
-    if open
-        SetTimer(WarnOldShortcut, -1)
-}
-
-WarnOldShortcut() {
-    MsgBox("O atalho antigo (central-voz.ahk) está aberto e usa as mesmas teclas, Win+Alt+C.`n`n"
-        . "Para usar o do " ProductName ", clique com o botão direito no ícone verde com um H, perto do relógio, e escolha Exit. "
-        . "O atalho daqui liga sozinho em alguns segundos.", ProductName, "Icon!")
+        Notify("A parte que abre a Central parou sozinha. Tente o atalho de novo.", , 2)
 }

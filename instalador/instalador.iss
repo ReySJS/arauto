@@ -33,6 +33,11 @@ SolidCompression=yes
 [Languages]
 Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
+; A primeira tela é a de "pronto para instalar" (as de pasta e grupo estão desligadas): ela conta o que o programa faz
+[Messages]
+ReadyLabel2a=A Central é uma sessão do Claude Code com quem você conversa por voz e que cuida das outras: diz o andamento delas, manda recados e abre sessões novas. As instruções dela mandam pedir o seu "sim" antes de publicar, apagar ou arquivar.%n%nDepois de instalar, Win+Alt+C chama a Central.%n%nClique em Instalar para continuar.
+ReadyLabel2b=A Central é uma sessão do Claude Code com quem você conversa por voz e que cuida das outras: diz o andamento delas, manda recados e abre sessões novas. As instruções dela mandam pedir o seu "sim" antes de publicar, apagar ou arquivar.%n%nDepois de instalar, Win+Alt+C chama a Central.%n%nClique em Instalar para continuar.
+
 [Files]
 Source: "{#AppFiles}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 
@@ -42,12 +47,40 @@ Name: "{autoprograms}\{#Nome}"; Filename: "{app}\{#Exe}.exe"; WorkingDir: "{app}
 
 [Run]
 Filename: "{app}\{#Exe}.exe"; Description: "Abrir o {#Nome} agora"; Flags: nowait postinstall skipifsilent
+; Atualização pedida no próprio programa (atualizar.ahk): instala sem perguntas e o abre de novo
+Filename: "{app}\{#Exe}.exe"; Flags: nowait; Check: Updating
 
 [Code]
 const
   WM_CLOSE = $0010;
-  TestHologram = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{CC59ABE0-BF57-4150-AD2C-FD739EDB5E80}_is1';
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+
+var
+  Installed, Kept: Boolean;
+
+function Updating(): Boolean;
+begin
+  Result := ExpandConstant('{param:REABRIR|0}') = '1';
+end;
+
+{ Copies the files of a folder and of the ones inside it. }
+function CopyFolder(FromDir, ToDir: String): Boolean;
+var
+  Found: TFindRec;
+begin
+  Result := ForceDirectories(ToDir);
+  if Result and FindFirst(FromDir + '\*', Found) then
+  try
+    repeat
+      if (Found.Attributes and FILE_ATTRIBUTE_DIRECTORY) = 0 then
+        Result := CopyFile(FromDir + '\' + Found.Name, ToDir + '\' + Found.Name, False) and Result
+      else if (Found.Name <> '.') and (Found.Name <> '..') then
+        Result := CopyFolder(FromDir + '\' + Found.Name, ToDir + '\' + Found.Name) and Result;
+    until not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
 
 function DataFolder(): String;
 begin
@@ -66,7 +99,7 @@ begin
   begin
     Log('Fechando ' + Path);
     PostMessage(Wnd, WM_CLOSE, 0, 0);
-    while (Wnd <> 0) and (Tries < 50) do
+    while (Wnd <> 0) and (Tries < 200) do
     begin
       Sleep(100);
       Tries := Tries + 1;
@@ -90,49 +123,39 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
   if not CloseProgram() then
-    Result := 'O {#Nome} está aberto e não fechou. Feche pelo ícone perto do relógio, em "Sair", e tente de novo.';
-end;
-
-{ The Holograma of the tests erases its own folder when removed, so its choices are copied first.
-  Existing choices are never replaced. True when there is nothing left to lose. }
-function KeepHologramChoices(): Boolean;
-var
-  Old, New: String;
-begin
-  Old := ExpandConstant('{localappdata}\Holograma\holograma.ini');
-  New := DataFolder() + '\holograma.ini';
-  Result := (not FileExists(Old)) or FileExists(New);
-  if not Result then
+    Result := 'O {#Nome} está aberto e não fechou. Feche pelo ícone perto do relógio, em "Sair", e tente de novo.'
+  else if Updating() and FileExists(ExpandConstant('{app}\{#Exe}.exe')) then
   begin
-    ForceDirectories(DataFolder());
-    Result := FileCopy(Old, New, True);
-    if Result then Log('Escolhas do holograma copiadas') else Log('Escolhas do holograma não copiadas');
+    Kept := CopyFolder(ExpandConstant('{app}'), ExpandConstant('{tmp}\antes'));
+    if not Kept then
+      Result := 'Não consegui guardar a versão atual antes de instalar. Confira o espaço em disco.';
   end;
-end;
-
-procedure ReplaceTestHologram();
-var
-  Command: String;
-  Code: Integer;
-begin
-  if not KeepHologramChoices() then
-    exit;
-  if not RegQueryStringValue(HKCU, TestHologram, 'UninstallString', Command) then
-    exit;
-  if not WizardSilent() then
-    if MsgBox('O Holograma de teste ainda está instalado. O {#Nome} já traz o holograma, com as suas escolhas de cor e forma.' + #13#10#13#10
-        + 'Remover o Holograma de teste?', mbConfirmation, MB_YESNO) <> IDYES then
-      exit;
-  if Exec(RemoveQuotes(Command), '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, Code) then
-    Log('Holograma de teste removido, código ' + IntToStr(Code))
-  else
-    Log('Holograma de teste não removido: ' + SysErrorMessage(Code));
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
-    ReplaceTestHologram();
+    Installed := True;
+end;
+
+{ An update that did not finish puts the previous files back and opens the program again, if it was closed. The program tells the
+  person (UpdateResume). Before the first page there is no app folder yet, and nothing was closed either. }
+procedure DeinitializeSetup();
+var
+  Path: String;
+  Code: Integer;
+begin
+  if Installed or not Updating() then
+    Exit;
+  try
+    Path := ExpandConstant('{app}\{#Exe}.exe');
+  except
+    Exit;
+  end;
+  if Kept and not CopyFolder(ExpandConstant('{tmp}\antes'), ExpandConstant('{app}')) then
+    Log('Nem todos os arquivos anteriores voltaram');
+  if FileExists(Path) and (FindWindowByWindowName(Path) = 0) then
+    Exec(Path, '', ExtractFileDir(Path), SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 { Drawing cache and logs always go. The person's settings only go if they say so; silent mode keeps them. }
@@ -140,11 +163,14 @@ procedure CleanData();
 begin
   RegDeleteValue(HKCU, RunKey, '{#Exe}');
   DelTree(DataFolder() + '\WebView2', True, True, True);
+  DelTree(DataFolder() + '\atualizacao', True, True, True);
+  DeleteFile(DataFolder() + '\atualizacao.ini');
   DeleteFile(DataFolder() + '\registro.log');
   DeleteFile(DataFolder() + '\auxiliar.log');
   DeleteFile(DataFolder() + '\nomes-da-interface.txt');
+  DeleteFile(DataFolder() + '\ultimo-passo.ini');
   if DirExists(DataFolder()) and not UninstallSilent() then
-    if MsgBox('Apagar também a sua configuração (nome, instruções da Central, link e aparência do holograma)?' + #13#10#13#10
+    if MsgBox('Apagar também a sua configuração (nome, instruções da Central, link, cores e aparência do holograma)?' + #13#10#13#10
         + 'Em "Não", ela fica guardada para quando você instalar de novo.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
       DelTree(DataFolder(), True, True, True);
   RemoveDir(DataFolder());   { only if empty }

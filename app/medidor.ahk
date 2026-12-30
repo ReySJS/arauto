@@ -10,7 +10,7 @@
 global ClaudeProcess  := "claude.exe"    ; programa cujo som conta como fala do Claude, em qualquer saída
 global FallbackOutput := "CABLE Input"   ; em chamada, se o som do programa não for achado, mede esta saída ("" desliga)
 
-; Volumes de 0 a 1 (veja os valores ao vivo em Diagnóstico)
+; Volumes de 0 a 1 (veja os valores ao vivo em Medidores de som)
 global OutMin      := 0.01    ; volume mínimo para contar como fala do Claude
 global MicMin      := 0.02    ; volume mínimo para contar como fala sua, em sala silenciosa
 global MicMax      := 0.15    ; o mínimo sobe sozinho com o ruído da sala, até este limite

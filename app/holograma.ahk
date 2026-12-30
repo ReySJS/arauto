@@ -4,7 +4,7 @@
 ; Não recebe clique nem foco e não aparece na barra de tarefas.
 ; Em "Automático" ela reage à conversa pelos medidores de volume do Windows (medidor.ahk):
 ; não abre o microfone e não grava som. Os outros estados da bandeja são só para teste.
-; A cápsula, a cor, o tamanho e a posição são escolhidos na bandeja e lembrados em holograma.ini, na pasta de dados.
+; A cápsula, a cor (também na Configurar), o tamanho e a posição são escolhidos na bandeja e lembrados em holograma.ini, na pasta de dados.
 
 ; ============================== CONFIGURAÇÃO ==============================
 
@@ -15,9 +15,8 @@ global EdgeMargin := 16    ; distância da borda da tela e da barra de tarefas, 
 ; nem em tela compartilhada. Exige Windows 10 versão 2004 ou mais novo.
 global HideFromCapture := true
 
-; Borda lisa: o Windows mistura a borda desenhada com o que está atrás. Se aparecer um retângulo em volta da
-; cápsula, desmarque "Borda lisa" na bandeja, ou ponha false aqui para usar sempre a janela recortada.
-global SmoothEdge := true
+; Enquanto o auxiliar trabalha, a esfera gira depressa; sem notícia dele por este tempo, ela para.
+global WorkMaxMs := 180000
 
 ; Intervalos de consulta em milissegundos
 global PollActiveMs := 30      ; alguém falando
@@ -28,30 +27,29 @@ global ScanMs       := 1500    ; procura chamada, dispositivo novo ou o Claude r
 ; =========================================================================
 
 global PageFile   := A_ScriptDir "\holograma.html"
-global IconFile   := A_ScriptDir "\holograma.ico"
 global LoaderFile := A_ScriptDir "\WebView2Loader.dll"
 global LogFile    := ProductData "\registro.log"
 global DataDir    := ProductData "\WebView2"
-global ChoiceFile := ProductData "\holograma.ini"
+global ChoiceFile := LookFile()   ; cores.ahk
 
 global States := [["idle", "Repouso"], ["listening", "Ouvindo"], ["thinking", "Pensando"], ["speaking", "Falando"]]
 ; key, name in the menu, size in px at 100% scale (the page draws the same sizes)
-global Capsules := [["pill", "Pílula", 164, 56], ["porthole", "Escotilha", 128, 128], ["pod", "Casulo", 88, 144]]
-; names known to the page; no orange, too close to the send button of the Claude app
-global Colors := [["blue", "Azul"], ["gold", "Dourado"], ["green", "Verde"], ["violet", "Violeta"], ["white", "Branco"]]
+global Capsules := [["pill", "Pílula", 164, 56], ["porthole", "Escotilha", 128, 128]]
 global Sizes := [["normal", "Normal"], ["large", "Grande"]]
 global LargeFactor := 1.5
-global Outlines := [["smooth", "Borda lisa"], ["cut", "Borda recortada"]]
 global EdgePad := 2            ; free strip around the capsule, in real px: the window never touches the outline
 global Corners := [["bottom-right", "Inferior direito"], ["bottom-left", "Inferior esquerdo"], ["top-right", "Superior direito"], ["top-left", "Superior esquerdo"]]
 global CapsuleMenu := Menu(), ColorMenu := Menu(), SizeMenu := Menu(), CornerMenu := Menu()
 global Capsule := ReadChoice("Capsula", Capsules), Size := ReadChoice("Tamanho", Sizes), Corner := ReadChoice("Posicao", Corners)
-global Color := ReadChoice("Cor", Colors)
-global Smooth := SmoothEdge && ReadChoice("Borda", Outlines) = "smooth"
+global Look := SavedLook()     ; the colours of the hologram and of the windows
+global Smooth := true          ; false: this Windows cannot blend the edge, so the window is cut (CheckOutline)
 global OutlineSeen := 0        ; 1 once CheckOutline saw it working on the screen
 global EdgeNote := ""          ; result of CheckOutline, for the diagnostics
 global Layout := "", LayoutId := 0   ; what the page was last asked to draw
 global CurrentState := "idle"
+global Working := false        ; the helper is bringing the Central: shown in place of the state
+global WorkText := ""          ; what the pill says meanwhile, in place of the state
+global ShownForWork := false   ; it was hidden before, and goes back to hidden if that fails
 global Mode := "auto"          ; "auto" or one of the states, chosen in the tray
 global Voice := VoiceState(), Meters := VoiceMeters()
 global OutPeak := 0.0, MicPeak := 0.0
@@ -87,7 +85,7 @@ SetTimer(ScanAudio, ScanMs)
 
 BuildTray() {
     A_IconTip := ProductName
-    try TraySetIcon(IconFile)
+    ShowTrayIcon()
     A_TrayMenu.Delete()
     AddProgramItems()   ; principal.ahk
     A_TrayMenu.Add("Mostrar o holograma", ToggleVisible)
@@ -98,8 +96,8 @@ BuildTray() {
     A_TrayMenu.Add()
     for c in Capsules
         CapsuleMenu.Add(c[2], ChooseCapsule, "Radio")
-    for c in Colors
-        ColorMenu.Add(c[2], ChooseColor, "Radio")
+    for c in LookColors
+        ColorMenu.Add(c.name, ChooseColor, "Radio")
     for s in Sizes
         SizeMenu.Add(s[2], ChooseSize, "Radio")
     for c in Corners
@@ -108,10 +106,8 @@ BuildTray() {
     A_TrayMenu.Add("Cor", ColorMenu)
     A_TrayMenu.Add("Tamanho", SizeMenu)
     A_TrayMenu.Add("Posição", CornerMenu)
-    if SmoothEdge
-        A_TrayMenu.Add("Borda lisa", ToggleOutline)
     A_TrayMenu.Add()
-    A_TrayMenu.Add("Diagnóstico", ToggleDiagnostics)
+    A_TrayMenu.Add("Medidores de som", ToggleDiagnostics)
     A_TrayMenu.Add("Sair", (*) => ExitApp())
     A_TrayMenu.Default := "Mostrar o holograma"
     RefreshTray()
@@ -124,11 +120,10 @@ RefreshTray() {
         A_TrayMenu.Uncheck("Mostrar o holograma")
     MarkOnly(A_TrayMenu, [["auto", "Automático"], States*], Mode)
     MarkOnly(CapsuleMenu, Capsules, Capsule)
-    MarkOnly(ColorMenu, Colors, Color)
+    for c in LookColors
+        ColorMenu.%c.key = Look.hologram ? "Check" : "Uncheck"%(c.name)
     MarkOnly(SizeMenu, Sizes, Size)
     MarkOnly(CornerMenu, Corners, Corner)
-    if SmoothEdge
-        A_TrayMenu.%Smooth ? "Check" : "Uncheck"%("Borda lisa")
 }
 
 MarkOnly(target, items, key) {
@@ -145,27 +140,39 @@ ChooseCapsule(name, *) {
     Place()
 }
 
+; The windows go along, unless they have a colour of their own.
 ChooseColor(name, *) {
-    global Color := SaveChoice("Cor", Colors, name)
-    RefreshTray()
-    SendColor()
+    for c in LookColors
+        if c.name = name
+            chosen := {hologram: c.key, window: Look.apart ? Look.window : c.key, ground: Look.ground, apart: Look.apart}
+    try UseLook(chosen)
+    catch as err
+        Log("Escolha não gravada: " err.Message)
+    SettingsTakeLook()   ; the same choice, if that window is open
 }
 
-; The page repaints at once, hidden or not; the window does not change.
-SendColor() {
+; Saves the colours and puts them to use. The windows read them when they open.
+UseLook(chosen) {
+    global Look := chosen
+    RefreshTray(), ShowTrayIcon(), SendColor()
+    SaveLook(chosen)
+}
+
+ShowTrayIcon() {
+    if icon := LookIcon(Look.hologram, SysGet(49))   ; SM_CXSMICON
+        TraySetIcon("HICON:*" icon)
+}
+
+; The page repaints at once, hidden or not; the window does not change. key: just to try it, without saving.
+SendColor(key := Look.hologram) {
     if Ready
-        ComCall(32, View, "wstr", '{"color":"' Color '"}')   ; PostWebMessageAsJson
+        ComCall(32, View, "wstr", '{"color":' HologramColor(key) "}")   ; PostWebMessageAsJson
 }
 
 ChooseSize(name, *) {
     global Size := SaveChoice("Tamanho", Sizes, name)
     RefreshTray()
     Place()
-}
-
-ToggleOutline(*) {
-    SaveChoice("Borda", Outlines, Smooth ? "Borda recortada" : "Borda lisa")
-    SetOutline(!Smooth, "escolhida na bandeja")
 }
 
 ChooseCorner(name, *) {
@@ -198,8 +205,8 @@ SaveChoice(name, items, label) {
 
 ToggleVisible(*) {
     if Broken
-        return MsgBox("O holograma parou. Para voltar com ele, clique em Sair e abra o programa de novo.", ProductName, "Icon!")
-    global Visible := !Visible
+        return AskPerson("O holograma parou", "Para voltar com ele, clique em Sair e abra o programa de novo.", [["Fechar", ""]], {trouble: true})
+    global Visible := !Visible, ShownForWork := false
     RefreshTray()
     if !Ready
         return
@@ -224,9 +231,60 @@ SendState(level := 0) {
     static lastSent := ""
     if !Ready
         return
-    message := '{"state":"' CurrentState '","level":' Format("{:.2f}", level) (Mode = "auto" ? "" : ',"simulate":true') "}"
+    message := Working ? '{"state":"loading","simulate":true}'
+        : '{"state":"' CurrentState '","level":' Format("{:.2f}", level) (Mode = "auto" ? "" : ',"simulate":true') "}"
+    if WorkText != ""
+        message := SubStr(message, 1, -1) ',"text":"' WorkText '"}'
     if message != lastSent
         ComCall(32, View, "wstr", lastSent := message)   ; PostWebMessageAsJson
+}
+
+; ============================== CARREGANDO ==============================
+; Do Win+Alt+C até a Central abrir (com a voz automática, até a chamada ligar), falhar ou ser cancelada. O auxiliar
+; conta por onde anda (CentralTellHologram, no auxiliar.ahk); se ele morrer, o WatchHelper encerra.
+
+OnMessage(0x8011, HelperTold)
+HelperTold(what, phrase, *) {
+    if HelperHandle
+        SetTimer(ShowWork.Bind(what, phrase), -1)
+}
+
+ShowWork(what, phrase) {
+    static working := ""   ; the last step, to go back to after a question
+    if !HelperHandle   ; it ended meanwhile
+        return
+    switch what {
+        case 1: StartWork(working := StepPhrases.Has(phrase) ? StepPhrases[phrase] : working)
+        case 2: SetWorking(false, WaitingPhrase)   ; a question on the screen: nothing is loading
+        case 3: EndWork(true)
+        case 4: EndWork(false)
+    }
+}
+
+StartWork(text := "") {
+    global ShownForWork
+    if !Visible && !Broken
+        ToggleVisible(), ShownForWork := true
+    SetWorking(true, text)
+}
+
+EndWork(opened) {
+    global ShownForWork
+    SetWorking(false)
+    if ShownForWork && !opened && Visible && !Broken
+        ToggleVisible()
+    ShownForWork := false
+}
+
+SetWorking(on, text := "") {
+    global Working := on, WorkText := text
+    SetTimer(StopWorking, on ? -WorkMaxMs : 0)
+    SendState()
+}
+
+StopWorking() {
+    Log("Carregando há tempo demais, a animação parou")
+    SetWorking(false)
 }
 
 ; ============================== CONVERSA ==============================
@@ -267,13 +325,15 @@ ToggleDiagnostics(*) {
     if Diag {
         SetTimer(ShowDiagnostics, 0)
         Diag.Destroy(), Diag := 0
-        return A_TrayMenu.Uncheck("Diagnóstico")
+        return A_TrayMenu.Uncheck("Medidores de som")
     }
-    Diag := Gui("+AlwaysOnTop", "Holograma: diagnóstico")
+    Diag := AppWindow("Holograma: diagnóstico", {topmost: true})
+    Diag.Heading("Medidores de som", 660)
     Diag.SetFont("s10", "Consolas")
-    DiagText := Diag.AddText("w660 r19")
-    Diag.OnEvent("Close", ToggleDiagnostics)
-    A_TrayMenu.Check("Diagnóstico")
+    DiagText := Diag.AddText("xm y+16 w660 r19")
+    Diag.Button("xm y+16", "Fechar", ToggleDiagnostics, true).Opt("+Default")
+    Diag.OnEvent("Close", ToggleDiagnostics), Diag.OnEvent("Escape", ToggleDiagnostics)
+    A_TrayMenu.Check("Medidores de som")
     ShowDiagnostics()
     Diag.Show()
     SetTimer(ShowDiagnostics, 150)
@@ -389,11 +449,7 @@ CutWindow(w, h) {
     if Smooth
         return WinSetRegion(, Win)
     p := EdgePad
-    if Capsule = "pod" {
-        c := Round(18 * w / 88), r := p + w, b := p + h
-        WinSetRegion(p + c "-" p " " r - c "-" p " " r "-" p + c " " r "-" b - c " " r - c "-" b " " p + c "-" b " " p "-" b - c " " p "-" p + c, Win)
-    } else
-        WinSetRegion(p "-" p " W" w + 1 " H" h + 1 (Capsule = "pill" ? " R" h "-" h : " E"), Win)
+    WinSetRegion(p "-" p " W" w + 1 " H" h + 1 (Capsule = "pill" ? " R" h "-" h : " E"), Win)
 }
 
 ; Smooth: every pixel of the window counts with its own transparency. Three layers have to be empty for that: the
@@ -441,6 +497,8 @@ CheckOutline() {
     static failures := 0
     if !Smooth || !Visible || !Ready || OutlineSeen
         return
+    if Working   ; the look below lets captures see the capsule for an instant, and the helper may be reading the screen
+        return SetTimer(CheckOutline, -3000)
     if VerCompare(A_OSVersion, "10.0.19041") < 0
         return EdgeNote := "sem conferência neste Windows"
     before := 0, DllCall("GetWindowDisplayAffinity", "ptr", Win.Hwnd, "uint*", &before)
@@ -660,7 +718,7 @@ Fail(text) {
     if Win
         Win.Hide()
     RefreshTray()
-    MsgBox("O holograma não vai aparecer. O resto do programa continua funcionando.`n`n" text "`n`nDetalhes em:`n" LogFile, ProductName, "Iconx")
+    TellTrouble("O holograma não vai aparecer", "O resto do programa continua funcionando.`n`n" text "`n`nDetalhes em:`n" LogFile)
     Exit()
 }
 
@@ -669,7 +727,7 @@ Stop(text) {
     Log("ERRO: " StrReplace(text, "`n", " "))
     if Win
         Win.Hide()
-    MsgBox(text "`n`nDetalhes em:`n" LogFile, ProductName, "Iconx")
+    TellTrouble("O " ProductName " precisa fechar", text "`n`nDetalhes em:`n" LogFile)
     ExitApp(1)
 }
 

@@ -1,7 +1,7 @@
 name: Montar
 
 # Main, branch claude/... ou pull request: monta, testa e deixa os pacotes para baixar na página da execução.
-# Tag v1.2.3: faz o mesmo e publica a Release.
+# Tag v1.2.3: faz o mesmo e publica a Release, com o instalador e o código-fonte do AutoHotkey que vai dentro dele.
 on:
   pull_request:
   push:
@@ -17,15 +17,43 @@ defaults:
 jobs:
   montar:
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 35
     permissions:
       contents: read
     outputs:
       versao: ${{ steps.versao.outputs.versao }}
       nome: ${{ steps.produto.outputs.nome }}
+      exe: ${{ steps.produto.outputs.exe }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+
+      # A primeira versão e as publicadas antes desta, para testar a atualização por cima delas
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: f13974b36ce37d4239f39e9c2b2b1459d66cefbb
+          path: _antes/0.0.1
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: c7107e4540ddfaf57036b0eb1c65390b60319cd8
+          path: _antes/0.1.0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ac1e774e503505a1b4ee8c63bfd7b8a278a21ab6
+          path: _antes/0.1.1
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 94133e7765e64440e9adf48bd404ef1fa5f57253
+          path: _antes/0.1.3
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 787c96c54ca12b2a0345eed70e123de93da1651b
+          path: _antes/0.1.4
           persist-credentials: false
 
       # Compilador oficial de .ahk para .exe, em código-fonte, preso a um commit conferido
@@ -67,17 +95,98 @@ jobs:
           $base = 'https://github.com/AutoHotkey/AutoHotkey/releases/download'
           Baixar "$base/v2.0.35/AutoHotkey_2.0.35.zip" 'd7f5b40cfadcdab20cf3f1534d0a27bc7cc1a269731e4c4dad8525ca018f1e45' _ahk2
           Baixar "$base/v1.1.37.02/AutoHotkey_1.1.37.02.zip" '6f3663f7cdd25063c8c8728f5d9b07813ced8780522fd1f124ba539e2854215f' _ahk1
+          # O código-fonte da mesma versão, que a licença dele pede junto dos .exe. É o arquivo que o GitHub monta da tag
+          # v2.0.35 (commit 9c6890ca8930dd03be537649a3c71400dce5ac9a): se um dia a soma mudar, confira o conteúdo antes de trocar.
+          $fonte = 'https://github.com/AutoHotkey/AutoHotkey/archive/refs/tags/v2.0.35.zip'
+          Invoke-WebRequest $fonte -OutFile _ahk2-fonte.zip
+          $lido = (Get-FileHash _ahk2-fonte.zip -Algorithm SHA256).Hash
+          if ($lido -ne '610e4bd1bc6df4c226db4bf6efd848c5e9faa3f5fdd181934ecc244511cb8451') { throw "SHA-256 diferente em ${fonte}: $lido" }
 
       - name: Montar
         env:
           VERSAO: ${{ steps.versao.outputs.versao }}
+          TIPO: ${{ github.ref_type }}
         run: |
           # O Inno Setup já vem na máquina do GitHub
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           "Inno Setup: $((Get-Item $iscc).VersionInfo.ProductVersion)"
-          python instalador/gerar.py --versao $env:VERSAO --saida saida `
-            --ahk2 _ahk2/AutoHotkey64.exe --ahk1 _ahk1/AutoHotkeyU64.exe --ahk2exe _ahk2exe/Ahk2Exe.ahk --iscc $iscc
+          $ferramentas = '--ahk2', '_ahk2/AutoHotkey64.exe', '--ahk1', '_ahk1/AutoHotkeyU64.exe', '--ahk2exe', '_ahk2exe/Ahk2Exe.ahk', '--iscc', $iscc
+          # A versão publicada precisa da sua seção no CHANGELOG.md; a de um ramo tem número inventado
+          $mudancas = @(if ($env:TIPO -eq 'tag') { '--com-mudancas' })
+          if ($mudancas -and -not (Select-String CHANGELOG.md -Encoding utf8 -Pattern "^## $([regex]::Escape($env:VERSAO)) - ")) {
+            Write-Host "::warning::A $env:VERSAO está sem data no CHANGELOG.md"
+          }
+          python instalador/gerar.py --versao $env:VERSAO --saida saida --ahk-fonte _ahk2-fonte.zip @ferramentas @mudancas
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # Outra mais nova, do mesmo código, para o programa se atualizar de verdade nos testes
+          python instalador/gerar.py --versao 9.9.9 --saida _nova --ahk-fonte _ahk2-fonte.zip @ferramentas
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($v in '0.0.1', '0.1.0', '0.1.1', '0.1.3', '0.1.4') {
+            $extras = $ferramentas
+            if ($v -in '0.1.3', '0.1.4') { $extras += '--ahk-fonte', '_ahk2-fonte.zip' }   # exigido desde a 0.1.2
+            python "_antes/$v/instalador/gerar.py" --versao $v --saida "_antes/$v/saida" @extras
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+
+      - name: Testar a lista de ambientes e que o diagnóstico não leva dados da pessoa
+        env:
+          VERSAO: ${{ steps.versao.outputs.versao }}
+        run: |
+          $pasta = "$env:RUNNER_TEMP\diagnostico"
+          Copy-Item "saida/$env:VERSAO/_montagem/portatil" $pasta -Recurse
+          foreach ($teste in 'lista-de-ambientes', 'diagnostico-sem-dados') {
+            Copy-Item "instalador/teste/$teste.ahk" $pasta
+            $p = Start-Process _ahk2/AutoHotkey64.exe "/ErrorStdOut=UTF-8 `"$pasta\$teste.ahk`"" -PassThru -RedirectStandardOutput "$pasta\$teste.txt"
+            $fim = $p.WaitForExit(30000)
+            Get-Content "$pasta\$teste.txt" -Encoding utf8
+            if (-not $fim -or $p.ExitCode) { throw "O teste $teste falhou" }
+          }
+
+      - name: Testar o aviso de versão nova, com respostas simuladas
+        env:
+          VERSAO: ${{ steps.versao.outputs.versao }}
+        run: |
+          python instalador/teste/aviso-de-versao.py --ahk _ahk2/AutoHotkey64.exe --pasta "saida/$env:VERSAO/_montagem/portatil"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Testar "Atualizar agora" e o que mudou, com respostas e instalador simulados
+        env:
+          VERSAO: ${{ steps.versao.outputs.versao }}
+        run: |
+          python instalador/teste/atualizar-simulado.py --ahk _ahk2/AutoHotkey64.exe --pasta "saida/$env:VERSAO/_montagem/portatil" --falso "$env:SystemRoot\System32\where.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      # Cor em volta das opções, cantos lisos, listas, teclado e leitor de tela. A 0.1.3 tinha o defeito: se passar, o teste não vê nada
+      - name: Testar o desenho da janela Configurar
+        env:
+          VERSAO: ${{ steps.versao.outputs.versao }}
+        run: |
+          function Olhar($montagem, $nome) {
+            $pasta = "$env:RUNNER_TEMP\janelas-$nome"
+            Copy-Item $montagem $pasta -Recurse
+            Copy-Item instalador/teste/comum.ahk, instalador/teste/janelas.ahk $pasta -Force
+            $fotos = (New-Item "_fotos/$nome" -ItemType Directory -Force).FullName
+            $p = Start-Process _ahk2/AutoHotkey64.exe "/ErrorStdOut=UTF-8 `"$pasta\janelas.ahk`" `"$fotos`"" -PassThru -RedirectStandardOutput "$pasta\saida.txt"
+            $null = $p.Handle   # sem isto o ExitCode pode vir vazio
+            $fim = $p.WaitForExit(120000)
+            if (-not $fim) { $p.Kill() }
+            $texto = Get-Content "$pasta\saida.txt" -Raw -Encoding utf8
+            Write-Host "== $nome`n$texto"
+            if (-not $fim) { Write-Host "O teste da $nome não terminou" }
+            @{ codigo = if ($fim) { $p.ExitCode } else { 99 }; texto = $texto }
+          }
+          $antes = Olhar '_antes/0.1.3/saida/0.1.3/_montagem/portatil' '0.1.3'
+          $agora = Olhar "saida/$env:VERSAO/_montagem/portatil" 'esta'
+          if ($agora.codigo -or $agora.texto -notmatch 'ok: leitor de tela') { throw 'O desenho da janela falhou' }
+          if ($antes.texto -notmatch 'FALHOU: [^\n]*em volta de cada opção') { throw 'O teste não acusou o fundo branco da 0.1.3' }
+          if ($antes.texto -notmatch 'FALHOU: [^\n]*marcas de cantos lisos') { Write-Host '::warning::O teste não acusou as marcas serrilhadas da 0.1.3' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: fotos-da-janela
+          path: _fotos
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Testar instalar, atualizar com ele aberto, desinstalar e reinstalar
         env:
@@ -91,7 +200,7 @@ jobs:
           $dados = "$env:LOCALAPPDATA\$env:PASTA"
           $atalho = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\$env:NOME.lnk"
           $chave = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-          $minhas = 'config.ini', 'prompt.txt', 'link.txt', 'holograma.ini'
+          $minhas = 'config.ini', 'prompt.txt', 'regras.txt', 'link.txt', 'holograma.ini'
           function Rodar($exe, $nome) {
             $p = Start-Process $exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$env:RUNNER_TEMP\$nome.log`"" -PassThru
             if (-not $p.WaitForExit(120000)) { throw "$nome não terminou" }
@@ -122,31 +231,29 @@ jobs:
             Start-Sleep 5   # o desinstalador termina a limpeza por uma cópia temporária dele
           }
 
-          # Um Holograma de teste já instalado, com escolhas gravadas
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/O$env:RUNNER_TEMP" instalador/teste/holograma-de-teste.iss
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Rodar "$env:RUNNER_TEMP\holograma-de-teste.exe" teste-antigo
-          New-Item "$env:LOCALAPPDATA\Holograma" -ItemType Directory -Force | Out-Null
-          "[Holograma]`r`nCapsula=pod`r`nCor=green" | Set-Content "$env:LOCALAPPDATA\Holograma\holograma.ini" -Encoding ascii
+          # Escolhas do holograma que ficaram de um uso anterior
+          New-Item $dados -ItemType Directory -Force | Out-Null
+          "[Holograma]`r`nCapsula=porthole`r`nCor=amber" | Set-Content "$dados\holograma.ini" -Encoding ascii
+          $escolhas = (Get-FileHash "$dados\holograma.ini").Hash
 
           Rodar $setup instalar
           Start-Sleep 5
           Conferir (Test-Path "$app\$env:EXE.exe") 'programa instalado para o usuário'
           Conferir (Test-Path "$app\$env:EXE-auxiliar.exe") 'auxiliar instalado'
           Conferir (Test-Path $atalho) 'atalho no Menu Iniciar'
-          Conferir ((Get-Content "$dados\holograma.ini" -Raw) -match 'Capsula=pod') 'escolhas do Holograma de teste copiadas'
-          Conferir (-not (Test-Path "$env:LOCALAPPDATA\Programs\Holograma")) 'Holograma de teste removido'
+          Conferir ((Get-FileHash "$dados\holograma.ini").Hash -eq $escolhas) 'a instalação manteve as escolhas do holograma'
           # Numa conta nova a chave Run e a pasta Startup podem não existir: aí nada inicia por elas
           $pasta = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup"
           $run = if (Test-Path $chave) { Get-ItemProperty $chave | Out-String } else { '' }
           $inicio = if (Test-Path $pasta) { Get-ChildItem $pasta -Filter "*$env:EXE*" }
           Conferir ($run -notmatch $env:EXE -and -not $inicio) 'não inicia com o Windows'
 
-          # Primeira abertura, sem configuração; depois uma configuração inventada
+          # Primeira abertura, sem configuração; depois uma configuração inventada, sem ambiente
           $p = Abrir 'Janela de configuração aberta'
-          Conferir ((Registro) -match 'pod') 'holograma com a cápsula escolhida antes'
-          Set-Content "$dados\config.ini" "Nome = Pessoa de Teste`r`nTratamento = você`r`nEnvironmentId = env_teste123`r`nEnvironmentName = Ambiente de Teste`r`nLigarVoz = 0" -Encoding utf8
+          Conferir ((Registro) -match 'Janela: porthole ') 'holograma com a cápsula escolhida antes'
+          Set-Content "$dados\config.ini" "Nome = Pessoa de Teste`r`nTratamento = você`r`nLigarVoz = 0" -Encoding utf8
           Set-Content "$dados\prompt.txt" 'Instruções de teste, feitas à mão.' -Encoding utf8
+          Set-Content "$dados\regras.txt" "Primeira regra.`r`nSegunda: ação." -Encoding utf8
           Set-Content "$dados\link.txt" 'https://claude.ai/code/session_teste' -Encoding ascii
           $antes = Somas
 
@@ -173,6 +280,77 @@ jobs:
           Desinstalar desinstalar-de-novo
           Conferir ($p.WaitForExit(5000)) 'fechou no fim'
 
+          # Uma versão anterior já configurada, com o código do ambiente e as escolhas do holograma. A nova entra por cima, com ela aberta
+          foreach ($v in '0.0.1', '0.1.0', '0.1.1', '0.1.3', '0.1.4') {
+            Remove-Item $dados -Recurse -Force
+            New-Item $dados -ItemType Directory | Out-Null
+            Rodar (Resolve-Path "_antes/$v/saida/$v/$env:EXE-$v-instalador.exe").Path "instalar-$v"
+            Start-Sleep 5
+            Conferir ((Get-Item "$app\$env:EXE.exe").VersionInfo.FileVersion -match "^$([regex]::Escape($v))") "versão $v instalada"
+            Set-Content "$dados\config.ini" "Nome = Pessoa de Teste`r`nTratamento = você`r`nEnvironmentId = env_teste123`r`nEnvironmentName = Ambiente de Teste`r`nLigarVoz = 0" -Encoding utf8
+            Set-Content "$dados\prompt.txt" 'Instruções de teste, feitas à mão.' -Encoding utf8
+            Set-Content "$dados\regras.txt" "Primeira regra.`r`nSegunda: ação." -Encoding utf8
+            Set-Content "$dados\link.txt" 'https://claude.ai/code/session_teste' -Encoding ascii
+            "[Holograma]`r`nCapsula=porthole`r`nCor=amber" | Set-Content "$dados\holograma.ini" -Encoding ascii
+            $antes = Somas
+            $p = Abrir 'Configuração conferida'
+            Rodar $setup "atualizar-de-$v"
+            Conferir ($p.WaitForExit(5000)) "a versão nova fechou a $v"
+            Conferir ((Somas) -eq $antes) "a configuração, o link e as escolhas da $v ficaram iguais"
+            Conferir ((Get-Item "$app\$env:EXE.exe").VersionInfo.FileVersion -match "^$([regex]::Escape($env:VERSAO))") 'versão nova instalada'
+            $a = Start-Process "$app\$env:EXE-auxiliar.exe" conferir -PassThru
+            Conferir ($a.WaitForExit(30000) -and $a.ExitCode -eq 0) "a versão nova aceita a configuração da $v"
+            $p = Abrir 'Configuração conferida'
+            Conferir ((Registro) -match 'Janela: porthole ') "a cápsula escolhida na $v continua"
+            Desinstalar "desinstalar-depois-da-$v"
+            Conferir ($p.WaitForExit(5000)) 'fechou no fim'
+          }
+
+          # Quem nunca usou nada disso: nenhuma pasta de dados antes de abrir
+          Remove-Item $dados -Recurse -Force
+          Rodar $setup instalar-do-zero
+          $p = Abrir 'Janela de configuração aberta'
+          Desinstalar desinstalar-do-zero
+          Conferir ($p.WaitForExit(5000)) 'instala, abre e sai num computador sem dados anteriores'
+
+      # O programa montado, sem nada trocado dentro dele. Só durante este passo, os endereços do GitHub apontam para esta máquina,
+      # com um certificado de teste
+      - name: Testar a atualização de verdade, do clique até abrir a versão nova
+        env:
+          VERSAO: ${{ steps.versao.outputs.versao }}
+          EXE: ${{ steps.produto.outputs.exe }}
+          PASTA: ${{ steps.produto.outputs.pastadados }}
+        run: |
+          $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
+          $antes = [IO.File]::ReadAllBytes($hosts)
+          $enderecos = 'api.github.com', 'github.com', 'raw.githubusercontent.com', 'release-assets.githubusercontent.com'
+          $rsa = [Security.Cryptography.RSA]::Create(2048)
+          $pedido = [Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=Teste do instalador', $rsa, 'SHA256', [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+          $nomes = [Security.Cryptography.X509Certificates.SubjectAlternativeNameBuilder]::new()
+          $enderecos | ForEach-Object { $nomes.AddDnsName($_) }
+          $pedido.CertificateExtensions.Add($nomes.Build())
+          $cert = $pedido.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset]::Now.AddDays(1))
+          $cert.ExportCertificatePem() | Set-Content "$env:RUNNER_TEMP\teste.pem" -Encoding ascii
+          $rsa.ExportPkcs8PrivateKeyPem() | Set-Content "$env:RUNNER_TEMP\teste.key" -Encoding ascii
+          $confiaveis = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
+          $confiaveis.Open('ReadWrite')
+          $publico = [Security.Cryptography.X509Certificates.X509Certificate2]::new($cert.RawData)
+          try {
+            $confiaveis.Add($publico)
+            Add-Content $hosts "`r`n127.0.0.1 $($enderecos -join ' ')" -Encoding ascii
+            Clear-DnsClientCache
+            python instalador/teste/atualizar-de-verdade.py --ahk _ahk2/AutoHotkey64.exe --cert "$env:RUNNER_TEMP\teste.pem" --chave "$env:RUNNER_TEMP\teste.key" `
+              --exe $env:EXE --dados "$env:LOCALAPPDATA\$env:PASTA" --app "$env:LOCALAPPDATA\Programs\$env:EXE" `
+              --agora "saida/$env:VERSAO/$env:EXE-$env:VERSAO-instalador.exe" --nova "_nova/9.9.9/$env:EXE-9.9.9-instalador.exe" --antiga "_antes/0.1.4/saida/0.1.4/$env:EXE-0.1.4-instalador.exe"
+            $codigo = $LASTEXITCODE
+          } finally {
+            [IO.File]::WriteAllBytes($hosts, $antes)
+            Clear-DnsClientCache
+            $confiaveis.Remove($publico)
+            $confiaveis.Close()
+          }
+          if ($codigo) { throw 'A atualização de verdade falhou' }
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pacotes
@@ -180,6 +358,7 @@ jobs:
             saida/*/*.zip
             saida/*/*-instalador.exe
             saida/*/SHA256SUMS.txt
+            saida/*/MUDANCAS.md
           if-no-files-found: error
           retention-days: 14
 
@@ -205,18 +384,48 @@ jobs:
           TAG: ${{ github.ref_name }}
           VERSAO: ${{ needs.montar.outputs.versao }}
           NOME: ${{ needs.montar.outputs.nome }}
+          EXE: ${{ needs.montar.outputs.exe }}
         run: |
           cd "pacotes/$VERSAO"
           sha256sum --check SHA256SUMS.txt
+          instalador="$EXE-$VERSAO-instalador.exe"
+          fontes=(AutoHotkey-*-codigo-fonte.zip)
+          fonte="${fontes[0]}"
+          if [ "${#fontes[@]}" != 1 ] || [ ! -f "$fonte" ]; then echo "Falta o código-fonte do AutoHotkey"; exit 1; fi
+          if [ ! -s MUDANCAS.md ]; then echo "Falta o que mudou nesta versão"; exit 1; fi
+          soma=$(sha256sum "$instalador" | cut -d ' ' -f 1)
           {
-            echo "Qual baixar:"
-            echo "- **instalador**: o mais simples. Ainda sem assinatura digital, então o Windows pode avisar ou bloquear."
-            echo "- **completo**: extraia e abra o AutoHotkey64.exe. Não instala nada."
-            echo "- **portatil**: para quem já tem o AutoHotkey v2."
+            echo "O $NOME cria no app do Claude a sua **Central**: uma sessão fixa do Claude Code com quem você conversa por voz e que cuida das outras. Ela diz o andamento das sessões, manda recados, abre sessões novas e traz as perguntas uma por vez. As instruções dela mandam pedir o seu \"sim\" antes de publicar, apagar ou arquivar."
             echo
-            echo "Se o Windows bloquear, não desligue a proteção. SHA-256:"
-            echo '```'
-            cat SHA256SUMS.txt
-            echo '```'
+            echo "O atalho **Win+Alt+C** chama a Central, e um holograma no canto da tela mostra se ela está ouvindo, pensando ou falando."
+            echo
+            echo "1. Baixe o **$instalador** e abra."
+            echo "2. Responda às perguntas da janela. Só o seu nome é obrigatório."
+            echo "3. Aperte **Win+Alt+C** e converse."
+            echo
+            echo "Precisa do Windows 10 ou 11 e do app do Claude instalado, com a sua conta. Já tem uma versão anterior? Instale por cima: a sua configuração fica. Da 0.1.5 em diante, o próprio programa se atualiza com um clique."
+            echo
+            echo "## O que mudou"
+            echo
+            cat MUDANCAS.md
+            echo
+            echo "## Sobre o arquivo"
+            echo
+            echo "O programa ainda não tem assinatura digital, então o Windows pode avisar ou bloquear. Se bloquear, não desligue a proteção."
+            echo
+            echo "Para conferir o arquivo, a soma SHA-256 dele é \`$soma\`."
+            echo
+            echo "O **$fonte** é o código-fonte do AutoHotkey que vai dentro do programa, como pede a licença dele. Você não precisa dele para usar o $NOME."
           } > ../notas.md
-          gh release create "$TAG" --verify-tag --title "$NOME $VERSAO" --notes-file ../notas.md ./*
+          # A Release pode já existir, se a tag nasceu na página de versões do GitHub
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$fonte" --clobber       # antes do instalador, que nunca fica na página sem ele
+            gh release upload "$TAG" "$instalador" --clobber
+            gh release edit "$TAG" --title "$NOME $VERSAO" --notes-file ../notas.md
+          else
+            gh release create "$TAG" --verify-tag --title "$NOME $VERSAO" --notes-file ../notas.md "$instalador" "$fonte"
+          fi
+          # Na página, só estes dois arquivos
+          na_pagina=$(gh release view "$TAG" --json assets --jq '.assets[].name' | LC_ALL=C sort)
+          esperado=$(printf '%s\n' "$instalador" "$fonte" | LC_ALL=C sort)
+          if [ "$na_pagina" != "$esperado" ]; then printf 'Arquivos inesperados na página:\n%s\n' "$na_pagina"; exit 1; fi
