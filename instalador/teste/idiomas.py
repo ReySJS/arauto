@@ -139,12 +139,30 @@ def check_installer():
             wrong(f"instalador.iss: texto fixo: {line.strip()}")
 
 
+# What the Central does with links, images and videos is fixed in the base text, whatever the language or persona: each piece, by language
+PREVIEWS = {
+    "pt": ("uma frase do que mudou", "até 3 caminhos de arquivo", "e também imagem, vídeo e link", "vai clicável", "nunca em bloco de código", "\nPrévias:\n",
+           "Faça isso sozinha, sempre, sem perguntar se eu quero ver", "sem abrir o conteúdo", "Abra a imagem só para conferir", "mande só o link"),
+    "en": ("one sentence on what changed", "up to 3 file paths", "and also images, videos and links", "goes clickable", "never in a code block", "\nPreviews:\n",
+           "Do it on your own, always, without asking whether I want to see it", "without opening its content", "Open the image only to check", "send only the link"),
+    "es": ("una frase de qué cambió", "hasta 3 rutas de archivo", "y también imagen, video y enlace", "va clicable", "nunca en un bloque de código", "\nVistas previas:\n",
+           "Hazlo por tu cuenta, siempre, sin preguntar si quiero verla", "sin abrir el contenido", "Abre la imagen solo para comprobar", "envía solo el enlace"),
+}
+PREVIEW_TOOLS = ("SendUserFile", 'display "render"', "read_file", "claude-artifacts", ".gz.part1", ".gz.partN", "MP4 H.264", "4 MB", "4 MiB")
+
+
 def check_models():
     marks = {}
     for language in LANGUAGES:
         path = APP / ("prompt-modelo.txt" if language == "pt" else f"prompt-modelo.{language}.txt")
         text = path.read_text("utf-8")
-        marks[language] = (sorted(re.findall(r"\{[A-Z]+\}", text)), len(re.findall(r"^- |^\d\. ", text, re.M)))
+        if left := set(re.findall(r"\{\w*\}", text)) - {"{NOME}", "{TRATAMENTO}", "{IDIOMA}", "{PERSONA}", "{AMBIENTES}"}:
+            wrong(f"{path.name}: campo que o programa não preenche: {left}")
+        tools = sorted(re.findall(r"\b[a-z]+_[a-z]+\b|SendUserFile|claude-artifacts|\"render\"|\[\"a/[^\]]+\]|\.gz\.part\w+|MP4 H\.264|\d+ Mi?B", text))
+        for piece in PREVIEWS[language] + PREVIEW_TOOLS:
+            if piece not in text:
+                wrong(f"{path.name}: falta o trecho dos links e das prévias: {piece.strip()}")
+        marks[language] = (tools, sorted(re.findall(r"\{[A-Z]+\}", text)), len(re.findall(r"^- |^\d\. ", text, re.M)))
     if len({str(value) for value in marks.values()}) > 1:
         wrong(f"modelos das instruções: marcas e pontos diferentes: {marks}")
 

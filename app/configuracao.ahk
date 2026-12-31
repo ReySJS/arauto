@@ -30,6 +30,8 @@ AnswerIn(language, field, text) {
 
 ; O modelo das instruções em cada idioma. O primeiro é em português e guarda o nome de sempre.
 CentralPromptModel(language) => A_ScriptDir "\prompt-modelo" (language = "pt" ? "" : "." language) ".txt"
+; O das versões 0.1.7 e 0.1.8, só para reconhecer o prompt.txt que elas montaram e a pessoa não mexeu.
+CentralOldPromptModel() => A_ScriptDir "\prompt-modelo-0.1.8.txt"
 
 ; {environmentId, environmentName, prompt}, ou um erro dizendo o que falta preencher. O ambiente tem três formas:
 ; código e nome (abre direto nele), só o nome (escolhe no app) ou nada (o que o app já usa).
@@ -61,8 +63,12 @@ CentralEnvironmentProblem(values) {
     return ""
 }
 
+; As instruções para uma Central nova. O texto montado pela 0.1.8 dá lugar ao de agora, com as mesmas respostas; o prompt.txt fica
+; como está até a pessoa salvar uma mudança.
 CentralReadPrompt() {
-    text := FileExist(CentralPromptFile) ? Trim(FileRead(CentralPromptFile, "UTF-8"), " `t`r`n") : ""
+    text := FileExist(CentralPromptFile) ? Trim(FileRead(CentralPromptFile, "UTF-8"), " `t`r`n") : "", answers := CentralSavedAnswers()
+    if text != "" && CentralPromptIsOld(StrReplace(text, "`r"), answers)
+        return CentralComposePrompt(answers, "pt")
     if text = ""
         throw Trouble("sem_instrucoes")
     if SubStr(text, 1, 1) = "[" || InStr(text, "<PREENCHA")
@@ -88,7 +94,7 @@ CentralWriteRules(text) {
 CentralTidyRules(text) => RTrim(RegExReplace(StrReplace(text, "`r"), "^(?:[ \t]*\n)+"), " `t`n")
 
 ; Instruções da Central com as respostas da janela, no idioma dado. Sem nome, "" (não dá para montar).
-CentralComposePrompt(answers, language) {
+CentralComposePrompt(answers, language, model := "") {
     values := answers.Clone()
     if values.Get("Nome", "") = ""
         return ""
@@ -96,7 +102,7 @@ CentralComposePrompt(answers, language) {
         values["Tratamento"] := values["Nome"]
     if values.Get("EnvironmentName", "") = ""
         values["EnvironmentName"] := TextIn(language, "prompt_mesmo_ambiente")   ; it starts in the one the app already uses
-    text := StrReplace(FileRead(CentralPromptModel(language), "UTF-8"), "`r")
+    text := StrReplace(FileRead(model = "" ? CentralPromptModel(language) : model, "UTF-8"), "`r")
     for pair in CentralPromptKeys
         text := StrReplace(text, pair[2], AnswerIn(language, pair[1], values.Get(pair[1], "")))
     text := Trim(text, " `t`n")
@@ -106,7 +112,7 @@ CentralComposePrompt(answers, language) {
     return text
 }
 
-; O prompt.txt existe e não é o que a janela montaria com estas respostas, em nenhum idioma: foi escrito ou mudado à mão.
+; O prompt.txt existe e não é o que a janela montaria com estas respostas, em nenhum idioma nem na 0.1.8: foi escrito ou mudado à mão.
 CentralPromptIsHandmade(values) {
     if !FileExist(CentralPromptFile)
         return false
@@ -114,8 +120,10 @@ CentralPromptIsHandmade(values) {
     for language in LanguageOrder
         if current == CentralComposePrompt(values, language)
             return false
-    return current != ""
+    return current != "" && !CentralPromptIsOld(current, values)
 }
+
+CentralPromptIsOld(text, answers) => text == CentralComposePrompt(answers, "pt", CentralOldPromptModel())
 
 ; Troca o prompt.txt; um texto feito à mão fica guardado em prompt-anterior.txt.
 CentralWritePrompt(text, keepCopy) {

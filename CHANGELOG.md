@@ -7,6 +7,7 @@ O programa mostra estes pontos em "Sobre…" quando há versão nova, e a págin
 ## 0.1.9
 - O programa agora fala português, inglês e espanhol. A escolha fica no alto do Configurar e na abertura do instalador. Quem já usa continua em português, com tudo como estava.
 - A Central também é criada sozinha com o app do Claude em inglês ou espanhol. Em outro idioma, ou se um botão não aparecer como esperado, o programa para e mostra como fazer à mão.
+- Uma Central nova mostra a imagem ou o vídeo de uma prévia na própria conversa, com o link clicável, em vez de mandar você à outra sessão. Se você escreveu as instruções à mão, elas ficam como estão.
 - A leitura de texto da tela usa qualquer idioma instalado no Windows, e não só o português.
 
 ## 0.1.8 - 2026-12-30
