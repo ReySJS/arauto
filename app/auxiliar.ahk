@@ -24,6 +24,7 @@
 #Include "janela-pergunta.ahk"
 #Include "passos.ahk"
 #Include "atalho.ahk"
+#Include "versao-de-teste.ahk"
 #Include "baixar.ahk"
 
 if A_Args.Length && A_Args[1] = "baixar"
@@ -66,7 +67,7 @@ HelperRun(task, voice) {
             case "conferir":
                 CentralPreflight()
                 CentralLoadConfig()
-                CentralLog("Arquivos e configuração conferidos")
+                CentralLog("Arquivos e configuração conferidos" (TestBuild = "" ? "" : ". Versão de teste da " TestBuild))
                 return 0
             default:
                 throw Trouble("aberto_pelo_programa", ProductName)
@@ -133,7 +134,7 @@ CentralBanner(on, reading := false) {
 
 HelperCopyPrompt() {
     try {
-        CentralPutClipboard(CentralReadPrompt())
+        CentralPutClipboard(TestBuild = "" ? CentralReadPrompt() : TestPrompt())
         return true
     }
     return false

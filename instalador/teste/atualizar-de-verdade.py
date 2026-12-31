@@ -5,6 +5,7 @@ Faz de GitHub neste computador, na porta 443. Antes, quem chama precisa: apontar
 127.0.0.1 e confiar no certificado de teste. O workflow faz isso só durante este passo.
 
   python atualizar-de-verdade.py --ahk AutoHotkey64.exe --cert c.pem --chave c.key --exe Arauto --dados <pasta de dados>
+      [--teste <instalador de teste> --oficial <instalador da versão que ele testa>]
       --app <pasta do programa> --agora <instalador desta versão> --nova <instalador de outra, mais nova> --antiga <instalador da última publicada>
 """
 import argparse, hashlib, http.server, json, os, pathlib, re, ssl, subprocess, sys, threading, time
@@ -28,12 +29,13 @@ def start(program, *args, **more):
     return subprocess.Popen([*before, str(program), *args], **more)
 
 
-def handler(new, version):
-    data = new.read_bytes()
-
+def handler(latest):
+    """latest: {"new": installer, "version": its number}, changed between the cases."""
     class GitHub(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             host = self.headers.get("Host", "")
+            new, version = latest["new"], latest["version"]
+            data = new.read_bytes()
             asked.append(host + self.path)
             if host == "api.github.com" and self.path in (f"/repos{REPO}/releases/latest", f"/repos{REPO}/releases/tags/v{version}"):
                 digest = hashlib.sha256(b"outro" if wrong_sum else data).hexdigest()
@@ -68,12 +70,15 @@ def main():
     for name in ("ahk", "cert", "chave", "dados", "app", "agora", "nova", "antiga"):
         p.add_argument("--" + name, required=True, type=pathlib.Path)
     p.add_argument("--exe", required=True)
+    p.add_argument("--teste", type=pathlib.Path)
+    p.add_argument("--oficial", type=pathlib.Path)
     a = p.parse_args()
-    number = lambda setup: re.search(r"-(\d+\.\d+\.\d+)-instalador", setup.name)[1]
+    number = lambda setup: re.search(r"-(\d+\.\d+\.\d+)(?:-teste-\d+)?-instalador", setup.name)[1]
     now, new, old = number(a.agora), number(a.nova), number(a.antiga)
     program, log = a.app / f"{a.exe}.exe", a.dados / "registro.log"
 
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 443), handler(a.nova, new))
+    latest = {"new": a.nova, "version": new}
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 443), handler(latest))
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(a.cert, a.chave)
     server.socket = context.wrap_socket(server.socket, server_side=True)
@@ -147,6 +152,75 @@ def main():
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{4B6A687D-227C-40AF-8F10-A85E0ACD6A69}_is1") as key:
             return winreg.QueryValueEx(key, "Inno Setup: Language")[0]
 
+    def test_build():
+        """The installer someone tries before the release: over the published version, back to it, and on to the official one."""
+        tested, count = number(a.teste), re.search(r"-teste-(\d+)-", a.teste.name)[1]
+        mark, helper = f"Versão de teste da {tested}", a.app / f"{a.exe}-auxiliar.exe"
+
+        def helper_says():
+            (a.dados / "auxiliar.log").unlink(missing_ok=True)
+            check(start(helper, "conferir").wait(60) == 0, "o auxiliar aceita a configuração")
+            return (a.dados / "auxiliar.log").read_text("utf-8-sig", "replace")
+
+        def opened():
+            check(wait(lambda: "Configuração conferida" in told() and "Desenho aberto" in told(), 60), "abriu, com a configuração aceita")
+
+        print(f"== da {old} para o teste da {tested}, com a {old} como última publicada")
+        latest.update(new=a.antiga, version=old)
+        setup(a.antiga)
+        before = configure()
+        setup(a.teste)
+        check(sums() == before, "configuração, link e regras iguais")
+        asked[:] = []
+        start(program)
+        opened()
+        check(window()[1] == f"{old}.{count}" and mark in told() and "Programa em português" in told(), f"é a {window()[1]}, de teste, em português")
+        check(mark in helper_says(), "o auxiliar também é de teste")
+        check(wait(lambda: f"a última é a {old}" in told(), 60), f"perguntou, e a última é a {old}")
+        window("aviso")
+        time.sleep(3)
+        check(not any("/download/" in x for x in asked) and "Versao" in (a.dados / "atualizacao.ini").read_text("utf-8-sig")
+              and "Avisada" not in (a.dados / "atualizacao.ini").read_text("utf-8-sig"), f"a {old} não foi oferecida")
+        close()
+
+        print(f"== do teste de volta para a {old}")
+        setup(a.antiga)
+        log.unlink(missing_ok=True)
+        start(program)
+        opened()
+        check(window()[1].startswith(f"{old}.0") or window()[1] == old, f"é a {old}")
+        check(sums() == before and "teste da" not in told(), "com a mesma configuração")
+        close()
+
+        print(f"== do teste para a {tested} oficial, pelo aviso")
+        latest.update(new=a.oficial, version=tested)
+        setup(a.teste)
+        before, asked[:] = configure(), []
+        start(program)
+        check(wait(lambda: f"a última é a {tested}" in told(), 60), f"perguntou, e a última é a {tested}")
+        time.sleep(3)
+        pid = window("aviso")[0]
+        check(mark in window("sobre")[1], "o aviso foi clicado, e a janela Sobre diz que é teste")
+        check(window("atualizar")[0] == pid, "o botão de atualizar foi clicado")
+        check(wait(lambda: f"Atualização: pronta, {tested}" in told(), 180), "atualizou e abriu de novo")
+        again, version = window()
+        check(again and again != pid and version in (tested, f"{tested}.0") and sums() == before, f"é a {tested} oficial, com a mesma configuração")
+        check("teste da" not in helper_says(), "e o auxiliar é o oficial")
+        close()
+        # Only a newer one makes the notice that opens About
+        latest.update(new=a.nova, version=new)
+        (a.dados / "atualizacao.ini").unlink(missing_ok=True)
+        log.unlink(missing_ok=True)
+        asked[:] = []
+        start(program)
+        check(wait(lambda: f"a última é a {new}" in told(), 60), f"perguntou, e a última é a {new}")
+        time.sleep(3)
+        window("aviso")
+        about = window("sobre")[1]
+        check(f"Versão {tested}|" in about + "|" and "teste" not in about, f"a janela Sobre diz só {tested}")
+        check(mark not in told(), "e o registro também")
+        close()
+
     print(f"== da {now} para a {new}, pelo aviso, com o programa em inglês")
     close()
     setup(a.agora, "/LANG=es")
@@ -217,7 +291,10 @@ def main():
     code = start(setup_file.resolve(), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/REABRIR=1").wait(180)
     check(code == 0 and wait(lambda: window()[0] not in (0, pid), 60), "instalou e abriu de novo")
     check(window()[1].startswith(now) and sums() == before, f"é a {now}, com a mesma configuração")
+    check("teste da" not in told(), "sem nada da versão de teste ligado")
     close()
+    if a.teste:
+        test_build()
 
 
 if __name__ == "__main__":

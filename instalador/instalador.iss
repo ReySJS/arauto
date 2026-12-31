@@ -1,4 +1,4 @@
-﻿; Instalador. Chamado pelo gerar.py, que passa AppVersion, AppFiles e o nome do produto.ini (Nome, Exe, Pasta).
+﻿; Instalador. Chamado pelo gerar.py, que passa AppVersion, FileVersion, AppFiles e o nome do produto.ini (Nome, Exe, Pasta).
 ; Inno Setup 6.3 ou mais novo. Arquivo em UTF-8 com BOM.
 #if !Defined(AppVersion) || !Defined(Nome)
   #error Rode pelo gerar.py
@@ -10,7 +10,7 @@ AppId={{4B6A687D-227C-40AF-8F10-A85E0ACD6A69}
 AppName={#Nome}
 AppVersion={#AppVersion}
 AppVerName={#Nome} {#AppVersion}
-VersionInfoVersion={#AppVersion}
+VersionInfoVersion={#FileVersion}
 WizardStyle=modern
 SetupIconFile={#AppFiles}\holograma.ico
 UninstallDisplayIcon={app}\{#Exe}.exe

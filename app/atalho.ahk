@@ -62,7 +62,7 @@ CentralShow(inCall := () => false) {
     global CentralSettings, CentralCreating, CentralCreated
     CentralFinder.Refresh()
     CentralSetStep("passo_config")
-    CentralSettings := CentralLoadConfig()
+    CentralSettings := CentralLoadConfig(), TestPrepare()
     CentralSetStep("passo_procurar")
     ; Uma janela "Central" pode estar mostrando a Central arquivada: aí ela não serve.
     if hwnd := CentralFind() {
@@ -290,7 +290,7 @@ CentralCreate() {
         throw Trouble("app_nao_abriu")
     CentralFocus(hwnd)
     ; Sem o código nada garante que o link trocou de tela: com o menu da sessão no topo, ainda é a sessão de antes.
-    Draft() => (byCode || !CentralFinder.SessionMenu(hwnd)) && CentralFinder.Voice(hwnd)
+    Draft() => !TestOnTheReal(hwnd) && (byCode || !CentralFinder.SessionMenu(hwnd)) && CentralFinder.Voice(hwnd)
     if !voice := CentralWaitFor(Draft, byCode ? CentralDraftTimeout : CentralDraftFirstWait) {
         ; Reserva: Ctrl+N, o atalho de sessão nova que a documentação do app dá para o Windows
         ; (https://code.claude.com/docs/en/desktop.md, "Keyboard shortcuts"). A-CONFIRMAR-NO-APP.
@@ -307,7 +307,7 @@ CentralCreate() {
     name := CentralSettings.environmentName
     Proven := byCode ? CentralPrepareByCode(hwnd, voice, name) : name != "" ? CentralPrepareByName(hwnd, voice, name) : CentralPrepareAsIs(hwnd, voice)
 
-    CentralSetStep("passo_colar")
+    CentralSetStep("passo_colar"), TestLeaveTheReal(hwnd)
     CentralPutClipboard(prompt)
     Send("^a^v")
     byKey := false
@@ -328,6 +328,7 @@ CentralCreate() {
     if !button && !byKey
         throw Trouble("enviar_sumiu")
     CentralFinder.NoteNames(hwnd, "texto_no_campo")
+    TestLeaveTheReal(hwnd)
     ; Daqui em diante pode haver uma sessão criada, mesmo que algo falhe.
     try FileAppend(A_Now, CentralPendingFile)
     CentralSessionSent := true
@@ -602,6 +603,7 @@ CentralRunInCloud(hwnd, voice, place) {
 
 CentralRenameSession(hwnd) {
     loop 3 {
+        TestLeaveTheReal(hwnd)
         if !item := CentralOpenSessionMenu(hwnd, CentralApp.rename)
             continue
         item.list.Choose(item.target, CentralApp.rename, () => !item.list.Strong())
@@ -621,6 +623,7 @@ CentralRenameSession(hwnd) {
             Send("{Esc}")
             throw Trouble("nao_escrevi_nome")
         }
+        TestLeaveTheReal(hwnd)
         Send("{Text}" CentralTitle)
         Send("{Enter}")
         if CentralWaitFor(() => CentralIsTitle(WinGetTitle(hwnd)), CentralRenameTimeout)

@@ -19,7 +19,7 @@ ShowAbout(*) {
     AboutWindow := AppWindow(T("sobre_janela", ProductName)), AboutWindow.MarginX := 20, AboutWindow.MarginY := 18, wide := 534
     AboutWindow.Heading(T("sobre_titulo", ProductName), wide)
     AboutFields["PainelVersao"] := AboutWindow.Panel(20, 58, wide, 0)
-    AboutFields["Versao"] := AboutWindow.Title("x34 y66 w506", UpdateInstalled = "" ? T("versao_fonte") : T("versao", UpdateInstalled), "soft")
+    AboutFields["Versao"] := AboutWindow.Title("x34 y66 w506", UpdateInstalled = "" ? T("versao_fonte") : TestBuild != "" ? T("versao_teste", TestBuild) : T("versao", UpdateInstalled), "soft")
     AboutFields["Situacao"] := AboutWindow.Label("x34 y87 w506", "", "soft")
     AboutFields["Andamento"] := AboutWindow.Bar(34, 109, 506, 6), AboutWindow.Raise(AboutFields["Andamento"])
     AboutFields["TituloMudancas"] := AboutWindow.Label("x34 y119 w506", T("o_que_mudou"), "soft")

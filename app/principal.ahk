@@ -26,7 +26,7 @@ global StartKey := "HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
 #Include "atualizar.ahk"
 
 Hotkey("#!c", OpenCentral)
-Log("Atalho Win+Alt+C ligado. Programa em " TextIn("pt", "lingua_" CurrentLanguage()))
+Log("Atalho Win+Alt+C ligado. Programa em " TextIn("pt", "lingua_" CurrentLanguage()) (TestBuild = "" ? "" : ". Versão de teste da " TestBuild))
 OnMessage(0x404, NotifyClicked)
 UpdateResume(), UpdateStart()
 if problem := CentralConfigProblem() {

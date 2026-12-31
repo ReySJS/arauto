@@ -494,3 +494,9 @@ nao_criei = I didn't create the Central
 parei = I stopped before finishing
 criando = Creating your Central. Don't touch the mouse or keyboard until the notice.
 inesperado_texto = Something unexpected happened.\n\nTo send it to someone who can help, right-click the {1} icon, choose About… and then Copy diagnostics.
+
+; Only in the test version (versao-de-teste.ahk)
+versao_teste = Test version of {1}
+teste_sem_idioma = This test version needs to know which language the Claude app is in, and I couldn't tell. Leave the app open and in view, in Portuguese, English or Spanish, and try again. I didn't open or create anything.
+teste_na_de_verdade = Your real Central is on the screen, and the test version doesn't touch it. I stopped here.
+teste_instrucoes = This is only a test session. Just reply that you are ready, in one short sentence. Do not list, open, archive or rename sessions, do not send messages to any other session and do not use tools.

@@ -13,6 +13,9 @@ Sem opções extras sai só o zip portátil (.ahk, precisa do AutoHotkey v2 inst
   --iscc                 também o instalador; precisa do --ahk-fonte
   --com-mudancas         falha se o CHANGELOG.md não tiver a seção desta versão (o workflow exige numa tag);
                          tendo, o que mudou em cada versão sai em mudancas/<versão>.md, para a página dela
+  --teste N              instalador de teste, para experimentar antes de publicar: só ele sai, e nunca é publicado. Os .exe levam o
+                         número anterior com N no fim (0.1.8.900 é teste da 0.1.9), e é por ele que o programa sabe que é teste;
+                         N de 900 a 65535. Ver app/versao-de-teste.ahk
   --ahk-fonte            o zip oficial do código-fonte da mesma versão do AutoHotkey, para publicar junto dos .exe
 Os arquivos do repositório não são alterados, fora o --textos. Fora do Windows, os .exe rodam pelo Wine (variável WINE64).
 """
@@ -25,8 +28,8 @@ AHK_SOURCE = "https://github.com/AutoHotkey/AutoHotkey/tree/v"
 AHK_SOURCE_ZIP = "AutoHotkey-{}-codigo-fonte.zip"
 SCRIPTS = ["principal.ahk", "auxiliar.ahk", "produto.ahk", "configuracao.ahk", "janela-configuracao.ahk", "janela-sobre.ahk", "diagnostico.ahk",
            "holograma.ahk", "barra.ahk", "medidor.ahk", "atalho.ahk", "botoes.ahk", "acessibilidade.ahk", "lista.ahk", "janela-pergunta.ahk", "janela-visual.ahk", "janela-menu.ahk", "cores.ahk", "passos.ahk", "atualizacao.ahk",
-           "atualizar.ahk", "baixar.ahk", "idioma.ahk", "nomes-do-app.ahk"]
-DATA = ["holograma.html", "holograma.ico", "WebView2Loader.dll", "WebView2Loader-LICENCA.txt", "prompt-modelo.txt",
+           "atualizar.ahk", "baixar.ahk", "idioma.ahk", "nomes-do-app.ahk", "versao-de-teste.ahk"]
+DATA = ["holograma.html", "holograma.ico", "WebView2Loader.dll", "WebView2Loader-LICENCA.txt", "prompt-modelo.txt", "prompt-modelo-0.1.8.txt",
         "prompt-modelo.en.txt", "prompt-modelo.es.txt", "idiomas/pt.txt", "idiomas/en.txt", "idiomas/es.txt", "ocr.ps1", "imagens/voz.png", "imagens/menu.png", "imagens/barra.png"]
 
 
@@ -115,11 +118,11 @@ def native(path):
     return path if os.name == "nt" else "Z:" + path.replace("/", "\\")
 
 
-def file_version(exe):
+def file_version(exe, parts=3):
     data = pathlib.Path(exe).read_bytes()
     at = data.find(b"\xbd\x04\xef\xfe")     # VS_FIXEDFILEINFO
     high, low = (int.from_bytes(data[at + i:at + i + 4], "little") for i in (8, 12))
-    return f"{high >> 16}.{high & 0xFFFF}.{low >> 16}"
+    return ".".join(str(n) for n in (high >> 16, high & 0xFFFF, low >> 16, low & 0xFFFF)[:parts])
 
 
 # Of each language of the program: the readme, the third-party notices and what gerar.py itself writes in them
@@ -178,6 +181,7 @@ def main():
     p.add_argument("--conferir", action="store_true")
     p.add_argument("--com-mudancas", action="store_true")
     p.add_argument("--mudancas", type=pathlib.Path)
+    p.add_argument("--teste", type=int)
     p.add_argument("--saida", type=pathlib.Path, default=ROOT / "saida")
     p.add_argument("--produto", type=pathlib.Path, default=ROOT / "produto.ini", help="outro arquivo de definição, para testar um nome")
     for tool in ("ahk2", "ahk1", "ahk2exe", "iscc", "ahk-fonte"):
@@ -209,6 +213,12 @@ def main():
     for tool in (a.ahk2, a.ahk1, a.ahk2exe, a.iscc, a.ahk_fonte):
         if tool and not tool.is_file():
             sys.exit(f"Não achei {tool}")
+    label, marked = a.versao, f"{a.versao}.0"
+    if a.teste is not None:
+        *start, last = map(int, a.versao.split("."))
+        if not 900 <= a.teste <= 65535 or not last or not a.iscc:
+            sys.exit("O --teste vai de 900 a 65535, precisa do --iscc e de uma versão que não termine em .0")
+        label, marked = f"{a.versao}-teste-{a.teste}", ".".join(map(str, (*start, last - 1, a.teste)))
     missing = [f for f in SCRIPTS + DATA if not (APP / f).is_file()]
     if missing:
         sys.exit("Faltam em app: " + ", ".join(missing))
@@ -217,7 +227,7 @@ def main():
     if a.com_mudancas and not points:
         sys.exit(f"CHANGELOG.md: falta a seção ## {a.versao}")
 
-    out = a.saida.resolve() / a.versao
+    out = a.saida.resolve() / label
     shutil.rmtree(out, ignore_errors=True)
     work = out / "_montagem"
     work.mkdir(parents=True)
@@ -255,23 +265,27 @@ def main():
         app = folder("app")
         stage = folder("compilar", SCRIPTS)
         for script, exe, title in (("principal", f"{EXE}.exe", NAME), ("auxiliar", f"{EXE}-auxiliar.exe", f"{NAME} (auxiliar do atalho)")):
-            stage_script(APP / f"{script}.ahk", stage / f"{script}.ahk", title, exe, a.versao)
+            stage_script(APP / f"{script}.ahk", stage / f"{script}.ahk", title, exe, marked)
             # Ahk2Exe only accepts a base with one of AutoHotkey's own file names; otherwise it waits on a dialog.
             r = run([a.ahk1, "/ErrorStdOut", native(a.ahk2exe), "/in", native(stage / f"{script}.ahk"), "/out", native(app / exe),
                      "/base", native(full / "AutoHotkey64.exe"), "/compress", "0", "/silent", "verbose"], timeout=180)
             if r.returncode or not (app / exe).is_file():
                 sys.exit(f"O Ahk2Exe falhou em {script} (código {r.returncode})")
-            if file_version(app / exe) != a.versao:
-                sys.exit(f"Versão gravada em {exe}: {file_version(app / exe)}")
+            if file_version(app / exe, 4) != marked:
+                sys.exit(f"Versão gravada em {exe}: {file_version(app / exe, 4)}")
         papers(app, a.versao, ahk_version, "app")
         if a.iscc:
-            r = run([a.iscc, "/Qp", f"/DAppVersion={a.versao}", f"/DAppFiles={native(app)}", f"/DNome={NAME}", f"/DExe={EXE}", f"/DPasta={FOLDER}",
+            r = run([a.iscc, "/Qp", f"/DAppVersion={label}", f"/DFileVersion={marked}", f"/DAppFiles={native(app)}", f"/DNome={NAME}", f"/DExe={EXE}", f"/DPasta={FOLDER}",
                      f"/O{native(out)}", native(HERE / "instalador.iss")])
-            made.append(f"{EXE}-{a.versao}-instalador.exe")
+            made.append(f"{EXE}-{label}-instalador.exe")
             if r.returncode or not (out / made[-1]).is_file():
                 sys.exit("O Inno Setup falhou")
 
-    if points:
+    if a.teste is not None:   # only the installer
+        for name in made[:-1]:
+            (out / name).unlink()
+        made = made[-1:]
+    elif points:
         write_changes(out / "mudancas")
     lines = [f"{hashlib.sha256((out / f).read_bytes()).hexdigest()}  {f}\n" for f in made]
     (out / "SHA256SUMS.txt").write_text("".join(lines), "ascii", newline="\n")

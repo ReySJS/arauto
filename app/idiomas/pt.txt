@@ -510,3 +510,9 @@ nao_criei = Não criei a Central
 parei = Parei antes de terminar
 criando = Criando a sua Central. Não mexa no mouse nem no teclado até o aviso.
 inesperado_texto = Algo inesperado aconteceu.\n\nPara mandar a quem puder ajudar, clique com o botão direito no ícone do {1}, escolha Sobre… e depois Copiar diagnóstico.
+
+; Só na versão de teste (versao-de-teste.ahk)
+versao_teste = Versão de teste da {1}
+teste_sem_idioma = Esta versão de teste precisa saber em que idioma está o app do Claude, e não consegui. Deixe o app aberto e à vista, em português, inglês ou espanhol, e tente de novo. Não abri nem criei nada.
+teste_na_de_verdade = A sua Central de verdade está na tela, e a versão de teste não mexe nela. Parei aqui.
+teste_instrucoes = Esta é só uma sessão de teste. Responda apenas que está pronta, em uma frase curta. Não liste, não abra, não arquive e não renomeie sessões, não mande mensagem a nenhuma outra e não use ferramentas.

@@ -11,9 +11,15 @@ global DiagnosticFile := ProductData "\ultimo-passo.ini"            ; gravado pe
 ; Nomes de botões do app em cada momento (menu aberto, durante a chamada...), para completar a tabela do nomes-do-app.ahk
 global CentralNamesFile := ProductData "\nomes-da-interface.txt"
 
+; A versão em teste, ou "" na publicada. Só o número gravado no próprio .exe diz isso: 0.1.8.900 em diante é teste da 0.1.9, e na
+; publicada o último é 0. O que muda no atalho está no versao-de-teste.ahk.
+global TestBuild := A_IsCompiled ? TestedVersion(FileGetVersion(A_ScriptFullPath)) : ""
+
+TestedVersion(fileVersion) => RegExMatch(fileVersion, "^(\d+\.\d+\.)(\d+)\.(\d+)\z", &m) && m[3] >= 900 ? m[1] (m[2] + 1) : ""
+
 DiagnosticText() {
     last := ReadPairs(DiagnosticFile), none := T("nenhum"), result := last.Get("Resultado", "")
-    text := ProductName " " ProductVersion() "`n"
+    text := ProductName " " ProductVersion() (TestBuild = "" ? "" : " (" T("versao_teste", TestBuild) ", " FileGetVersion(A_ScriptFullPath) ")") "`n"
         . T("diag_windows", A_OSVersion, DiagnosticLanguage(), Round(A_ScreenDPI / 96 * 100)) "`n"
         . (CurrentLanguage() = "pt" ? "" : T("diag_programa", T("lingua_" CurrentLanguage())) "`n")
         . DiagnosticClaude() "`n`n"
@@ -52,9 +58,10 @@ CopyDiagnostic(*) {
     return ClipWait(2)
 }
 
+; Só os três primeiros números; o quarto é da versão de teste.
 ProductVersion() {
     try if A_IsCompiled
-        return RegExReplace(FileGetVersion(A_ScriptFullPath), "^(\d+\.\d+\.\d+)\.0$", "$1")
+        return RegExReplace(FileGetVersion(A_ScriptFullPath), "^(\d+\.\d+\.\d+)\.\d+$", "$1")
     return T("diag_codigo_fonte")
 }
 
