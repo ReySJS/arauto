@@ -294,7 +294,7 @@ CentralCreate() {
     if !voice := CentralWaitFor(Draft, byCode ? CentralDraftTimeout : CentralDraftFirstWait) {
         ; Reserva: Ctrl+N, o atalho de sessão nova que a documentação do app dá para o Windows
         ; (https://code.claude.com/docs/en/desktop.md, "Keyboard shortcuts"). A-CONFIRMAR-NO-APP.
-        ; O nome do botão de sessão nova ainda não é conhecido, então ele não é procurado.
+        ; O botão de sessão nova não é procurado: o link e o atalho bastam.
         if !byCode && WinActive(hwnd) {
             CentralNote("nota_ctrl_n")
             Send("^n")
@@ -596,7 +596,7 @@ CentralRunInCloud(hwnd, voice, place) {
     Changed() => (now := CentralFinder.Place(hwnd, voice, "")) && CentralFromZero(now) && !(now.sign == place.sign)
     if !list.Choose(items[1], CentralApp.cloud, () => !list.Strong() && (marked = "" || Changed())) {
         list.Close()
-        throw Trouble("fora_da_nuvem", AppSays("cloud"), AppSays("runIn"))
+        throw Trouble("fora_da_nuvem", AppSays("cloud"), AppSays("runIn"), AppSays("newSession"))
     }
     return marked != ""
 }
@@ -733,7 +733,7 @@ CentralByHand() => CentralCreating && !CentralSessionSent
 CentralFailureText(e) {
     text := e.Message
     if CentralCreating
-        text := T(CentralByHand() ? "a_mao_antes" : CentralSessionSeen ? "a_mao_depois" : "a_mao_talvez", text, AppSays("rename"), CentralTitle)
+        text := T(CentralByHand() ? "a_mao_antes" : CentralSessionSeen ? "a_mao_depois" : "a_mao_talvez", text, AppSays("rename"), CentralTitle, AppSays("newSession"))
     if CentralFinder.foreign
         text .= "`n`n" T("app_outro_idioma")
     if CentralFinder.noOcr

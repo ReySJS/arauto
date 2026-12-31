@@ -479,7 +479,7 @@ ambiente_repetido = Há mais de um ambiente chamado "{1}" no app. Mude o nome de
 item_repetido = Há mais de um item chamado "{1}" na lista do app. Mude o nome do ambiente, ou use o código em Configurar.
 sem_ambiente = Não achei o ambiente "{1}" no app. Confira o nome em Configurar.
 zero_nao_achei = Não achei a opção {1} no app, que deixa a sessão sem repositório.
-fora_da_nuvem = Este rascunho está fora da nuvem, e não consegui trocar para {1}. No app, abra uma sessão nova, escolha {1} em {2} e tente de novo.
+fora_da_nuvem = Este rascunho está fora da nuvem, e não consegui trocar para {1}. No app, clique em {3}, escolha {1} em {2} e tente de novo.
 nao_escrevi_nome = Não consegui escrever o nome da sessão.
 nao_mudei_nome = Não consegui mudar o nome da sessão.
 link_nao_guardei = Não consegui guardar o link dela; se um dia o programa não a achar, abra-a no app antes de apertar Win+Alt+C.
@@ -490,7 +490,7 @@ sem_transferencia = Não consegui pôr o prompt na área de transferência.
 sem_recorte = Não consegui usar o recorte {1}: {2}
 
 ; Quando a criação para: como terminar à mão
-a_mao_antes = {1}\n\nTente de novo ou crie pelo próprio app do Claude:\n1. Abra uma sessão nova do Claude Code e escolha um ambiente de nuvem, sem repositório.\n2. Clique em "Copiar as instruções" aqui embaixo, cole no campo de mensagem e envie.\n3. Clique nos três pontos ao lado do título, escolha {2} e escreva {3}.\n\nDepois disso, Win+Alt+C sempre abre essa sessão.
+a_mao_antes = {1}\n\nTente de novo ou crie pelo próprio app do Claude:\n1. No Claude Code, clique em {4} e escolha um ambiente de nuvem, sem repositório.\n2. Clique em "Copiar as instruções" aqui embaixo, cole no campo de mensagem e envie.\n3. Clique nos três pontos ao lado do título, escolha {2} e escreva {3}.\n\nDepois disso, Win+Alt+C sempre abre essa sessão.
 a_mao_talvez = {1}\n\nNão sei se a sessão foi criada. Olhe no app do Claude: se o texto ainda estiver no campo de mensagem, ela não foi. Se foi, clique nos três pontos ao lado do título dela, escolha {2} e escreva {3}. Depois, use Win+Alt+C de novo.
 a_mao_depois = {1}\n\nA sessão já foi criada: não precisa criar outra. No app do Claude, clique nos três pontos ao lado do título dela, escolha {2} e escreva {3}. Depois, Win+Alt+C sempre abre essa sessão.
 app_outro_idioma = Parece que o app do Claude está em outro idioma. Por enquanto só conheço os botões dele em português, inglês e espanhol.

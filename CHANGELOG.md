@@ -4,7 +4,7 @@ A versão mais nova vem primeiro. Os números seguem o [SemVer](https://semver.o
 
 O programa mostra estes pontos em "Sobre…" quando há versão nova, e a página de cada versão também os traz. Formato: `## 1.2.3 - 2026-12-31` e uma linha `- ponto` para cada mudança; sem a data, a versão não foi publicada.
 
-## 0.1.9
+## 0.1.9 - 2026-12-31
 - O programa agora fala português, inglês e espanhol. A escolha fica no alto do Configurar e na abertura do instalador. Quem já usa continua em português, com tudo como estava.
 - A Central também é criada sozinha com o app do Claude em inglês ou espanhol. Em outro idioma, ou se um botão não aparecer como esperado, o programa para e mostra como fazer à mão.
 - Quando uma sessão tem algo para você ver, uma Central nova traz o link clicável, diz o que olhar e faz a pergunta, em vez de mandar você à outra sessão. Se você escreveu as instruções à mão, elas ficam como estão.

@@ -465,7 +465,7 @@ ambiente_repetido = There is more than one environment called "{1}" in the app. 
 item_repetido = There is more than one item called "{1}" in the app's list. Rename the environment, or use the code in Settings.
 sem_ambiente = I couldn't find the environment "{1}" in the app. Check the name in Settings.
 zero_nao_achei = I couldn't find the option {1} in the app, which leaves the session without a repository.
-fora_da_nuvem = This draft is outside the cloud, and I couldn't switch it to {1}. In the app, open a new session, choose {1} in {2} and try again.
+fora_da_nuvem = This draft is outside the cloud, and I couldn't switch it to {1}. In the app, click {3}, choose {1} in {2} and try again.
 nao_escrevi_nome = I couldn't type the session's name.
 nao_mudei_nome = I couldn't rename the session.
 link_nao_guardei = I couldn't save its link; if the program ever fails to find it, open it in the app before pressing Win+Alt+C.
@@ -475,7 +475,7 @@ sem_tres_pontos = I couldn't find the three dots next to the session's title.
 sem_transferencia = I couldn't put the prompt on the clipboard.
 sem_recorte = I couldn't use the crop {1}: {2}
 
-a_mao_antes = {1}\n\nTry again or create it in the Claude app itself:\n1. Open a new Claude Code session and choose a cloud environment, with no repository.\n2. Click "Copy the instructions" below, paste them into the message box and send.\n3. Click the three dots next to the title, choose {2} and type {3}.\n\nAfter that, Win+Alt+C always opens that session.
+a_mao_antes = {1}\n\nTry again or create it in the Claude app itself:\n1. In Claude Code, click {4} and choose a cloud environment, with no repository.\n2. Click "Copy the instructions" below, paste them into the message box and send.\n3. Click the three dots next to the title, choose {2} and type {3}.\n\nAfter that, Win+Alt+C always opens that session.
 a_mao_talvez = {1}\n\nI don't know whether the session was created. Look in the Claude app: if the text is still in the message box, it wasn't. If it was, click the three dots next to its title, choose {2} and type {3}. Then use Win+Alt+C again.
 a_mao_depois = {1}\n\nThe session was already created: no need to create another. In the Claude app, click the three dots next to its title, choose {2} and type {3}. After that, Win+Alt+C always opens that session.
 app_outro_idioma = The Claude app seems to be in another language. For now I only know its buttons in Portuguese, English and Spanish.

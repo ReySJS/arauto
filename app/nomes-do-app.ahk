@@ -4,7 +4,7 @@
 ; na tela (DetectApp, chamado pelo acessibilidade.ahk e pelo botoes.ahk) e não tem relação com o idioma do programa.
 ;
 ; Português: conferido no app em uso. Inglês e espanhol: lidos nos arquivos de tradução do instalador oficial do app
-; (20.10192.1), pelo mesmo identificador de cada rótulo em português; ainda não foram usados com o app aberto nesses idiomas.
+; (20.10192.1), pelo mesmo identificador de cada rótulo em português; a criação da Central com eles foi testada no app em 31/12/2026.
 ; Um campo é um texto ou uma lista de alternativas (o espanhol da América Latina e o da Espanha diferem em alguns). Um campo
 ; vazio nunca casa com nada: o programa para e diz como terminar à mão. Nome sem fonte fica vazio, nunca traduzido por palpite.
 ;   voice       botão de voz                dictate   fica logo à esquerda dele
@@ -18,6 +18,7 @@
 ; A lista do primeiro botão tem environments. Lá dentro, vistos no app 20.10192.0.0: automatic, os ambientes de nuvem e
 ; newEnvironment; depois, sob machines, os computadores e as opções de adicionar mais. Um texto errado aqui faz parar ou perguntar.
 ;   settingsOf  o que vem depois do nome no botão de configurações de cada item dessa lista
+;   newSession  o botão de sessão nova; só é citado nos avisos, nunca procurado
 ;   rename, copyLink e pin são itens do menu ⋯ da sessão; archived é o aviso no rodapé de uma sessão arquivada
 ;   known       outros textos de interface que podem aparecer inteiros no diagnóstico; dos demais sai só a forma (CentralListName)
 ;   shape       palavras com que o app descreve um item; no meio de um texto desconhecido só elas aparecem no diagnóstico
@@ -29,7 +30,7 @@ global AppNames := Map(
         zero: "Começar do zero", cloud: "Nuvem", local: "Local", environments: "Ambientes", automatic: "Automático",
         newEnvironment: "Novo ambiente", machines: "Outras máquinas", addSsh: "Adicionar conexão SSH", addComputer: "Adicionar um computador",
         folders: "Pastas", repositories: "Repositórios", openFolder: "Abrir uma pasta", recents: "Recentes", settingsOf: ", configurações",
-        rename: "Mudar o nome", copyLink: "Copiar link", pin: "Fixar", unpin: "Desafixar", archived: "sessão está arquivada",
+        newSession: "Nova sessão", rename: "Mudar o nome", copyLink: "Copiar link", pin: "Fixar", unpin: "Desafixar", archived: "sessão está arquivada",
         add: "Adicionar", model: "Modelo",
         known: ["SSH", "WSL", "Ambiente", "Adicionar ambiente", "Criar ambiente", "Editar ambiente", "Editar ambiente de nuvem", "Gerenciar ambientes",
             "Repositório", "Adicionar repositório", "Selecionar repositório", "Sem repositório", "Nenhum repositório", "Nenhum", "Nenhuma", "Nenhuma pasta", "Este computador",
@@ -45,7 +46,7 @@ global AppNames := Map(
         zero: "Start from scratch", cloud: "Cloud", local: "Local", environments: "Environments", automatic: "Auto",
         newEnvironment: "New environment", machines: "Other machines", addSsh: "Add SSH connection", addComputer: "Add a computer",
         folders: "Folders", repositories: "Repositories", openFolder: "Open a folder", recents: "Recent", settingsOf: ", settings",
-        rename: "Rename", copyLink: "Copy link", pin: "Pin", unpin: "Unpin", archived: "session is archived",
+        newSession: "New session", rename: "Rename", copyLink: "Copy link", pin: "Pin", unpin: "Unpin", archived: "session is archived",
         add: "Add", model: "Model",
         known: ["SSH", "WSL", "No folder", "This computer", "Search folders, repos, environments"],
         shape: "|environment|environments|cloud|local|edit|settings|add|folder|repository|computer|machine|network|access|model|"
@@ -58,7 +59,7 @@ global AppNames := Map(
         zero: "Empezar desde cero", cloud: "Nube", local: "Local", environments: "Entornos", automatic: "Automático",
         newEnvironment: "Nuevo entorno", machines: "Otras máquinas", addSsh: ["Agregar conexión SSH", "Añadir conexión SSH"], addComputer: ["Agregar una computadora", "Añadir un ordenador"],
         folders: "Carpetas", repositories: "Repositorios", openFolder: "Abrir una carpeta", recents: "Recientes", settingsOf: [", configuración", ", ajustes"],
-        rename: ["Cambiar nombre", "Renombrar"], copyLink: "Copiar enlace", pin: "Fijar", unpin: "Desfijar", archived: "sesión está archivada",
+        newSession: "Nueva sesión", rename: ["Cambiar nombre", "Renombrar"], copyLink: "Copiar enlace", pin: "Fijar", unpin: "Desfijar", archived: "sesión está archivada",
         add: ["Agregar", "Añadir"], model: "Modelo",
         known: ["SSH", "WSL", "Sin carpeta", "Esta computadora", "Este ordenador", "Buscar carpetas, repos, entornos", "Carpetas, repositorios, entornos"],
         shape: "|entorno|entornos|nube|local|editar|configurar|configuración|ajustes|agregar|añadir|carpeta|repositorio|computadora|ordenador|máquina|red|acceso|modelo|"

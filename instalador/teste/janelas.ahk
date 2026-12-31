@@ -99,7 +99,7 @@ TextHeight(control, wide) {
 
 ; As perguntas, a faixa, o menu e o que a pílula escreve, no idioma do teste
 CheckEveryText() {
-    asked := [["nao_criei", T("a_mao_antes", T("sem_ocr"), AppSays("rename"), "Central"), [T("tentar_de_novo"), T("copiar_instrucoes"), T("copiar_diagnostico"), T("fechar")], true],
+    asked := [["nao_criei", T("a_mao_antes", T("sem_ocr"), AppSays("rename"), "Central", AppSays("newSession")), [T("tentar_de_novo"), T("copiar_instrucoes"), T("copiar_diagnostico"), T("fechar")], true],
         ["encerrar_titulo", T("encerrar_texto"), [T("encerrar_continuar"), T("agora_nao")], false], ["criar_nova_titulo", T("criar_nova_sumiu", "Central"), [T("criar_central"), T("agora_nao")], false],
         ["antes_de_atualizar", T("antes_de_atualizar_texto", ProductName), [T("salvar_e_atualizar"), T("atualizar_sem_salvar"), T("nao_atualizar")], false],
         ["trocar_instrucoes", T("trocar_instrucoes_texto"), [T("trocar"), T("deixar")], false], ["tudo_pronto", T("tudo_pronto_texto"), [T("abrir_agora"), T("depois")], false],

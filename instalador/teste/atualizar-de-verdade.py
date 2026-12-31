@@ -165,6 +165,22 @@ def main():
         def opened():
             check(wait(lambda: "Configuração conferida" in told() and "Desenho aberto" in told(), 60), "abriu, com a configuração aceita")
 
+        def shortcut_opens():
+            """Presses Win+Alt+C with no Claude app here: this computer keeps the first claude:// link the program asks Windows to open."""
+            import winreg
+            opened_link, keep = a.dados.parent / "link-aberto.txt", a.dados.parent / "guarda-link.py"
+            opened_link.unlink(missing_ok=True)
+            keep.write_text("import sys\nopen(sys.argv[1], 'a').write(sys.argv[2] + '\\n')\n", "utf-8")
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Classes\claude") as key:
+                winreg.SetValueEx(key, "URL Protocol", 0, winreg.REG_SZ, "")
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Classes\claude\shell\open\command") as key:
+                winreg.SetValueEx(key, None, 0, winreg.REG_SZ, f'"{sys.executable}" "{keep}" "{opened_link}" "%1"')
+            window("atalho")
+            check(wait(lambda: "Auxiliar aberto" in told(), 20), "Win+Alt+C abriu o auxiliar")
+            wait(lambda: opened_link.exists() and opened_link.read_text().strip(), 60)
+            start("taskkill", "/F", "/IM", helper.name, stdout=subprocess.DEVNULL).wait(30)
+            return opened_link.read_text().split("\n")[0] if opened_link.exists() else ""
+
         print(f"== da {old} para o teste da {tested}, com a {old} como última publicada")
         latest.update(new=a.antiga, version=old)
         setup(a.antiga)
@@ -181,6 +197,9 @@ def main():
         time.sleep(3)
         check(not any("/download/" in x for x in asked) and "Versao" in (a.dados / "atualizacao.ini").read_text("utf-8-sig")
               and "Avisada" not in (a.dados / "atualizacao.ini").read_text("utf-8-sig"), f"a {old} não foi oferecida")
+        if os.name == "nt":
+            link = shortcut_opens()
+            check(link.startswith("claude://code/new"), f"no teste, Win+Alt+C não abre a Central de sempre: {link}")
         close()
 
         print(f"== do teste de volta para a {old}")
@@ -196,6 +215,8 @@ def main():
         latest.update(new=a.oficial, version=tested)
         setup(a.teste)
         before, asked[:] = configure(), []
+        # What trying it leaves behind: the official one must not take it for the Central
+        (a.dados / "link-teste-pt.txt").write_text("https://claude.ai/code/session_soteste", "utf-8")
         start(program)
         check(wait(lambda: f"a última é a {tested}" in told(), 60), f"perguntou, e a última é a {tested}")
         time.sleep(3)
@@ -206,6 +227,11 @@ def main():
         again, version = window()
         check(again and again != pid and version in (tested, f"{tested}.0") and sums() == before, f"é a {tested} oficial, com a mesma configuração")
         check("teste da" not in helper_says(), "e o auxiliar é o oficial")
+        if os.name == "nt":
+            log.unlink(missing_ok=True)
+            link = shortcut_opens()
+            check(link.rstrip("/") == "claude://claude.ai/code/session_teste", f"na oficial, Win+Alt+C abre a Central de sempre: {link}")
+        (a.dados / "link-teste-pt.txt").unlink()
         close()
         # Only a newer one makes the notice that opens About
         latest.update(new=a.nova, version=new)

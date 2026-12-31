@@ -6,6 +6,7 @@
 ;   aviso           o clique no aviso perto do relógio, como o Windows o conta ao programa
 ;   atualizar       o clique em "Atualizar agora" (ou "Update now"), na janela Sobre que o aviso abriu
 ;   sobre           escreve também os textos da janela Sobre, já aberta pelo aviso
+;   atalho          aperta Win+Alt+C
 ;   prender <arq>   segura um arquivo sem deixar apagar, até ser morto ou por 5 min. O instalador pede ao Windows que feche quem
 ;                   usa os arquivos (CloseApplications): aqui a resposta é não, como a de um antivírus
 ; Escreve: processo do programa (0 se fechado) e versão do arquivo.
@@ -20,6 +21,8 @@ hwnd := WinExist(A_Args[1] " ahk_class AutoHotkey"), version := ""
 try version := FileGetVersion(A_Args[1])
 if hwnd && A_Args.Length > 1 && A_Args[2] = "aviso"
     PostMessage(0x404, 0, 0x405, hwnd)
+if hwnd && A_Args.Length > 1 && A_Args[2] = "atalho"
+    SendInput("#!c")
 about := 0, texts := ""
 if hwnd && A_Args.Length > 1 && (A_Args[2] = "atualizar" || A_Args[2] = "sobre") {
     SetTitleMatchMode(2)
