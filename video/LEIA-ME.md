@@ -96,7 +96,7 @@ Cada tomada sai um pouco diferente, mesmo com o mesmo texto. Escute antes de ace
 
 ### Voz gerada, com efeito de outro programa
 
-O efeito também pode vir de um programa de voz ao vivo. A gravação substitui a narração inteira, e o "C leve" não entra por cima.
+O efeito também pode vir de um programa de voz ao vivo. **É o caso da versão aprovada:** a gravação foi feita com o vídeo tocando, então o "C leve" está por baixo do efeito do outro programa. Depois da gravação nada é aplicado, só o volume muda.
 
 1. Gere o vídeo com as tomadas (`npm run gerar`) e toque o `saida/arauto.mp4` do começo ao fim, com o som passando pelo efeito.
 2. Grave o resultado em WAV, 48 kHz, do começo ao fim e sem pausar. Desligue os avisos do Windows. Começar com até 3 segundos de diferença não atrapalha.
@@ -109,7 +109,7 @@ A gravação também fica fora do repositório. Antes de publicar, confira nos t
 
 - **Ritmo:** cerca de 80 segundos. Cenas de 3 a 10 segundos, uma ideia por cena, e a imagem muda junto com a frase que a descreve. Entre as falas, de meio a um segundo de silêncio.
 - **Transições:** só esmaecer, por volta de 0,3 s. Sem corte seco, giro ou zoom.
-- **Voz:** Algieba, mesmo `estilo`, mesmo efeito. Sem música e sem efeitos sonoros.
+- **Voz:** Algieba, mesmo `estilo`, e a gravação com o mesmo efeito por fora. Se só a imagem mudar, `--som-de` com o vídeo aprovado mantém a voz igual. Sem música e sem efeitos sonoros.
 - **Texto:** frases curtas, faladas, com um pouco de humor seco. Sem tom de propaganda e sem prometer o que o programa não faz.
 - **Cores:** fundo quase branco `#f7f5f2`, um único destaque azul `#0061ff`, holograma azul. Âmbar só para "precisa de você", verde só para "terminou".
 - **Letras:** Inter Display nos títulos, Inter no resto, Selawik dentro das janelas.
@@ -125,7 +125,7 @@ Node 22.24.0, Playwright 1.63.0 (com o Chromium dele), ffmpeg 6.1.1, marked 18.4
 
 - **Cenas, textos e scripts:** a mesma do projeto (MIT).
 - **Inter 4.0, Selawik e Noto Sans:** SIL Open Font License 1.1, que permite redistribuir. Textos em `fontes/`. Os arquivos da Inter e da Noto Sans têm só os caracteres latinos.
-- **Efeito da voz:** filtros do ffmpeg. Não há amostra, efeito pronto nem música de terceiros.
+- **Efeito da voz:** o "C leve" usa só filtros do ffmpeg. O efeito aplicado por fora segue os termos do programa usado. Não há música.
 - **Narração:** veja acima.
 
 O vídeo pronto tem cerca de 10 MB e também não fica no repositório: o git guardaria cada versão para sempre.
