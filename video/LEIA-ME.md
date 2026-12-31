@@ -1,6 +1,6 @@
 # Vídeo de divulgação do Arauto
 
-Tudo o que é preciso para fazer uma nova versão do vídeo quando o programa mudar, no mesmo padrão da aprovada (0.1.3, 1 min 20 s). A folha `referencia/aprovado-0.1.3.jpg` mostra como ela ficou.
+Tudo o que é preciso para fazer uma nova versão do vídeo quando o programa mudar, no mesmo padrão da aprovada (0.1.8, 1 min 20 s). A folha `referencia/aprovado-0.1.8.jpg` mostra como ela ficou.
 
 Esta pasta não faz parte do programa: não entra no instalador, e uma mudança só aqui não dispara a montagem do Windows.
 
@@ -33,7 +33,7 @@ Outros comandos:
 | `npm run conferir` | Acusa tempos que não encaixam, textos das cenas que o programa não tem mais e o que mudou no programa desde a versão do vídeo |
 | `npm run quadros -- --em 20.5,67` | Salva em `saida/quadros/` a imagem desses segundos, sem gerar o vídeo |
 | `npm run pagina` | Refaz `imagens/pagina.png` a partir do README atual |
-| `npm run narrar -- --tomada tomada-3` | Grava uma tomada nova da narração |
+| `npm run narrar -- --tomada tomada-5` | Grava uma tomada nova da narração |
 | `npm run comparar -- --este a.mp4 --com b.mp4` | Diz em que segundos dois vídeos diferem |
 
 Se o Chromium já estiver em outro lugar, informe o caminho na variável `CHROMIUM`.
@@ -82,12 +82,12 @@ O holograma não é cópia: vem de `../app/holograma.html`. Se ele mudar no prog
 | Efeito | "C leve": uma segunda camada, baixa, somada à voz sem mudar o tom. Está em `scripts/som.mjs` |
 | Volume | -16 LUFS, pico até -1,5 dBTP |
 
-**As gravações ficam fora do repositório.** Não foi possível confirmar, nos termos do Google, a permissão para redistribuir o áudio gerado num repositório público. O `.gitignore` já impede que entrem por engano. Para obter:
+**As gravações ficam fora do repositório.** Os [termos do Gemini](https://aistudio.google.com/docs/terms) deixam usar a narração em público e não a tratam como do Google, mas os [termos gerais das APIs](https://developers.google.com/terms) limitam redistribuir conteúdo vindo delas e não dizem que isso não vale para o que é gerado. O `.gitignore` já impede que entrem por engano. Para obter:
 
 - **Só a imagem mudou:** use `--som-de` com o vídeo publicado. Nada precisa ser gravado.
 - **O texto mudou:**
   1. Edite `texto` e `legendas` no `roteiro.json`.
-  2. Rode `npm run narrar -- --tomada tomada-3`. Grave o roteiro inteiro numa tomada só: o tom fica igual do começo ao fim. O comando mostra os trechos com voz e uma transcrição.
+  2. Rode `npm run narrar -- --tomada tomada-5`. Grave o roteiro inteiro numa tomada só: o tom fica igual do começo ao fim. O comando mostra os trechos com voz e uma transcrição.
   3. Em cada fala do `roteiro.json`, ponha o nome da `tomada` e o trecho dela: `de` e `ate`, em segundos. Nas `legendas`, `de` e `ate` também são tempos da tomada.
   4. `em` é o segundo do vídeo em que a fala entra. Se mudar, ajuste a cena correspondente em `cena/tempos.js`.
 
