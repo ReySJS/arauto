@@ -71,9 +71,8 @@ BarTell(why) {
     global BarTold
     if BarTold
         return
-    BarTold := true, end := " O holograma voltou para a posição anterior."
-    text := why = "full" ? "A barra de tarefas está cheia." : why = "side" ? "O holograma não cabe na barra de tarefas em pé." : "Não consegui usar a barra de tarefas."
-    SetTimer(() => Notify(text end), -10)
+    BarTold := true
+    SetTimer(() => Notify(T(why = "full" || why = "side" ? "barra_" why : "barra_outro")), -10)
 }
 
 ; Começa do zero, porque a escolha mudou. again: a barra acabou de ser escolhida, e pode avisar de novo.

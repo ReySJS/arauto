@@ -2,30 +2,48 @@
 
 ; diagnostico: o texto que a pessoa pode copiar e mandar a quem for ajudar. Junta versões, escala, o passo em que o
 ; auxiliar parou e nomes de botões do app do Claude. Nunca leva o nome da pessoa, as regras, o ambiente, links ou
-; títulos de sessões: os passos são textos fixos, os nomes passam por CentralIsInterfaceName e, no fim, tudo que está
+; títulos de sessões: os passos e as notas são chaves dos textos do programa, os nomes passam por CentralIsInterfaceName e, no fim, tudo que está
 ; na configuração é riscado.
 
+#Include "nomes-do-app.ahk"
+
 global DiagnosticFile := ProductData "\ultimo-passo.ini"            ; gravado pelo auxiliar a cada passo
-; Nomes de botões do app em cada momento (menu aberto, durante a chamada...), para completar a tabela CentralNames
+; Nomes de botões do app em cada momento (menu aberto, durante a chamada...), para completar a tabela do nomes-do-app.ahk
 global CentralNamesFile := ProductData "\nomes-da-interface.txt"
 
 DiagnosticText() {
-    last := ReadPairs(DiagnosticFile)
+    last := ReadPairs(DiagnosticFile), none := T("nenhum"), result := last.Get("Resultado", "")
     text := ProductName " " ProductVersion() "`n"
-        . "Windows " A_OSVersion ", idioma " DiagnosticLanguage() ", escala da tela " Round(A_ScreenDPI / 96 * 100) "%`n"
+        . T("diag_windows", A_OSVersion, DiagnosticLanguage(), Round(A_ScreenDPI / 96 * 100)) "`n"
+        . (CurrentLanguage() = "pt" ? "" : T("diag_programa", T("lingua_" CurrentLanguage())) "`n")
         . DiagnosticClaude() "`n`n"
-        . "Último uso do atalho: " last.Get("Quando", "nenhum") "`n"
-        . "Resultado: " last.Get("Resultado", "nenhum") "`n"
-        . "Parou em: " last.Get("Passo", "nenhum") (last.Has("Linha") ? " (linha " last["Linha"] ")" : "") "`n"
-        . "Caminho: " last.Get("Caminho", "nenhum") "`n`n"
-        . "Nomes de botões do app do Claude:`n"
+        . T("diag_uso", last.Get("Quando", none)) "`n"
+        . T("diag_resultado", result = "" ? none : T(result)) "`n"
+        . T("diag_parou", last.Has("Passo") ? DiagnosticSteps(last["Passo"]) : none) (last.Get("Linha", "") != "" ? " " T("diag_linha", last["Linha"]) : "") "`n"
+        . T("diag_caminho", last.Has("Caminho") ? DiagnosticSteps(last["Caminho"]) : none) "`n`n"
+        . T("diag_nomes") "`n"
     names := ReadPairs(CentralNamesFile)
     same := Map()
-    for moment, found in names
-        text .= "- " moment ": " (same.Has(found) ? "igual a " same[found] : found) "`n", same[found] := moment
+    for moment, found in names {
+        shown := T("momento_" moment)
+        shown := shown = "momento_" moment ? moment : shown
+        text .= "- " shown ": " (same.Has(found) ? T("diag_igual", same[found]) : found) "`n", same[found] := shown
+    }
     if !names.Count
-        text .= "- nenhum guardado`n"
+        text .= "- " T("diag_nenhum_guardado") "`n"
     return DiagnosticRedact(text)
+}
+
+; O caminho gravado pelo CentralNote, "chave|parte > chave", com os textos no idioma do programa.
+DiagnosticSteps(path) {
+    text := ""
+    for item in StrSplit(path, " > ") {
+        parts := StrSplit(item, "|"), key := parts.Length ? parts.RemoveAt(1) : ""
+        for i, part in parts
+            parts[i] := T(part)
+        text .= (text = "" ? "" : " > ") T(key, parts*)
+    }
+    return text
 }
 
 CopyDiagnostic(*) {
@@ -37,7 +55,7 @@ CopyDiagnostic(*) {
 ProductVersion() {
     try if A_IsCompiled
         return RegExReplace(FileGetVersion(A_ScriptFullPath), "^(\d+\.\d+\.\d+)\.0$", "$1")
-    return "(pelo código-fonte)"
+    return T("diag_codigo_fonte")
 }
 
 DiagnosticLanguage() {
@@ -47,24 +65,26 @@ DiagnosticLanguage() {
 
 DiagnosticClaude() {
     if !hwnd := WinExist("ahk_exe claude.exe ahk_class Chrome_WidgetWin_1")
-        return "App do Claude: fechado"
+        return T("diag_claude_fechado")
     version := "?"
     try version := FileGetVersion(WinGetProcessPath(hwnd))
-    return "App do Claude " version ", na escala " Round(DllCall("GetDpiForWindow", "ptr", hwnd, "uint") / 96 * 100) "%"
+    return T("diag_claude", version, Round(DllCall("GetDpiForWindow", "ptr", hwnd, "uint") / 96 * 100))
 }
 
 ; Segunda rede: risca o que é da pessoa, mesmo que tenha entrado por um caminho não previsto.
 DiagnosticRedact(text) {
-    text := RegExReplace(text, "i)\b[a-z][\w-]*://\S+", "(link)")
-    text := RegExReplace(text, "i)\b(?:env|ccpool|session|cshk|cse)_\w+", "(código)")
+    text := RegExReplace(text, "i)\b[a-z][\w-]*://\S+", T("oculto_link"))
+    text := RegExReplace(text, "i)\b(?:env|ccpool|session|cshk|cse)_\w+", T("oculto_codigo"))
     values := CentralSavedAnswers(), private := [A_UserName, A_ComputerName]
     for key in ["Nome", "Tratamento", "EnvironmentName", "EnvironmentId", "Persona"]
         private.Push(values.Get(key, ""))
     for line in StrSplit(values["Regras"], "`n")
         private.Push(Trim(line))
+    common := []   ; words of the interface, not of the person
+    for language, app in AppNames
+        common.Push(TextIn(language, "nenhuma"), AppWords(app.cloud)*)
     for value in private
-        ; "Nuvem" and "nenhuma" are words of the interface, not of the person
-        if StrLen(value) > 1 && value != "Nuvem" && value != "nenhuma"
-            text := RegExReplace(text, "i)(*UCP)(?<!\w)\Q" StrReplace(value, "\E") "\E(?!\w)", "(oculto)")
+        if StrLen(value) > 1 && !AppIs(value, common)
+            text := RegExReplace(text, "i)(*UCP)(?<!\w)\Q" StrReplace(value, "\E") "\E(?!\w)", T("oculto"))
     return text
 }

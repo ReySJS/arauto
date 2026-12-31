@@ -4,6 +4,11 @@ A versão mais nova vem primeiro. Os números seguem o [SemVer](https://semver.o
 
 O programa mostra estes pontos em "Sobre…" quando há versão nova, e a página de cada versão também os traz. Formato: `## 1.2.3 - 2026-12-31` e uma linha `- ponto` para cada mudança; sem a data, a versão não foi publicada.
 
+## 0.1.9
+- O programa agora fala português, inglês e espanhol. A escolha fica no alto do Configurar e na abertura do instalador. Quem já usa continua em português, com tudo como estava.
+- A Central também é criada sozinha com o app do Claude em inglês ou espanhol. Em outro idioma, ou se um botão não aparecer como esperado, o programa para e mostra como fazer à mão.
+- A leitura de texto da tela usa qualquer idioma instalado no Windows, e não só o português.
+
 ## 0.1.8 - 2026-12-30
 - Na barra de tarefas, o holograma fica do lado direito, junto do relógio, e dá para escolher o esquerdo. Sem espaço em um lado, ele usa o outro.
 - Em Configurar, na aba Visual, "Local do holograma" diz se ele fica na barra de tarefas ou fora dela, e "Posicionamento", em que lado ou canto. As opções têm moldura, e a escolhida aparece marcada.

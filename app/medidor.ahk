@@ -206,7 +206,7 @@ class VoiceMeters {
                 found.Push(ComObjQuery(session, "{C02216F6-8C67-4B5B-9D00-D008E73E0064}"))
             }
             else if flow = 1
-                others.Push(process = "" ? "processo " pid : process)
+                others.Push(process = "" ? T("som_processo", pid) : process)
         }
         return found
     }
@@ -221,7 +221,7 @@ class VoiceMeters {
     }
 
     DeviceName(device) {
-        name := "(sem nome)"
+        name := T("som_sem_nome")
         try {
             ComCall(4, device, "uint", 0, "ptr*", &p := 0)     ; OpenPropertyStore, read only
             store := ComValue(13, p)

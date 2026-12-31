@@ -3,7 +3,7 @@
 ; configuracao: tudo que é de cada pessoa, em %LOCALAPPDATA%\<PastaDados do produto.ini>, fora da pasta do programa e do Git.
 ;   config.ini      respostas da janela "Configurar" e opções
 ;   regras.txt      regras extras escritas na janela, com as quebras de linha
-;   prompt.txt      instruções iniciais da Central, montadas a partir do prompt-modelo.txt; podem ser editadas à mão
+;   prompt.txt      instruções iniciais da Central, montadas a partir do prompt-modelo.txt, no idioma do programa; podem ser editadas à mão
 ;   link.txt        link da Central criada (o programa grava); dá acesso à sessão
 ;   holograma.ini   aparência do holograma e cores das janelas
 ; Só define funções e valores.
@@ -12,12 +12,24 @@ global CentralConfigFile  := ProductData "\config.ini"
 global CentralPromptFile  := ProductData "\prompt.txt"
 global CentralRulesFile   := ProductData "\regras.txt"
 global CentralLinkFile    := ProductData "\link.txt"
-global CentralPromptModel := A_ScriptDir "\prompt-modelo.txt"
 ; config.ini key, placeholder in prompt-modelo.txt
 global CentralPromptKeys := [["Nome", "{NOME}"], ["Tratamento", "{TRATAMENTO}"], ["Idioma", "{IDIOMA}"], ["Persona", "{PERSONA}"], ["EnvironmentName", "{AMBIENTES}"]]
 
-; Sem ambiente escolhido, a Central nasce no que o app já usa; é isto que as instruções dizem dele.
-global CentralSameEnvironment := "o mesmo desta sessão, se eu não disser outro"
+; As respostas prontas da janela, pelo nome delas nos textos do programa. Uma pronta é a mesma em qualquer idioma; o que a pessoa
+; escreveu nunca muda.
+global ReadyAnswers := Map("Idioma", ["resposta_pt", "resposta_en", "resposta_es"], "Persona", ["jeito_natural", "jeito_mordomo", "jeito_direta"])
+
+; A resposta no idioma dado, se for uma das prontas; senão, como veio.
+AnswerIn(language, field, text) {
+    for key in ReadyAnswers.Get(field, [])
+        for other in LanguageOrder
+            if text == TextIn(other, key)
+                return TextIn(language, key)
+    return text
+}
+
+; O modelo das instruções em cada idioma. O primeiro é em português e guarda o nome de sempre.
+CentralPromptModel(language) => A_ScriptDir "\prompt-modelo" (language = "pt" ? "" : "." language) ".txt"
 
 ; {environmentId, environmentName, prompt}, ou um erro dizendo o que falta preencher. O ambiente tem três formas:
 ; código e nome (abre direto nele), só o nome (escolhe no app) ou nada (o que o app já usa).
@@ -25,35 +37,36 @@ global CentralSameEnvironment := "o mesmo desta sessão, se eu não disser outro
 CentralLoadConfig() {
     values := ReadPairs(CentralConfigFile)
     if problem := CentralEnvironmentProblem(values)
-        throw Error(problem)
+        throw Trouble(problem)
     return {environmentId: values.Get("EnvironmentId", ""), environmentName: values.Get("EnvironmentName", ""), prompt: CentralReadPrompt()}
 }
 
-; "" quando está completa; senão, o que falta.
+; "" quando está completa; senão, o que falta, para o registro.
 CentralConfigProblem() {
     try CentralLoadConfig()
     catch as err
-        return err.Message
+        return LogText(err)
     return ""
 }
 
+; "" ou a chave do que está errado.
 CentralEnvironmentProblem(values) {
     id := values.Get("EnvironmentId", "")
     if id = ""
         return ""
     if !RegExMatch(id, "^env_\w+$")
-        return "O código do ambiente está errado: ele começa com env_. Se não souber qual é, deixe em branco."
+        return "codigo_errado"
     if values.Get("EnvironmentName", "") = ""
-        return "Para usar o código, escreva também o nome do ambiente, igual ao que aparece no app do Claude."
+        return "codigo_sem_nome"
     return ""
 }
 
 CentralReadPrompt() {
     text := FileExist(CentralPromptFile) ? Trim(FileRead(CentralPromptFile, "UTF-8"), " `t`r`n") : ""
     if text = ""
-        throw Error("Faltam as instruções da Central (prompt.txt).")
+        throw Trouble("sem_instrucoes")
     if SubStr(text, 1, 1) = "[" || InStr(text, "<PREENCHA")
-        throw Error("O prompt.txt ainda está com o texto de exemplo.")
+        throw Trouble("instrucoes_de_exemplo")
     return text
 }
 
@@ -74,31 +87,34 @@ CentralWriteRules(text) {
 ; Só tira o vazio das pontas: linhas, recuos e acentos ficam como a pessoa escreveu.
 CentralTidyRules(text) => RTrim(RegExReplace(StrReplace(text, "`r"), "^(?:[ \t]*\n)+"), " `t`n")
 
-; Instruções da Central com as respostas da janela. Sem nome, "" (não dá para montar).
-CentralComposePrompt(answers) {
+; Instruções da Central com as respostas da janela, no idioma dado. Sem nome, "" (não dá para montar).
+CentralComposePrompt(answers, language) {
     values := answers.Clone()
     if values.Get("Nome", "") = ""
         return ""
     if values.Get("Tratamento", "") = ""
         values["Tratamento"] := values["Nome"]
     if values.Get("EnvironmentName", "") = ""
-        values["EnvironmentName"] := CentralSameEnvironment
-    text := StrReplace(FileRead(CentralPromptModel, "UTF-8"), "`r")
+        values["EnvironmentName"] := TextIn(language, "prompt_mesmo_ambiente")   ; it starts in the one the app already uses
+    text := StrReplace(FileRead(CentralPromptModel(language), "UTF-8"), "`r")
     for pair in CentralPromptKeys
-        text := StrReplace(text, pair[2], values.Get(pair[1], ""))
+        text := StrReplace(text, pair[2], AnswerIn(language, pair[1], values.Get(pair[1], "")))
     text := Trim(text, " `t`n")
     ; Last, so nothing written there is taken for a placeholder
     if (rules := values.Get("Regras", "")) != ""
-        text .= "`n`nRegras extras, que valem junto com as de cima:`n" rules
+        text .= "`n`n" TextIn(language, "prompt_regras") "`n" rules
     return text
 }
 
-; O prompt.txt existe e não é o que a janela montaria com estas respostas: foi escrito ou mudado à mão.
+; O prompt.txt existe e não é o que a janela montaria com estas respostas, em nenhum idioma: foi escrito ou mudado à mão.
 CentralPromptIsHandmade(values) {
     if !FileExist(CentralPromptFile)
         return false
     current := Trim(StrReplace(FileRead(CentralPromptFile, "UTF-8"), "`r"), " `t`n")
-    return current != "" && !(current == CentralComposePrompt(values))
+    for language in LanguageOrder
+        if current == CentralComposePrompt(values, language)
+            return false
+    return current != ""
 }
 
 ; Troca o prompt.txt; um texto feito à mão fica guardado em prompt-anterior.txt.

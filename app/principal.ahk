@@ -26,7 +26,7 @@ global StartKey := "HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
 #Include "atualizar.ahk"
 
 Hotkey("#!c", OpenCentral)
-Log("Atalho Win+Alt+C ligado")
+Log("Atalho Win+Alt+C ligado. Programa em " TextIn("pt", "lingua_" CurrentLanguage()))
 OnMessage(0x404, NotifyClicked)
 UpdateResume(), UpdateStart()
 if problem := CentralConfigProblem() {
@@ -50,13 +50,13 @@ OpenMenu(fromIcon := false) {
 }
 
 ProgramItems() {
-    items := UpdateOffered = "" ? [] : [{text: "Atualizar para a " UpdateOffered, run: ShowAbout, lead: true}, ""]
+    items := UpdateOffered = "" ? [] : [{text: T("menu_atualizar", UpdateOffered), run: ShowAbout, lead: true}, ""]
     voice := CentralOption("LigarVoz"), starts := StartsWithWindows()
-    items.Push({text: "Abrir a Central", hint: "Win+Alt+C", run: OpenCentral}, {text: "Configurar…", run: ShowSettings}, "",
-        {text: "Ligar a voz ao abrir a Central", run: () => (CentralSetOption("LigarVoz", !voice), SettingsTell("LigarVoz", !voice)), on: voice},
-        {text: "Mostrar o holograma", run: ToggleVisible, on: Visible},
-        {text: "Iniciar com o Windows", run: () => (SetStartWithWindows(!starts), SettingsTell("Iniciar", !starts)), on: starts}, "",
-        {text: "Sobre…", run: ShowAbout}, {text: "Sair", run: () => ExitApp()})
+    items.Push({text: T("menu_abrir"), hint: "Win+Alt+C", run: OpenCentral}, {text: T("menu_configurar"), run: ShowSettings}, "",
+        {text: T("ligar_voz"), run: () => (CentralSetOption("LigarVoz", !voice), SettingsTell("LigarVoz", !voice)), on: voice},
+        {text: T("menu_mostrar"), run: ToggleVisible, on: Visible},
+        {text: T("iniciar"), run: () => (SetStartWithWindows(!starts), SettingsTell("Iniciar", !starts)), on: starts}, "",
+        {text: T("menu_sobre"), run: ShowAbout}, {text: T("menu_sair"), run: () => ExitApp()})
     return items
 }
 
@@ -69,11 +69,11 @@ UpdateMenu(version) {
 }
 
 ; Uma vez por versão.
-UpdateTell(version) => Notify("A versão " version " está disponível. Clique aqui para ver o que mudou e atualizar.", ShowAbout)
+UpdateTell(version) => Notify(T("aviso_versao", version), ShowAbout)
 
 ; O que a atualização tem a dizer, numa janela. trouble: não deu, e a página da versão é a saída.
 UpdateSay(title, text, trouble := false) {
-    buttons := trouble ? [["Abrir a página", "page"], ["Fechar", ""]] : [["Entendi", ""]]
+    buttons := trouble ? [[T("abrir_pagina"), "page"], [T("fechar"), ""]] : [[T("entendi"), ""]]
     if AskPerson(title, text, buttons, {trouble: trouble, safe: buttons.Length, owner: AboutWindow}) = "page"
         UpdateOpenPage()
 }
@@ -129,7 +129,7 @@ OpenCentral(agreed := "", *) {
     catch as err {
         EndWork(false)
         Log("Auxiliar não abriu: " err.Message)
-        return AskPerson("Não abriu", "Não consegui abrir a parte que cuida da Central.`n`n" err.Message, [["Fechar", ""]], {trouble: true})
+        return AskPerson(T("nao_abriu"), T("nao_abriu_texto", err.Message), [[T("fechar"), ""]], {trouble: true})
     }
     DllCall("AllowSetForegroundWindow", "uint", pid)
     HelperHandle := DllCall("OpenProcess", "uint", 0x101000, "int", 0, "uint", pid, "ptr")   ; query, wait
@@ -162,5 +162,5 @@ WatchHelper() {
     EndWork(code = 0)   ; it already told so, unless it died
     Log("Auxiliar terminou, código " code)
     if code < 0 || code > 2
-        Notify("A parte que abre a Central parou sozinha. Tente o atalho de novo.", , 2)
+        Notify(T("auxiliar_parou"), , 2)
 }

@@ -2,26 +2,13 @@
 
 ; acessibilidade: acha os botões do app do Claude pelo nome, com a UI Automation (o recurso dos leitores de tela), e os
 ; aciona sem mexer no mouse. É o caminho principal; quando um botão não aparece por aqui, vale o de botoes.ahk (imagem,
-; cor e OCR). Funciona em qualquer escala de tela para o que está na tabela CentralNames.
+; cor e OCR). Funciona em qualquer escala de tela para o que está na tabela do nomes-do-app.ahk.
 ;
 ; O app só monta a lista de botões depois do primeiro pedido, e a lista muda: a primeira consulta costuma vir vazia.
 ; Por isso ReadyFor() repete até a página aparecer, e quem chama repete a busca com limite de tempo.
 ; Se a mesma busca der mais de um botão, nada é acionado. Os identificadores internos do app mudam e não são usados.
 
 ; ============================== CONFIGURAÇÃO ==============================
-
-; Nomes por idioma do app. Só entram nomes vistos no app real; outro idioma é mais uma linha igual a esta.
-; Português: conferido no app 20.3155.2.0. Inglês: ainda sem fonte, então o app em inglês usa imagem e OCR.
-;   voice       botão de voz                dictate   fica logo à esquerda dele
-;   hangUp      no lugar do de voz durante uma chamada, também no rascunho de uma sessão nova
-;   more        antes do título: "⋯" da sessão, no topo e em cada linha da barra lateral
-;   hideSidebar só existe com a barra aberta (o nome com ela fechada não é conhecido)
-;   environment antes do nome do ambiente, embaixo do campo de mensagem
-global CentralNames := Map(
-    "português", {voice: "Falar com o Claude", hangUp: "Encerrar chamada", dictate: "Ditar", more: "Mais opções para ", hideSidebar: "Ocultar barra lateral", environment: "Ambiente: "}
-)
-
-global CentralRunFrame := 14         ; ver CentralInFrame
 
 global CentralPageTimeout := 4000    ; espera a página aparecer na primeira consulta (ms)
 global CentralPageRetry   := 10000   ; se não apareceu, só tenta de novo depois disto (ms)
@@ -30,32 +17,36 @@ global CentralPageRetry   := 10000   ; se não apareceu, só tenta de novo depoi
 
 ; Os mesmos métodos públicos do CentralScreenFinder. Um alvo achado aqui traz também o elemento, para o Press.
 class CentralAccessibilityFinder extends CentralScreenFinder {
-    static TYPES := Map(50000, "botão", 50031, "botão duplo", 50011, "item de menu", 50007, "item de lista")
     static INVOKE := 10000, EXPAND := 10005
     uia := 0, ready := 0, waitUntil := 0, lastNote := ""
 
+    ; O idioma do app pode ter mudado desde o último uso: descobre de novo.
+    Refresh() {
+        this.ready := 0, this.waitUntil := 0, this.foreign := false, UseApp("")
+    }
+
     Voice(hwnd) {
-        button := this.One(hwnd, "voz", (b, n) => b.invoke && b.name == n.voice)
+        button := this.One(hwnd, "voz", (b, n) => b.invoke && AppNamed(b.name, n.voice))
         return button == "" ? super.Voice(hwnd) : button
     }
 
-    HangUp(hwnd) => this.One(hwnd, "encerrar chamada", (b, n) => b.invoke && b.name == n.hangUp) || false
+    HangUp(hwnd) => this.One(hwnd, "encerrar chamada", (b, n) => b.invoke && AppNamed(b.name, n.hangUp)) || false
 
     SessionMenu(hwnd) {
-        button := this.One(hwnd, "menu da sessão", (b, n) => b.expand && b.top && InStr(b.name, n.more, true) = 1)
+        button := this.One(hwnd, "menu da sessão", (b, n) => b.expand && b.top && AppStart(b.name, n.more))
         return button == "" ? super.SessionMenu(hwnd) : button
     }
 
     SidebarToggle(hwnd) {
-        button := this.One(hwnd, "barra lateral", (b, n) => b.expand && b.name == n.hideSidebar)
+        button := this.One(hwnd, "barra lateral", (b, n) => b.expand && AppNamed(b.name, n.hideSidebar))
         return button == "" ? super.SidebarToggle(hwnd) : button
     }
 
-    SidebarOpen(hwnd) => !!(this.One(hwnd, "barra lateral", (b, n) => b.expand && b.name == n.hideSidebar))
+    SidebarOpen(hwnd) => !!(this.One(hwnd, "barra lateral", (b, n) => b.expand && AppNamed(b.name, n.hideSidebar)))
 
     ; O "⋯" de cada linha leva o título da sessão. O clique é no corpo da linha, à esquerda dele.
     SidebarRow(hwnd, title) {
-        row := this.One(hwnd, "linha da barra lateral", (b, n) => b.expand && !b.top && b.name == n.more title)
+        row := this.One(hwnd, "linha da barra lateral", (b, n) => b.expand && !b.top && (size := AppStart(b.name, n.more)) && SubStr(b.name, size + 1) == title)
         if row == ""
             return super.SidebarRow(hwnd, title)
         return row ? {x: row.x - 7 * row.w, y: row.y} : false
@@ -72,7 +63,7 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
                 continue
             if CentralEnvironmentIn(b.name) != ""
                 named.Push(b)
-            else if RegExMatch(CentralBare(b.name), "\Q" CentralZeroLabel "\E$")
+            else if RegExMatch(CentralBare(b.name), AppPattern(CentralApp.zero) "$")
                 zeros.Push(b)
             else if b.y > voice.y + CentralPx(CentralChipRowTop, hwnd) && b.y < voice.y + CentralPx(CentralChipRowBottom, hwnd)
                 others.Push(b)
@@ -99,7 +90,7 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
     }
 
     ; Na mesma linha, os botões que não dizem onde a sessão nasce.
-    IsExtra(name) => RegExMatch(name, "i)(*UCP)^\W*adicionar\b|\bmodelo\b|\b(opus|sonnet|haiku|fable)\b")
+    IsExtra(name) => RegExMatch(name, "i)(*UCP)^\W*" AppPattern(CentralApp.add) "\b|\b" AppPattern(CentralApp.model) "\b|\b(opus|sonnet|haiku|fable)\b")
 
     Row(hwnd, chip) {
         found := [], edge := this.SidebarEdge(hwnd)
@@ -183,18 +174,17 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
     SidebarEdge(hwnd) {
         edge := 0
         for b in this.Buttons(hwnd)
-            for language, names in CentralNames
-                if b.usable && !b.top && InStr(b.name, names.more, true) = 1
-                    edge := Max(edge, b.x + b.w)
+            if b.usable && !b.top && AppStart(b.name, CentralApp.more)
+                edge := Max(edge, b.x + b.w)
         return edge
     }
 
-    ; O botão à direita de "Começar do zero", que diz onde a sessão roda: mostra "Nuvem" ou o nome do ambiente, e o nome dele não
-    ; começa por "Ambiente: " (o texto inteiro ainda não é conhecido). false se não houver.
+    ; O botão à direita de "Começar do zero", que diz onde a sessão roda: "Executado em: " e "Nuvem" ou o nome do ambiente.
+    ; false se não houver.
     BesideZero(hwnd) {
         zeros := [], edge := this.SidebarEdge(hwnd)
         for b in this.Buttons(hwnd)
-            if b.usable && b.expand && !b.top && b.x > edge && RegExMatch(CentralBare(b.name), "\Q" CentralZeroLabel "\E$")
+            if b.usable && b.expand && !b.top && b.x > edge && RegExMatch(CentralBare(b.name), AppPattern(CentralApp.zero) "$")
                 zeros.Push(b)
         if zeros.Length != 1
             return false
@@ -203,7 +193,7 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
             if b.expand && b.name != "" && b.x > zero.x + 6 && (!best || b.x < best.x)
                 best := b
         gap := best ? best.x - best.w / 2 - zero.x - zero.w / 2 : 0
-        if !best || gap > CentralPx(40, hwnd) || CentralListName(best.name) = "Adicionar" || RegExMatch(best.name, "i)\b(opus|sonnet|haiku|fable)\b")
+        if !best || gap > CentralPx(40, hwnd) || AppIs(CentralBare(best.name), CentralApp.add) || RegExMatch(best.name, "i)\b(opus|sonnet|haiku|fable)\b")
             return false
         return best
     }
@@ -239,9 +229,8 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
     One(hwnd, what, test) {
         found := []
         for b in this.Buttons(hwnd)
-            for language, names in CentralNames
-                if b.usable && test(b, names)
-                    found.Push(b)
+            if b.usable && test(b, CentralApp)
+                found.Push(b)
         if found.Length > 1 {
             this.Note(what ": " found.Length " candidatos, não aciono nenhum")
             return false
@@ -277,18 +266,20 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
             return false
         deadline := A_TickCount + CentralPageTimeout
         loop {
-            unknown := 0
+            unknown := 0, names := []
             try {
                 if !this.uia
                     this.uia := ComObject("{ff48dba4-60ef-4201-aa87-54103eef594e}", "{30cbe57d-d9d0-452a-ab13-7ac5ac4825ee}")
                 for b in this.Read_(hwnd, [50000]) {
                     unknown += b.usable && b.name != ""
-                    for language, names in CentralNames
-                        if b.name == names.hideSidebar || b.name == names.dictate || InStr(b.name, names.more, true) = 1 {
-                            this.ready := hwnd, this.lastNote := "", this.foreign := false
-                            CentralLog("Botões do app visíveis pelo nome")
-                            return true
-                        }
+                    names.Push(b.name)
+                }
+                if (language := DetectApp(names)) != "" {
+                    UseApp(language), this.ready := hwnd, this.lastNote := "", this.foreign := false
+                    CentralLog("Botões do app visíveis pelo nome, em " TextIn("pt", "lingua_" language))
+                    if language != "pt"
+                        CentralNote("nota_app", "lingua_" language)
+                    return true
                 }
             } catch as err {
                 this.Note("UI Automation não respondeu: " this.Short(err))
@@ -301,7 +292,7 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
         this.waitUntil := A_TickCount + CentralPageRetry
         ; Many buttons, none known: another language, or the interface changed. The frame has 3 or 4 of its own.
         if unknown > 7 && !this.foreign
-            this.foreign := true, CentralNote("nenhum botão com nome conhecido")
+            this.foreign := true, CentralNote("nota_sem_nomes")
         this.Note("Botões do app não apareceram pelo nome, vou pela imagem e pelo texto")
         return false
     }
@@ -396,24 +387,23 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
             elements := this.Read_(hwnd, [50000, 50031, 50011, 50007]), titles := [CentralSessionName(WinGetTitle(hwnd))], edge := 0
             if titles[1] = "Claude"   ; a draft: that is the app, not a session, and it would hide "Falar com o Claude"
                 titles := []
-            for b in elements
-                for language, names in CentralNames
-                    if InStr(b.name, names.more, true) = 1 {
-                        titles.Push(SubStr(b.name, StrLen(names.more) + 1))
+            for b in elements   ; every language, whatever was detected: this is about not keeping a title
+                for language, names in AppNames
+                    if size := AppStart(b.name, names.more) {
+                        titles.Push(SubStr(b.name, size + 1))
                         if !b.top
                             edge := Max(edge, b.x + b.w)
                     }
             seen := Map(), text := "", chip := ""
             for b in elements
-                for language, names in CentralNames
-                    if b.usable && b.expand && InStr(b.name, names.environment, true) = 1
-                        chip := b
+                if b.usable && b.expand && AppStart(b.name, CentralApp.environment)
+                    chip := b
             if !chip
                 chip := this.BesideZero(hwnd) || ""
             for b in elements   ; beside the environment there may be a repository: there only the texts known one by one
                 if b.usable && !(b.x < edge && !b.top) && (name := chip && Abs(b.y - chip.y) <= CentralPx(14, hwnd) ? CentralListName(b.name) : CentralInterfaceName(b.name, titles)) != "" && !seen.Has(name "|" b.type) {
                     seen[name "|" b.type] := 1
-                    text .= (text = "" ? "" : "; ") name " (" CentralAccessibilityFinder.TYPES[b.type] (b.invoke ? ", Invoke" : "") (b.expand ? ", ExpandCollapse" : "") ")"
+                    text .= (text = "" ? "" : "; ") name " (" CentralTypeName(b.type) (b.invoke ? ", Invoke" : "") (b.expand ? ", ExpandCollapse" : "") ")"
                 }
             WritePairs(CentralNamesFile, Map(moment, text))
         } catch as err
@@ -422,12 +412,7 @@ class CentralAccessibilityFinder extends CentralScreenFinder {
 }
 
 ; O que vem depois de "Ambiente: " no nome de um botão, ou "".
-CentralEnvironmentIn(name) {
-    for language, names in CentralNames
-        if InStr(name, names.environment, true) = 1
-            return Trim(SubStr(name, StrLen(names.environment) + 1))
-    return ""
-}
+CentralEnvironmentIn(name) => (size := AppStart(name, CentralApp.environment)) ? Trim(SubStr(name, size + 1)) : ""
 
 ; O nome do ambiente dentro do nome de um botão: "certo" quando é tudo ou está separado do resto por pontuação, "talvez" quando só
 ; um espaço os separa (pode ser o fim ou o começo de outro nome, maior) e "" quando não está. Maiúsculas não contam, como na lista.
@@ -435,32 +420,43 @@ CentralNameHolds(full, name) {
     full := CentralBare(full), quoted := "\Q" name "\E"
     if name = "" || InStr(name, "\E")
         return ""
+    if !CentralApp.runFrame && size := AppStart(full, CentralApp.runsOn)   ; what follows is the whole name, nothing else to weigh
+        return SubStr(full, size + 1) = CentralBare(name) ? "certo" : ""
     if full = name || RegExMatch(full, "i)(*UCP)[:;,(\[\x{2013}\x{2014}\x{B7}]\s*" quoted "$") || RegExMatch(full, "i)(*UCP)^" quoted "\s*[:;,(\x{2013}\x{2014}\x{B7}]")
         return "certo"
     return RegExMatch(full, "i)(*UCP)(?<![\w-])" quoted "$") || RegExMatch(full, "i)(*UCP)^" quoted "(?![\w-])") ? "talvez" : ""
 }
 
-; No app 20.10192.0.0 o botão ao lado de "Começar do zero" tem 14 letras além de "Nuvem" ou do nome do ambiente, sempre as mesmas 14.
-CentralInFrame(full, name) => name != "" && InStr(full, name, true) && StrLen(CentralBare(full)) - StrLen(name) = CentralRunFrame
+; O botão ao lado de "Começar do zero" é "Executado em: " e "Nuvem" ou o nome do ambiente. Em português bastam as 14 letras além do
+; nome, contadas no app em uso; nos outros idiomas, só com o começo exato.
+CentralInFrame(full, name) {
+    if name = "" || !InStr(full, name, true)
+        return false
+    bare := CentralBare(full)
+    if size := AppStart(bare, CentralApp.runsOn)
+        if SubStr(bare, size + 1) == CentralBare(name)
+            return true
+    return CentralApp.runFrame > 0 && StrLen(bare) - StrLen(name) = CentralApp.runFrame
+}
 
-; O botão mostra este nome, e não outro que termine igual? Só com dois sinais: o nome separado do resto, as 14 letras de sempre em
-; volta dele, o texto na tela igual ao nome.
+; O botão mostra este nome, e não outro que termine igual? Só com dois sinais: o nome separado do resto, o texto de sempre em
+; volta dele (CentralInFrame), o texto na tela igual ao nome.
 CentralButtonProves(hwnd, button, name) {
     if !button.HasOwnProp("name") || !button.HasOwnProp("element") || name = "" || !InStr(button.name, name, true)
         return false
     holds := CentralNameHolds(button.name, name), frame := CentralInFrame(button.name, name)
     if holds = "certo" && frame
         return true
-    return (holds != "" || frame) && CentralSeenText(hwnd, button) = name
+    return (holds != "" || frame) && Fold(CentralSeenText(hwnd, button)) = Fold(name)
 }
 
 ; O nome que pode ser guardado, ou "". Do ambiente e das sessões fica só o começo, que é da interface.
 CentralInterfaceName(name, titles) {
-    for language, names in CentralNames {
-        if InStr(name, names.more, true) = 1
-            return names.more "(título)"
-        if InStr(name, names.environment, true) = 1 && SubStr(name, StrLen(names.environment) + 1) != CentralCloudLabel
-            return names.environment "(nome)"
+    for language, names in AppNames {
+        if size := AppStart(name, names.more)
+            return SubStr(name, 1, size) T("oculto_titulo")
+        if (size := AppStart(name, names.environment) || AppStart(name, names.runsOn)) && !AppIs(SubStr(name, size + 1), names.cloud)
+            return SubStr(name, 1, size) T("oculto_nome")
     }
     return CentralIsInterfaceName(name, titles) ? Trim(RegExReplace(name, "\s+", " ")) : ""
 }
@@ -476,7 +472,12 @@ CentralIsInterfaceName(name, titles) {
         . "|open|close|send|new|session|conversation|chat|more|options|for|voice|use|mode|message|sidebar|copy|stop|add|settings|search|back|forward|minimize|maximize|restore|"
         . "|start|scratch|from|end|exit|leave|call|microphone|mute|unmute|button|window|tab|panel|page|list|actions|turn|on|off|sound|audio|talk|speak|listen|dictate|dictation|"
         . "|pause|resume|cancel|confirm|save|edit|delete|remove|rename|name|pin|unpin|archive|unarchive|share|attach|file|files|show|hide|expand|collapse|all|response|select|"
-        . "|choose|change|model|effort|environment|environments|cloud|repository|to|the|with|your|"
+        . "|choose|change|model|effort|environment|environments|cloud|repository|to|the|with|your|runs|folder|other|machines|computer|"
+        . "|los|las|del|el|la|y|en|con|una|abrir|cerrar|enviar|nueva|nuevo|sesión|conversación|más|opciones|mensaje|copiar|detener|agregar|añadir|configuración|ajustes|volver|avanzar|"
+        . "|restaurar|iniciar|empezar|desde|cero|finalizar|terminar|salir|llamada|activar|desactivar|micrófono|silencio|botón|menú|ventana|pestaña|panel|página|acciones|opción|"
+        . "|silenciar|sonido|audio|hablar|escuchar|dictar|dictado|conversar|reanudar|guardar|borrar|eliminar|quitar|cambiar|renombrar|carpeta|carpetas|ejecuta|ejecutar|dónde|se|"
+        . "|seleccionado|seleccionada|nombre|fijar|desfijar|archivar|desarchivar|enlace|adjuntar|archivo|mostrar|ocultar|expandir|contraer|todo|interrumpir|respuesta|"
+        . "|seleccionar|elegir|entorno|entornos|nube|repositorio|repositorios|otras|máquinas|computadora|ordenador|"
     name := Trim(RegExReplace(name, "\s+", " "))
     if name = "" || StrLen(name) > 60 || RegExMatch(name, "[\d@/\\]")
         return false

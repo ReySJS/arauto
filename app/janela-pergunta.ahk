@@ -44,9 +44,19 @@ AskPerson(title, text, buttons, settings := {}) {
     }
 }
 
+; Uma faixa de uma linha, que o clique atravessa. Quem pede a mostra.
+BannerWindow(text) {
+    window := AppWindow("", {topmost: true, passive: true})
+    window.MarginX := 22, window.MarginY := 10
+    window.Font("s12 w400")
+    window.AddText(, text)
+    WinSetTransparent(255, window)   ; a layered window, so the click goes through
+    return window
+}
+
 ; Um erro que não deixa seguir. Se nem a janela do programa abrir, fica a caixa do Windows.
 TellTrouble(title, text) {
-    try AskPerson(title, text, [["Fechar", ""]], {trouble: true})
+    try AskPerson(title, text, [[T("fechar"), ""]], {trouble: true})
     catch
         MsgBox(text, title, "Iconx")
 }

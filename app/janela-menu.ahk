@@ -64,7 +64,7 @@ class MenuWindow extends AppWindow {
     }
 
     __New(items, x, y) {
-        super.__New("Menu do " ProductName, {topmost: true, menu: true})
+        super.__New(T("menu_janela", ProductName), {topmost: true, menu: true})
         this.items := items, this.hot := 0, this.byKey := false, this.controls := [], this.index := Map()
         if this.plain
             this.colors := MenuWindow.SystemColors(), this.BackColor := this.Hex("back")
