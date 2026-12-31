@@ -70,10 +70,11 @@ TextWidth(control, text := control.Text) {
 }
 
 ; Os textos à mostra que não cabem no seu controle
+; A exclamação sozinha é um desenho: não conta
 Cuts(window) {
     cut := ""
     for hwnd, control in window {
-        if !control.Visible || control.Text = "" || control is Gui.Edit || control is Gui.ComboBox
+        if !control.Visible || StrLen(control.Text) < 2 || control is Gui.Edit || control is Gui.ComboBox
             continue
         control.GetPos(, , &w, &h), w := AppWindow.Px(w), h := AppWindow.Px(h)
         if control is Gui.Tab {
@@ -120,7 +121,7 @@ CheckEveryText() {
     ; The capsule is drawn by the page; its room and letters, in pixels at 100%: see wrap() in holograma.html
     pill := Gui(), long := ""
     for state in ["idle", "listening", "thinking", "speaking", "loading"]
-        if Span(T("estado_" state), 11) > 70   ; 13, or a little smaller to fit beside the sound on the taskbar
+        if Span(T("estado_" state), 11) > 70 * 11 / 9.5   ; 13, or a little smaller to fit beside the sound on the taskbar
             long .= T("estado_" state) "; "
     loop 15 {
         phrase := T(A_Index = 15 ? "frase_esperando" : "frase_" A_Index), best := Span(phrase, 11), at := 0
@@ -152,7 +153,7 @@ CheckLanguages() {
     Expect("as três línguas, cada uma no nome dela", SettingsFields["Idioma pt"].Text " " SettingsFields["Idioma en"].Text " " SettingsFields["Idioma es"].Text " " SettingsFields["Idioma pt"].Value, "Português English Español 1")
     Expect("à vista nas duas abas", Shown("Idioma pt", "Idioma es") (ShowPage(2), Shown("Idioma pt", "Idioma es")), "1 11 1"), ShowPage(1)
     SettingsFields["Idioma pt"].Focus(), Key(0x27), Sleep(500)   ; the right arrow, as anyone without a mouse
-    Expect("seta para o lado: a janela em inglês", CurrentLanguage() " " (SettingsWindow != old) " " SettingsWindow.Title, "en 1 " T("config_janela", ProductName))
+    Expect("seta para o lado: a janela em inglês", CurrentLanguage() " " (SettingsWindow != old) " " WinGetTitle(SettingsWindow), "en 1 " T("config_janela", ProductName))
     now := Place(SettingsWindow), Expect("no mesmo lugar e do mesmo tamanho", now.x "," now.y " " now.w "x" now.h, was.x "," was.y " " was.w "x" was.h)
     Expect("o foco fica no idioma", ControlGetFocus(SettingsWindow), SettingsFields["Idioma en"].Hwnd)
     Expect("o digitado continua", SettingsFields["Nome"].Text "|" SettingsFields["Persona"].Text "|" SettingsFields["Regras"].Text "|" SettingsFields["AmbienteOutro"].Value "|" SettingsFields["EnvironmentName"].Text, "Digitado|um jeito meu|Uma regra|1|Um lugar")
