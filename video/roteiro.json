@@ -37,9 +37,9 @@
         { "de": 21.16, "ate": 23.52, "texto": "e o holograma mostra\ncada passo da criação." }
       ] },
     { "texto": "Pergunte o que está em andamento, e ela responde.",
-      "tomada": "tomada-3", "de": 24.22, "ate": 27.26, "em": 28.5,
+      "tomada": "tomada-3", "de": 24.7, "ate": 27.26, "em": 28.98,
       "legendas": [
-        { "de": 24.22, "ate": 27.26, "texto": "Pergunte o que está em andamento,\ne ela responde." }
+        { "de": 24.7, "ate": 27.26, "texto": "Pergunte o que está em andamento,\ne ela responde." }
       ] },
     { "texto": "Mande um recado, e ela entrega na sessão certa.",
       "tomada": "tomada-3", "de": 27.9, "ate": 30.18, "em": 32.5,
@@ -52,14 +52,14 @@
         { "de": 30.86, "ate": 34.64, "texto": "Tarefa nova? Ela propõe, você aprova,\ne ela abre a sessão." }
       ] },
     { "texto": "Quando essa sessão termina, ou precisa de uma decisão, ela avisa.",
-      "tomada": "tomada-3", "de": 35.05, "ate": 39.14, "em": 41.2,
+      "tomada": "tomada-3", "de": 35.6, "ate": 39.14, "em": 41.75,
       "legendas": [
-        { "de": 35.05, "ate": 39.14, "texto": "Quando essa sessão termina,\nou precisa de uma decisão, ela avisa." }
+        { "de": 35.6, "ate": 39.14, "texto": "Quando essa sessão termina,\nou precisa de uma decisão, ela avisa." }
       ] },
     { "texto": "As perguntas chegam uma de cada vez, e a sua resposta volta pra quem perguntou.",
-      "tomada": "tomada-3", "de": 39.64, "ate": 44.53, "em": 46.0,
+      "tomada": "tomada-3", "de": 40.01, "ate": 44.53, "em": 46.37,
       "legendas": [
-        { "de": 39.64, "ate": 41.93, "texto": "As perguntas chegam uma de cada vez," },
+        { "de": 40.01, "ate": 41.93, "texto": "As perguntas chegam uma de cada vez," },
         { "de": 42.26, "ate": 44.53, "texto": "e a sua resposta volta\npra quem perguntou." }
       ] },
     { "texto": "Antes de publicar, apagar ou arquivar, ela pergunta. Quem decide é você.",

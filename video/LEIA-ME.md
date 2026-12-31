@@ -23,6 +23,7 @@ O resultado sai em `saida/arauto.mp4` e `saida/arauto.srt`. As tomadas da narra�
 
 ```
 npm run gerar -- --som-de video-aprovado.mp4   # aproveita o som de um vídeo pronto; serve quando só a imagem muda
+npm run gerar -- --voz gravacao.wav            # voz gerada, com efeito aplicado por fora (veja Narração)
 npm run gerar -- --mudo                        # só a imagem, para testar
 ```
 
@@ -92,6 +93,17 @@ O holograma não é cópia: vem de `../app/holograma.html`. Se ele mudar no prog
   4. `em` é o segundo do vídeo em que a fala entra. Se mudar, ajuste a cena correspondente em `cena/tempos.js`.
 
 Cada tomada sai um pouco diferente, mesmo com o mesmo texto. Escute antes de aceitar. Para refazer uma fala só, use `--fala 13`: ela é gravada junto com as vizinhas, para o tom combinar com uma tomada que você ainda tenha.
+
+### Voz gerada, com efeito de outro programa
+
+O efeito também pode vir de um programa de voz ao vivo. A gravação substitui a narração inteira, e o "C leve" não entra por cima.
+
+1. Gere o vídeo com as tomadas (`npm run gerar`) e toque o `saida/arauto.mp4` do começo ao fim, com o som passando pelo efeito.
+2. Grave o resultado em WAV, 48 kHz, do começo ao fim e sem pausar. Desligue os avisos do Windows. Começar com até 3 segundos de diferença não atrapalha.
+3. Rode `npm run gerar -- --voz gravacao.wav`, com as mesmas tomadas em `narracao/`. Ele mede o atraso de cada fala, põe cada uma no seu tempo, silencia o que sobra entre elas e acerta só o volume.
+4. Se alguma fala estiver fora do lugar, ele para e diz qual. Escute esse trecho e grave de novo.
+
+A gravação também fica fora do repositório. Antes de publicar, confira nos termos do programa de efeito se o uso é permitido.
 
 ## O que manter igual
 
