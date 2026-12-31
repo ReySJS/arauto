@@ -1,0 +1,82 @@
+/* Colours come from video.json as CSS variables (--fundo, --destaque...). Sizes are pixels of a 1920x1080 frame. */
+@font-face { font-family: Inter; font-weight: 400; src: url(../fontes/Inter-Regular.woff2) }
+@font-face { font-family: Inter; font-weight: 500; src: url(../fontes/Inter-Medium.woff2) }
+@font-face { font-family: Inter; font-weight: 600; src: url(../fontes/Inter-SemiBold.woff2) }
+@font-face { font-family: "Inter Display"; font-weight: 500; src: url(../fontes/InterDisplay-Medium.woff2) }
+@font-face { font-family: "Inter Display"; font-weight: 600; src: url(../fontes/InterDisplay-SemiBold.woff2) }
+/* The hologram asks for the Windows font by name: here that name draws Inter, on any machine */
+@font-face { font-family: "Segoe UI Variable Text"; font-weight: 600; src: url(../fontes/Inter-SemiBold.woff2) }
+/* The program's windows: Selawik is Microsoft's open font with Segoe UI's measures */
+@font-face { font-family: Selawik; font-weight: 400; src: url(../fontes/selawik-latin-400-normal.woff2) }
+@font-face { font-family: Selawik; font-weight: 600; src: url(../fontes/selawik-latin-600-normal.woff2) }
+
+* { box-sizing: border-box; margin: 0 }
+body { width: 1920px; height: 1080px; overflow: hidden; background: var(--fundo); color: var(--texto); font-family: Inter; position: relative }
+canvas { position: absolute }
+
+/* Shared by the scenes */
+.cena { position: absolute; inset: 0; visibility: hidden }
+.mesa { background: var(--mesa) }
+.legenda { position: absolute; left: 0; right: 0; bottom: 64px; text-align: center; font: 600 54px/1.2 "Inter Display" }
+.aviso { position: absolute; left: 56px; top: 44px; font: 600 26px Inter; color: var(--texto); background: var(--etiqueta); padding: 9px 18px; border-radius: 6px }
+.linha { position: absolute; left: 0; right: 0; text-align: center }
+.suave { color: var(--suave) }
+
+/* Sessions around the Central */
+#rede { position: absolute; inset: 0 }
+#rede path { fill: none; stroke-width: 3 }
+#nome-central { left: 660px; width: 600px; top: 506px; font: 600 52px "Inter Display" }
+.cartao { position: absolute; width: 360px; height: 140px; border-radius: 20px; background: var(--janela); border: 2px solid var(--borda); padding: 24px 28px; font: 600 34px/1.2 "Inter Display" }
+.estado { display: flex; align-items: center; gap: 14px; margin-top: 16px; font: 500 27px/1.2 Inter; color: var(--suave) }
+.estado i { width: 16px; height: 16px; border-radius: 50%; flex: none }
+.balao { position: absolute; font: 500 32px/72px Inter; height: 76px; border-radius: 20px; padding: 0 28px; white-space: nowrap; border: 2px solid var(--borda) }
+.balao.pessoa { right: 540px; background: var(--destaque); border-color: var(--destaque); color: #fff }
+.balao.central { left: 540px; background: var(--janela) }
+.recado { position: absolute; width: 60px; height: 42px; margin: -21px 0 0 -30px }
+
+/* Shortcut */
+.tecla { position: absolute; top: 400px; height: 200px; border-radius: 26px; background: var(--janela); border: 3px solid var(--borda); font: 600 72px/194px "Inter Display"; text-align: center }
+.tecla.apertada { background: var(--destaque); color: #fff; transform: translateY(10px) }
+
+/* Made-up desktop behind the program */
+.fundo-janela { position: absolute; border-radius: 16px; background: var(--janela); border: 2px solid var(--borda) }
+.fundo-janela b { position: absolute; left: 28px; height: 18px; border-radius: 9px; background: var(--mesa) }
+
+/* The taskbar, enlarged by --u so that the hologram can be read */
+.barra { position: absolute; left: 0; right: 0; bottom: 0; height: calc(48px * var(--u)); background: var(--barra); box-shadow: 0 -2px 0 var(--borda) }
+.barra i { position: absolute; top: calc(12px * var(--u)); width: calc(24px * var(--u)); height: calc(24px * var(--u)); border-radius: calc(6px * var(--u)); background: var(--mesa); box-shadow: inset 0 0 0 2px var(--linha) }
+.barra b { position: absolute; right: 0; width: calc(72px * var(--u)); text-align: center; font: 400 calc(12px * var(--u))/calc(48px * var(--u)) Selawik }
+
+/* Windows of the program, in pixels of Windows at 100%; tempos.js says how much each one is enlarged */
+.janela { position: absolute; transform-origin: 0 0; background: var(--janela); border-radius: 14px; box-shadow: 0 0 0 1px var(--borda), 0 6px 22px rgba(30,25,25,.22); font: 400 13.33px/17.5px Selawik; color: var(--texto) }
+.janela > *, .aba > * { position: absolute; margin: 0; white-space: nowrap }
+.janela .titulo { top: 20px; font: 600 18.67px/25px Selawik }
+.janela .grupo { font-weight: 600 }
+.janela .aba { inset: 0 }
+.janela .nome-aba { top: 58px; width: 80px; height: 30px; text-align: center; line-height: 30px }
+.janela .aberta { font-weight: 600 }
+.janela .aberta::after { content: ""; position: absolute; left: 0; right: 0; top: 31px; height: 3px; background: var(--destaque) }
+.janela .aberta.em-uso { border-radius: 7px; box-shadow: inset 0 0 0 1.5px var(--destaque) }
+.janela .risco { left: 20px; top: 91px; width: 734px; height: 1px; background: var(--borda) }
+.janela .campo { border: 1px solid var(--campo); border-radius: 8px; line-height: 32px; padding-left: 12px; background: var(--janela) }
+.janela .campo.em-uso { border: 2px solid var(--destaque); line-height: 30px; padding-left: 11px }
+.janela .varias { line-height: 17.5px; padding-top: 7px }
+.janela .desligado { background: transparent; border-color: var(--borda) }
+.janela .marcar { width: 18px; height: 18px; border: 1px solid var(--campo); border-radius: 5px }
+.janela .painel { border-radius: 10px; background: var(--fundo) }
+.janela .opcao { height: 24px; border-radius: 6px; background: var(--janela); box-shadow: inset 0 0 0 1px var(--campo); line-height: 23px; padding-left: 26px }
+.janela .opcao.cor { padding-left: 27px }
+.janela .opcao.marcada { box-shadow: inset 0 0 0 1.5px var(--destaque) }
+.janela .opcao.em-uso { box-shadow: inset 0 0 0 2px var(--texto) }
+.janela .opcao.apagada { opacity: .45 }
+.janela .opcao svg { position: absolute; left: 6px; top: 5px; width: 14px; height: 14px }
+.janela .opcao.cor svg { left: 5px; top: 4px; width: 16px; height: 16px }
+.janela .botao { height: 36px; border-radius: 8px; background: var(--fundo); box-shadow: inset 0 0 0 1px var(--borda); text-align: center; font: 600 13.33px/35px Selawik }
+.janela .principal { background: var(--destaque); color: #fff; box-shadow: none }
+.janela .com-foco { box-shadow: inset 0 0 0 2px var(--destaque), inset 0 0 0 4px #fff }
+.janela .seta { position: absolute; right: 9px; top: 13px; width: 12px }
+.mouse { position: absolute; left: 0; top: 0; width: 34px; z-index: 2 }
+
+/* Project page */
+#pagina { position: absolute; left: 330px; top: 120px; width: 1260px; height: 760px; background: #fff; border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 2px var(--borda) }
+#pagina img { position: absolute; left: 0; top: 0; width: 1260px }

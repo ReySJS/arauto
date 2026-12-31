@@ -1,0 +1,27 @@
+{
+  "programa": {
+    "retrata": "v0.1.8",
+    "olhar": ["app/holograma.html", "app/holograma.ahk", "app/barra.ahk", "app/janela-configuracao.ahk", "app/janela-pergunta.ahk", "app/janela-visual.ahk", "app/atalho.ahk", "app/passos.ahk", "app/cores.ahk", "app/prompt-modelo.txt", "README.md"]
+  },
+  "holograma": "../app/holograma.html",
+  "corDoHolograma": { "lit": "#3db4ff", "deep": "#0061ff" },
+  "cores": {
+    "fundo": "#f7f5f2",
+    "mesa": "#e9e5df",
+    "barra": "#f3f3f3",
+    "janela": "#ffffff",
+    "texto": "#1e1919",
+    "suave": "#5c5652",
+    "borda": "#d8d3cb",
+    "campo": "#8a837c",
+    "linha": "#c9c3ba",
+    "destaque": "#0061ff",
+    "pronto": "#1a8f4c",
+    "atencao": "#d98e00",
+    "neutro": "#8a837b",
+    "etiqueta": "#ffc23d"
+  },
+  "nomeDeExemplo": "Rey",
+  "quadrosPorSegundo": 30,
+  "duracao": 79.7
+}

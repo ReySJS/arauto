@@ -2,10 +2,13 @@ name: Montar
 
 # Main, branch claude/... ou pull request: monta, testa e deixa os pacotes para baixar na página da execução.
 # Tag v1.2.3: faz o mesmo e publica a Release, com o instalador e o código-fonte do AutoHotkey que vai dentro dele.
+# A pasta video/ não faz parte do programa: mudança só nela não monta nada. As tags montam sempre.
 on:
   pull_request:
+    paths-ignore: ["video/**"]
   push:
     branches: ["main", "claude/**"]
+    paths-ignore: ["video/**"]
     tags: ["v*"]
 
 permissions: {}

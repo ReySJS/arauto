@@ -1,0 +1,6 @@
+node_modules/
+saida/
+# Voz sintética: o guia (LEIA-ME.md, "Narração") explica por que fica fora e como obter
+narracao/*.flac
+narracao/*.wav
+/*.wav
