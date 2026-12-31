@@ -1,189 +1,250 @@
 ﻿#Requires AutoHotkey v2.0 64-bit
 
-; janela-configuracao: a primeira abertura e o item "Configurar…". Pergunta o que é de cada pessoa, grava o config.ini
-; e monta o prompt.txt. Só o nome é obrigatório; as cores e o ambiente de nuvem ficam numa segunda coluna,
-; recolhida. Um prompt.txt feito à mão só é trocado se a pessoa disser que sim.
+; janela-configuracao: a primeira abertura e o item "Configurar…".
+; Aba Central: o que é de cada pessoa. Grava o config.ini e monta o prompt.txt; só o nome é obrigatório.
+; Aba Visual: o holograma e as cores, que mudam na hora e só ficam com "Salvar".
+; Um prompt.txt feito à mão só é trocado se a pessoa disser que sim.
 
 global SettingsWindow := 0, SettingsFields := Map()
-; The second column shows one of these at a time, or none: button key => {controls, panel}
-global SettingsSides := Map()
-global SettingsLook := 0                             ; the colours being tried; only "Salvar" keeps them
+global SettingsTabs := ["Central", "Visual"]
+global SettingsPages := Map()                        ; tab => {controls, panels}
+global SettingsBefore := Map()                       ; the answers when the window opened
+global SettingsLook := 0                             ; the colours being tried
+global SettingsHologram := 0, SettingsHologramBefore := 0   ; the choices of the hologram: in the window, and when it opened
+global SettingsTried := false                        ; the hologram is showing choices that were not saved
+global SettingsLoose := ""                           ; the place marked for outside the taskbar, seen or not
+
+global SettingsWheres := [["taskbar", "Na barra de tarefas"], ["loose", "Fora da barra de tarefas"]]
+global SettingsSides := [["right", "Lado direito"], ["left", "Lado esquerdo"]]
+global SettingsPlaces := [["free", "Livre"], ["top-left", "Superior esquerdo"], ["top-right", "Superior direito"]
+    , ["bottom-left", "Inferior esquerdo"], ["bottom-right", "Inferior direito"]]
+global SettingsBodies := [["none", "Sem fundo"], ["glass", "Translúcido"], ["full", "Cheio"]]
+global SettingsSizes := [["normal", "Normal"], ["large", "Grande"]]
 
 ShowSettings(*) {
-    global SettingsWindow, SettingsFields, SettingsLook
+    global SettingsWindow, SettingsLook, SettingsHologram, SettingsHologramBefore, SettingsLoose := HologramLoose(), SettingsBefore, SettingsTried := false
     if SettingsWindow
         return SettingsWindow.Show()
-    saved := CentralSavedAnswers(), SettingsLook := SavedLook()
-    SettingsSides["Cores"] := {controls: [], panel: 0}, SettingsSides["Avancado"] := {controls: [], panel: 0}
-    SettingsWindow := AppWindow(ProductName ": configurar"), wide := 460, second := SettingsWindow.MarginX + wide + 26
-    MonitorGetWorkArea(, , &top, , &bottom), room := (bottom - top) * 96 / A_ScreenDPI, tight := room <= 640, gap := tight ? 4 : 12   ; tighter on a small screen
-    SettingsWindow.Heading("Configurar o " ProductName, wide)
-    SettingsWindow.AddText("xm y+" gap + 4 " w" wide, tight ? "Ficam só neste computador e viram as instruções da Central."
-        : "Estas respostas ficam só neste computador. Elas viram as instruções da Central, a sessão do app do Claude com quem você conversa por voz.")
-    Field("Nome", "Seu nome")
-    Field("Tratamento", "Como quer ser chamado(a)? Em branco, uso o seu nome")
-    Choice("Idioma", "Em que idioma ela deve responder?", ["português do Brasil", "inglês", "espanhol"])
-    Choice("Persona", "Jeito de falar (escolha ou escreva o seu)", ["natural, sem personagem", "mordomo elegante e levemente irônico", "direta e bem-humorada"])
-    SettingsWindow.AddText("xm y" SettingsWindow.below + gap " w" wide, tight ? "Regras extras (opcional), uma por linha" : "Regras extras (opcional): o que mais ela deve saber ou seguir, uma por linha")
-    SettingsFields["Regras"] := SettingsWindow.Field("xm", 4, wide, saved["Regras"], room > 700 ? 5 : room > 640 ? 3 : 2)
-    Check("LigarVoz", "Ligar a voz ao abrir a Central", saved.Get("LigarVoz", "0") = "1", "xm y" SettingsWindow.below + (tight ? 6 : 11), 250)
-    Check("Iniciar", "Iniciar com o Windows", StartsWithWindows(), "x+10 yp", 200)
-    Check("AvisarVersao", "Avisar quando houver versão nova", UpdateWanted(), "xm y+4", wide)
-    SettingsWindow.Button("xm y+" (tight ? 10 : 18), "Salvar", (*) => SaveSettings(), true, 90).Opt("+Default")
-    SettingsWindow.Button("x+10 yp", "Agora não", CloseSettings, false, 100)
-    SettingsFields["Cores"] := SettingsWindow.Button("x+10 yp", "Cores", (*) => ShowSide(SideShown("Cores") ? "" : "Cores"), false, 80)
-    SettingsFields["Avancado"] := SettingsWindow.Button("x+10 yp", "Opções avançadas", (*) => ShowSide(SideShown("Avancado") ? "" : "Avancado"), false, 160)
-    AddVersion(tight, wide)
-    AddColors(second)
-
-    ; Ambiente de nuvem, numa segunda coluna
-    chosen := (saved.Get("EnvironmentName", "") . saved.Get("EnvironmentId", "")) != ""
-    Advanced(SettingsWindow.Label("x" second + 16 " y" SettingsWindow.MarginY + 14 " w318", "Em qual ambiente de nuvem do Claude Code criar a Central?", "soft"))
-    SettingsFields["AmbienteDoApp"] := Advanced(SettingsWindow.Mark("Radio", "xp y+10 w318 Group" (chosen ? "" : " Checked"), "O que o app já usa (recomendado)", "soft"))
-    SettingsFields["AmbienteOutro"] := Advanced(SettingsWindow.Mark("Radio", "xp y+4 w318" (chosen ? " Checked" : ""), "Outro, que eu digo pelo nome", "soft"))
-    Advanced(SettingsWindow.Label("xp y+14 w318", "Nome do ambiente, igual ao que aparece no app do Claude", "soft"))
-    SettingsFields["EnvironmentName"] := Advanced(SettingsWindow.Field("xp", 4, 318, saved.Get("EnvironmentName", "")))
-    Advanced(SettingsWindow.Label("x" second + 16 " y" SettingsWindow.below + 12 " w318", "Código do ambiente. Pode ficar em branco; se você souber, começa com env_", "soft"))
-    SettingsFields["EnvironmentId"] := Advanced(SettingsWindow.Field("xp", 4, 318, saved.Get("EnvironmentId", "")))
-    SettingsSides["Avancado"].panel := SettingsWindow.Panel(second, SettingsWindow.MarginY, 350, SettingsWindow.below + 16 - SettingsWindow.MarginY)
-    for name in ["AmbienteDoApp", "AmbienteOutro"]
-        SettingsFields[name].OnEvent("Click", (*) => MarkEnvironment())
-    MarkEnvironment()
-    ShowSide(chosen ? "Avancado" : "")
+    before := Critical("On")   ; nothing uses the window while it is half made
+    SettingsLook := SavedLook(), SettingsHologram := HologramChoices(), SettingsHologramBefore := SettingsHologram.Clone()
+    for name in SettingsTabs
+        SettingsPages[name] := {controls: [], panels: []}
+    SettingsWindow := AppWindow(ProductName ": configurar"), SettingsWindow.MarginX := 20, SettingsWindow.MarginY := 18
+    reset := SettingsWindow.ButtonWidth("Voltar ao de fábrica")
+    SettingsWindow.Heading("Configurar o " ProductName, 734)
+    SettingsFields["Abas"] := SettingsWindow.Tabs("x20 y58", 734, SettingsTabs, (control, *) => ShowPage(control.Value))
+    bottom := Max(AddCentralPage(20, 394, 102), AddVisualPage(20, 394, 102)) + 10
+    SettingsWindow.Button("x20 y" bottom, "Salvar", (*) => SaveSettings(), true, 90).Opt("+Default")
+    SettingsWindow.Button("x+10 yp", "Agora não", CloseSettings, false, 110)
+    SettingsPages["Visual"].controls.Push(SettingsFields["Fabrica"] := SettingsWindow.Button("x" 754 - reset " yp", "Voltar ao de fábrica", FactoryLook, false, reset))
+    MarkEnvironment(), MarkLook(), ShowPage(1), SettingsBefore := SettingsNow()
 
     SettingsWindow.OnEvent("Close", CloseSettings), SettingsWindow.OnEvent("Escape", CloseSettings)
-    SettingsWindow.Show("AutoSize Center")
+    SettingsWindow.Show("w774 h" bottom + 54 " Center")
     SettingsFields["Nome"].Focus()
+    Critical(before)
     Log("Janela de configuração aberta")
+}
 
-    Field(key, label) {
-        SettingsWindow.AddText("xm y" (key = "Nome" ? "+" gap : SettingsWindow.below + gap) " w" wide, label)
-        SettingsFields[key] := SettingsWindow.Field("xm", 4, wide, saved.Get(key, ""))
+; Põe um controle ou uma área de apoio numa aba, para aparecer só com ela.
+OnPage(name, item) {
+    SettingsPages[name].%item is Gui.Control ? "controls" : "panels"%.Push(item)
+    return item
+}
+
+ShowPage(number) {
+    for i, name in SettingsTabs {
+        for control in SettingsPages[name].controls
+            control.Visible := i = number
+        for panel in SettingsPages[name].panels
+            i = number ? panel.DeleteProp("off") : panel.off := true
     }
-    Choice(key, label, options) {
-        SettingsWindow.AddText("xm y" SettingsWindow.below + gap " w" wide, label)
-        SettingsFields[key] := SettingsWindow.Field("xm", 4, wide, saved.Get(key, "") = "" ? options[1] : saved[key], 1, options)
+    SettingsFields["Abas"].Value := number
+    number = 2 ? ShowWindowColors() : SettingsWindow.Repaint()
+}
+
+; left, right, top: onde começam as duas colunas, de 360 cada. Devolve onde a mais comprida acaba.
+AddCentralPage(left, right, top) {
+    saved := CentralSavedAnswers()
+    Label("x" left " y" top " w360", "Seu nome"), Field("Nome", left)
+    Below(left, "Como quer ser chamado(a)? Em branco, uso o seu nome"), Field("Tratamento", left)
+    Below(left, "Em que idioma ela deve responder?"), Field("Idioma", left, , ["português do Brasil", "inglês", "espanhol"])
+    Below(left, "Jeito de falar (escolha ou escreva o seu)"), Field("Persona", left, , ["natural, sem personagem", "mordomo elegante e levemente irônico", "direta e bem-humorada"])
+    y := SettingsWindow.below + 10
+    Check("LigarVoz", "Ligar a voz ao abrir a Central", CentralOption("LigarVoz"))
+    Check("Iniciar", "Iniciar com o Windows", StartsWithWindows()), end := y
+
+    Label("x" right " y" top " w360", "Regras extras (opcional), uma por linha"), Field("Regras", right, 360, , 4)
+    top := SettingsWindow.below + 10, x := right + 14
+    chosen := (saved.Get("EnvironmentName", "") . saved.Get("EnvironmentId", "")) != ""
+    OnPage("Central", SettingsWindow.Title("x" x " y" top + 8 " w332", "Ambiente de nuvem da Central", "soft"))
+    for one in [["AmbienteDoApp", "O que o app já usa (recomendado)", !chosen], ["AmbienteOutro", "Outro, que eu digo pelo nome", chosen]] {
+        control := SettingsWindow.Mark("Radio", "x" x " y" top + 2 + 28 * A_Index " w332" (A_Index = 1 ? " Group" : "") (one[3] ? " Checked" : ""), one[2], "soft")
+        SettingsFields[one[1]] := OnPage("Central", control), control.OnEvent("Click", (*) => MarkEnvironment())
     }
-    Advanced(control) {
-        SettingsSides["Avancado"].controls.Push(control)
-        return control
+    Label("x" x " y" top + 90 " w332", "Nome do ambiente, igual ao do app", "soft"), Field("EnvironmentName", x, 332)
+    Below(x, "Código do ambiente (pode ficar em branco)", 332, "soft"), Field("EnvironmentId", x, 332)
+    OnPage("Central", SettingsWindow.Panel(right, top, 360, SettingsWindow.below + 14 - top))
+    return Max(end, SettingsWindow.below + 14)
+
+    Label(options, text, on := "back") => OnPage("Central", SettingsWindow.Label(options, text, on))
+    Below(x, text, wide := 360, on := "back") => Label("x" x " y" SettingsWindow.below + 9 " w" wide, text, on)
+    Field(key, x, wide := 360, choices := 0, rows := 1) {
+        text := saved.Get(key, "")
+        SettingsFields[key] := OnPage("Central", SettingsWindow.Field(x, 4, wide, choices && text = "" ? choices[1] : text, rows, choices))
     }
-    Check(key, label, on, place, width) {
-        SettingsFields[key] := SettingsWindow.Mark("Checkbox", place " w" width (on ? " Checked" : ""), label)
+    Check(key, text, on) {
+        SettingsFields[key] := OnPage("Central", SettingsWindow.Mark("Checkbox", "x" left " y" y " w360" (on ? " Checked" : ""), text)), y += 28
     }
 }
 
-; A faixa da versão, embaixo dos botões: a instalada e o botão de procurar, ou a nova e o botão que abre a página.
-AddVersion(tight, wide) {
-    global UpdateState
-    if UpdateState != "asking"
-        UpdateState := ""
-    SettingsFields["Avancado"].GetPos(, &top, , &high), top += high + (tight ? 8 : 16), left := SettingsWindow.MarginX
-    inside := tight ? 4 : 8
-    SettingsFields["Faixa"] := SettingsWindow.Panel(left, top, wide, 36 + 2 * inside)
-    SettingsFields["Versao"] := SettingsWindow.Label("x" left + 14 " y" top + inside " w" wide - 254 " h38", "", "soft")
-    SettingsFields["Procurar"] := SettingsWindow.Button("x" left + wide - 228 " y" top + inside, "", (*) => UpdateFound = "" ? UpdateByHand() : UpdateOpenPage(), false, 220, "soft")
-    SettingsFields["Procurar"].Visible := UpdateInstalled != ""   ; the source code has no number to compare
-    UpdateShown()
-}
-
-; A resposta mudou: põe na faixa, se a janela estiver aberta.
-UpdateShown() {
-    if !SettingsWindow
-        return
-    now := "Versão " UpdateInstalled "`n"
-    SettingsFields["Versao"].Text := UpdateInstalled = "" ? "Versão do código-fonte" : UpdateFound != "" ? "Versão " UpdateFound " disponível`nA sua é a " UpdateInstalled "."
-        : now (UpdateState = "asking" ? "Procurando…" : UpdateState = "latest" ? "Você já tem a mais nova." : UpdateState = "failed" ? "Não deu para conferir agora." : "Instalada neste computador.")
-    SettingsFields["Procurar"].Text := UpdateFound = "" ? "Procurar atualização agora" : "Abrir a página da versão"
-    SettingsFields["Faixa"].line := UpdateFound = "" ? "soft" : "focus"
-    DllCall("InvalidateRect", "ptr", SettingsWindow.Hwnd, "ptr", 0, "int", 1)
-}
-
-; A coluna das cores: as das janelas e do holograma, o fundo e, se a pessoa quiser, outra cor só para o holograma.
-AddColors(left) {
-    x := left + 16, y := SettingsWindow.MarginY + 14
-    SettingsFields["CorDe"] := Title("")   ; ShowSide says whose colour it is
-    Group("window", LookColors, "main")
-    Title("Fundo das janelas")
-    Group("ground", LookGrounds, "back")
-    SettingsFields["HologramaAparte"] := Side(SettingsWindow.Mark("Checkbox", "x" x " y" y " w318" (SettingsLook.apart ? " Checked" : ""), "Outra cor no holograma", "soft"))
-    SettingsFields["HologramaAparte"].OnEvent("Click", (*) => TryLook()), y += 34
+AddVisualPage(left, right, top) {
+    x := left, y := top
+    Group("Local do holograma", 1), Choose("where", SettingsWheres, [[0, 0, 152], [152, 0, 184]]), End()
+    Group("Posicionamento", 2), Choose("side", SettingsSides, [[0, 0, 152], [0, 1, 152]]), y -= 56   ; one of the two is seen (ShowPlaces)
+    Choose("place", SettingsPlaces, [[0, 0, 64], [64, 0, 146], [210, 0, 130], [64, 1, 146], [210, 1, 130]]), End()
+    Group("Mostrar com a esfera", 1), Check("words", "Estado e passos escritos", 0, 188), Check("voice", "Acompanhar a voz", 188, 148), y += 28, End()
+    Group("Fundo do holograma", 2), Choose("body", SettingsBodies, thirds := [[0, 0, 112], [112, 0, 112], [224, 0, 112]])
+    Check("border", "Borda", 0, 112), Check("see", "Esfera translúcida", 112, 148), y += 28, End()
+    SettingsFields["TituloTamanho"] := Group("Tamanho", 1), Choose("size", SettingsSizes, thirds), End(), bottom := y
+    x := right, y := top
+    Group("Cor do holograma", 3), Swatches("hologram", LookColors, "main"), End()
+    Group("Cor das janelas", 1), Check("same", "Igual à do holograma", 0, 172), y += 28, Swatches("window", LookColors, "main")
+    y -= 84, End(), SettingsPages["Visual"].last := [Group("Fundo das janelas", 1), Swatches("ground", LookGrounds, "back")*]
     if SettingsWindow.plain
-        Side(SettingsWindow.Label("x" x " y" y " w318", "Com o alto contraste do Windows ligado, as janelas usam as cores dele.")), y += 44
-    SettingsSides["Cores"].panel := SettingsWindow.Panel(left, SettingsWindow.MarginY, 350, 0), SettingsSides["Cores"].short := y - SettingsWindow.MarginY
-    Group("hologram", LookColors, "lit"), SettingsSides["Cores"].tall := y - SettingsWindow.MarginY
+        OnPage("Visual", SettingsWindow.Label("x" right " y" y + 12 + 84 " w360", "Com o alto contraste do Windows ligado, as janelas usam as cores dele."))
+    return Max(bottom, y + 12 + 84)
 
-    Title(text) {
-        y += 24
-        return Side(SettingsWindow.Label("x" x " y" y - 24 " w318", text, "soft"))
+    ; O nome do grupo e a área de apoio com esta quantidade de linhas.
+    Group(title, rows) {
+        OnPage("Visual", SettingsWindow.Panel(x, y, 360, 34 + 28 * rows))
+        y += 28
+        return OnPage("Visual", SettingsWindow.Title("x" x + 14 " y" y - 22 " w332", title, "soft"))
     }
-    ; Three to a row; the arrow keys go through them in this order
-    Group(name, items, tone) {
-        for item in items {
-            control := Side(SettingsWindow.Swatch("x" x + 106 * Mod(A_Index - 1, 3) " y" y + 32 * ((A_Index - 1) // 3) " w106"
-                . (A_Index = 1 ? " Group" : "") (item.key = SettingsLook.%name% ? " Checked" : ""), item.name, item.%tone%, "soft"))
-            SettingsFields[name " " item.key] := control, control.OnEvent("Click", (*) => TryLook())
+    End() => y += 12
+    ; cells: de cada opção, onde começa, em que linha e a largura, das 340 do grupo
+    Choose(name, list, cells) {
+        for i, one in list {
+            control := SettingsWindow.Mark("Radio", Cell(cells[i]*) (i = 1 ? " Group" : ""), one[2], "soft")
+            SettingsFields[name " " one[1]] := OnPage("Visual", control), control.OnEvent("Click", (*) => TryLook())
         }
-        y += 32 * Ceil(items.Length / 3) + 12
+        y += 28 * (cells[list.Length][2] + 1)
     }
-    Side(control) {
-        SettingsSides["Cores"].controls.Push(control)
-        return control
+    Swatches(name, items, tone) {
+        made := []
+        for i, item in items {
+            control := OnPage("Visual", SettingsWindow.Swatch(Cell(112 * Mod(i - 1, 3), (i - 1) // 3, 112) (i = 1 ? " Group" : ""), item.name, item.%tone%, "soft"))
+            SettingsFields[name " " item.key] := control, control.OnEvent("Click", (*) => TryLook()), made.Push(control)
+        }
+        y += 28 * Ceil(items.Length / 3)
+        return made
     }
+    Check(name, text, over, wide) {
+        SettingsFields[name] := OnPage("Visual", SettingsWindow.Mark("Checkbox", Cell(over, 0, wide), text, "soft"))
+        SettingsFields[name].OnEvent("Click", (*) => TryLook())
+    }
+    Cell(over, row, wide) => "x" x + 12 + over " y" y + 28 * row " w" wide - 4
 }
 
-; O que está marcado passa a valer na janela Configurar e no holograma, sem gravar.
+; Na barra de tarefas, o lado; fora dela, o lugar.
+ShowPlaces() {
+    for name, items in Map("side", SettingsSides, "place", SettingsPlaces)
+        for item in items
+            SettingsFields[name " " item[1]].Visible := (name = "side") = (SettingsHologram.place = "taskbar")
+}
+
+; As cores das janelas só aparecem se não forem a do holograma, e empurram o grupo de baixo.
+ShowWindowColors() {
+    ShowPlaces(), page := SettingsPages["Visual"], more := SettingsLook.apart ? 84 : 0
+    for item in LookColors
+        SettingsFields["window " item.key].Visible := SettingsLook.apart
+    panels := page.panels, panels[-2].at[4] := 62 + more, panels[-1].at[2] := panels[-2].at[2] + 68 + more
+    for control in page.last
+        control.Move(, panels[-1].at[2] + (A_Index = 1 ? 6 : 28))
+    SettingsWindow.Repaint()
+}
+
+; O que está marcado na aba Visual passa a valer nas janelas e no holograma, sem gravar.
 TryLook() {
-    global SettingsLook
-    before := SettingsLook, apart := SettingsFields["HologramaAparte"].Value, window := Marked("window", LookColors)
-    SettingsLook := {window: window, ground: Marked("ground", LookGrounds), apart: apart, hologram: apart && before.apart ? Marked("hologram", LookColors) : window}
-    ShowLook()
-    if apart != before.apart
-        ShowSide("Cores")
+    global SettingsLook, SettingsHologram, SettingsLoose := Marked("place", SettingsPlaces)
+    was := SettingsLook, apart := !SettingsFields["same"].Value, hologram := Marked("hologram", LookColors)
+    SettingsLook := {hologram: hologram, window: apart && was.apart ? Marked("window", LookColors) : hologram, ground: Marked("ground", LookGrounds), apart: apart}
+    made := {place: SettingsFields["where taskbar"].Value ? "taskbar" : SettingsLoose, side: Marked("side", SettingsSides), body: Marked("body", SettingsBodies), size: Marked("size", SettingsSizes)}
+    for name in ["words", "voice", "border", "see"]
+        made.%name% := !!SettingsFields[name].Value
+    before := SettingsHologram, SettingsHologram := made
+    ShowLook(was, before)
 
     Marked(name, items) {
         for item in items
-            if SettingsFields[name " " item.key].Value
-                return item.key
+            if SettingsFields[name " " (key := item is Array ? item[1] : item.key)].Value
+                return key
     }
 }
 
-; Marca a escolha em SettingsLook e pinta a janela e o holograma com ela.
-ShowLook() {
+FactoryLook(*) {
+    global SettingsLook, SettingsHologram
+    was := SettingsLook, before := SettingsHologram
+    SettingsLook := {hologram: DefaultColor, window: DefaultColor, ground: DefaultGround, apart: false}, SettingsHologram := HologramFactory()
+    ShowLook(was, before)
+}
+
+; Marca a escolha na janela e a mostra: só o que mudou desde was e before.
+ShowLook(was, before) {
+    global SettingsTried
+    MarkLook()
+    if !SameChoices(was, SettingsLook)
+        PaintWindows(SettingsLook), SendColor(SettingsLook.hologram)   ; holograma.ahk
+    if !SameChoices(before, SettingsHologram)
+        HologramApply(SettingsHologram, false), SettingsTried := true
+}
+
+MarkLook() {
     for name, items in Map("window", LookColors, "ground", LookGrounds, "hologram", LookColors)
         for item in items
-            SettingsFields[name " " item.key].Value := item.key = SettingsLook.%name%
-    SettingsFields["HologramaAparte"].Value := SettingsLook.apart
-    SettingsWindow.Recolor(SettingsLook.window, SettingsLook.ground, SettingsLook.hologram)
-    SendColor(SettingsLook.hologram)   ; holograma.ahk
-}
+            Put(name " " item.key, item.key = SettingsLook.%name%)
+    for name, items in Map("side", SettingsSides, "body", SettingsBodies, "size", SettingsSizes)
+        for item in items
+            Put(name " " item[1], item[1] = SettingsHologram.%name%)
+    for name in ["words", "voice", "border", "see"]
+        Put(name, SettingsHologram.%name%)
+    Put("same", !SettingsLook.apart), inBar := SettingsHologram.place = "taskbar"
+    Put("where taskbar", inBar), Put("where loose", !inBar)
+    for item in SettingsPlaces
+        Put("place " item[1], item[1] = (inBar ? SettingsLoose : SettingsHologram.place))
+    for one in SettingsSizes
+        if SettingsFields["size " one[1]].Enabled = inBar
+            SettingsFields["size " one[1]].Enabled := !inBar
+    title := "Tamanho" (inBar ? " (na barra, a altura dela manda)" : "")
+    if SettingsFields["TituloTamanho"].Text != title
+        SettingsFields["TituloTamanho"].Text := title
+    if SettingsFields["Abas"].Value = 2 && (SettingsFields["window " DefaultColor].Visible != SettingsLook.apart || SettingsFields["side right"].Visible != inBar)
+        ShowWindowColors()
 
-; Uma cor foi escolhida no menu do ícone, e já está gravada.
-SettingsTakeLook() {
-    global SettingsLook
-    if SettingsWindow
-        SettingsLook := SavedLook(), ShowLook(), SideShown("Cores") ? ShowSide("Cores") : 0
-}
-
-SideShown(key) => !SettingsSides[key].panel.HasOwnProp("off")
-
-; key: "Cores", "Avancado" ou "" para nenhuma.
-ShowSide(key) {
-    for name, side in SettingsSides {
-        for control in side.controls
-            control.Visible := name = key
-        if name = key
-            side.panel.DeleteProp("off")
-        else
-            side.panel.off := true
+    Put(key, on) {   ; only what changed: a screen reader stays where it was
+        if SettingsFields[key].Value != on
+            SettingsFields[key].Value := on
     }
-    for item in LookColors
-        SettingsFields["hologram " item.key].Visible := key = "Cores" && SettingsLook.apart
-    SettingsFields["CorDe"].Text := SettingsLook.apart ? "Cor das janelas" : "Cor das janelas e do holograma"
-    SettingsSides["Cores"].panel.at[4] := SettingsLook.apart ? SettingsSides["Cores"].tall : SettingsSides["Cores"].short
-    SettingsFields["Avancado"].Text := key = "Avancado" ? "Menos opções" : "Opções avançadas"
-    if DllCall("IsWindowVisible", "ptr", SettingsWindow.Hwnd)
-        SettingsWindow.Show("AutoSize Center")
+}
+
+SameChoices(a, b) {
+    for name, value in a.OwnProps()
+        if !(b.%name% = value)
+            return false
+    return true
+}
+
+; Pinta as janelas abertas com estas cores.
+PaintWindows(look) {
+    for window in [SettingsWindow, AboutWindow]
+        if window
+            window.Recolor(look.window, look.ground, look.hologram)
+}
+
+; Uma opção que também está no menu mudou por ele.
+SettingsTell(key, on) {
+    if SettingsWindow
+        SettingsFields[key].Value := on, SettingsBefore[key] := on
 }
 
 ; Nome e código só valem para "outro".
@@ -192,14 +253,53 @@ MarkEnvironment() {
         SettingsWindow.Enable(SettingsFields[name], SettingsFields["AmbienteOutro"].Value)
 }
 
-CloseSettings(*) {
+; keep: o holograma já está como foi escolhido.
+CloseSettings(keep := false, *) {
+    keep := keep == true
     global SettingsWindow
+    before := Critical("On")
     SettingsWindow.Destroy(), SettingsWindow := 0
-    SettingsFields.Clear(), SettingsSides.Clear()
-    SendColor()   ; back to the saved one, if another was being tried
+    SettingsFields.Clear(), SettingsPages.Clear()
+    Critical(before)
+    look := SavedLook()
+    if !SameChoices(look, SettingsLook)   ; back to the saved ones, if others were being tried
+        PaintWindows(look), SendColor()
+    if SettingsTried && !keep
+        HologramSaved()
 }
 
-SaveSettings() {
+; As respostas da aba Central, para saber se algo mudou sem ser salvo.
+SettingsNow() {
+    now := Map()
+    for key in ["Nome", "Tratamento", "Idioma", "Persona", "Regras", "EnvironmentName", "EnvironmentId"]
+        now[key] := SettingsFields[key].Text
+    for key in ["LigarVoz", "Iniciar", "AmbienteOutro"]
+        now[key] := SettingsFields[key].Value
+    return now
+}
+
+SettingsChanged() {
+    for key, value in SettingsNow()
+        if !(value == SettingsBefore[key])
+            return true
+    return !SameChoices(SavedLook(), SettingsLook) || !SameChoices(SettingsHologramBefore, SettingsHologram)
+}
+
+; Antes de atualizar, que fecha o programa. false: a pessoa desistiu, ou falta acertar algo para salvar.
+SettingsSettled() {
+    if !SettingsWindow || !SettingsChanged()
+        return true
+    answer := AskPerson("Salvar antes de atualizar?", "Você mudou respostas em Configurar e ainda não salvou. Para atualizar, o " ProductName " fecha e abre de novo.",
+        [["Salvar e atualizar", "save"], ["Atualizar sem salvar", "drop"], ["Não atualizar", ""]], {owner: AboutWindow || SettingsWindow})
+    if !SettingsWindow   ; closed during the question
+        return answer != ""
+    if answer = "drop"
+        CloseSettings()
+    return answer = "drop" || answer = "save" && SaveSettings(true) = true
+}
+
+; quiet: grava e fecha, sem dizer mais nada. Devolve true se gravou.
+SaveSettings(quiet := false) {
     values := Map(), before := CentralSavedAnswers()
     for key in ["Nome", "Tratamento", "Idioma", "Persona", "EnvironmentName", "EnvironmentId"]
         values[key] := Trim(SettingsFields[key].Text, " `t")
@@ -220,19 +320,18 @@ SaveSettings() {
     changed := prompt != "" && !(prompt == CentralComposePrompt(before))
 
     if problem != "" {
-        ShowSide("Avancado")
+        ShowPage(1)
         return Tell("Confira o ambiente", problem)
     }
     if prompt = "" && !handmade
-        return Tell("Falta o seu nome", "É com ele que a Central vai tratar você. O resto pode ficar como está.")
+        return (ShowPage(1), Tell("Falta o seu nome", "É com ele que a Central vai tratar você. O resto pode ficar como está."))
     if handmade && changed
         changed := AskPerson("Trocar as instruções da Central?", "As atuais (prompt.txt) foram escritas à mão.`n`n"
             . "Se trocar pelas montadas com estas respostas, elas ficam guardadas em prompt-anterior.txt. Se deixar como estão, as respostas e as regras extras novas não entram.",
             [["Trocar", "Yes"], ["Deixar como estão", "No"]], {safe: 2, owner: SettingsWindow}) = "Yes"
 
     first := !before.Has("Nome")
-    for key in ["LigarVoz", "AvisarVersao"]
-        values[key] := SettingsFields[key].Value
+    values["LigarVoz"] := SettingsFields["LigarVoz"].Value
     try {
         if !FileExist(CentralConfigFile)
             ReplaceFile(CentralConfigFile, "; Configuração do " ProductName ". Só neste computador: não publique este arquivo.`r`n")
@@ -242,16 +341,19 @@ SaveSettings() {
         if changed || !hasPrompt
             CentralWritePrompt(prompt, handmade)
         UseLook(SettingsLook)
+        if keep := !SameChoices(SettingsHologramBefore, SettingsHologram)   ; else, what it has is its own business
+            HologramApply(SettingsHologram, true)
     } catch as err
         return Tell("Não consegui gravar a configuração", err.Message, true)
     if SettingsFields["Iniciar"].Value != StartsWithWindows()
         SetStartWithWindows(SettingsFields["Iniciar"].Value)
-    MarkProgramItems()
-    CloseSettings()
+    CloseSettings(keep)
     Log("Configuração gravada")
+    if quiet
+        return true
     UpdateSoon()
     if !first
-        return TrayTip("Pronto. Win+Alt+C abre a sua Central.", ProductName, 1)
+        return (Notify("Pronto. Win+Alt+C abre a sua Central."), true)
     if AskPerson("Tudo pronto", "Para conversar, aperte Win+Alt+C: a sua Central abre no app do Claude. Na primeira vez ela é criada: não mexa no mouse nem no teclado até aparecer o aviso de que ficou pronta.`n`n"
         . "Quer abrir agora?", [["Abrir agora", "Yes"], ["Depois", "No"]]) = "Yes"
         OpenCentral(true)

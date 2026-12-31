@@ -397,12 +397,13 @@ CentralPrepareByCode(hwnd, voice, name) {
     global CentralHiddenName := name   ; in the diagnosis it shows as "(nome)"
     if !place := CentralSettled(hwnd, voice, name, CentralInEnvironment) {
         CentralFinder.NoteNames(hwnd, "rascunho")
-        throw Error("A sessão nova não abriu no ambiente `"" name "`". Confira o nome e o código em Configurar, nas opções avançadas.")
+        throw Error("A sessão nova não abriu no ambiente `"" name "`". Confira o nome e o código em Configurar.")
     }
-    return CentralConfirmed(hwnd, voice, name, place, place.holds = "certo" ? "" : "nome")
+    return CentralConfirmed(hwnd, voice, name, place, place.holds = "certo" || place.run && CentralButtonProves(hwnd, place.run, name) ? "" : "nome")
 }
 
-; Ambiente só com o nome: escolhe na lista do primeiro botão, em "Ambientes >", o que tiver exatamente esse nome.
+; Ambiente só com o nome. O rascunho pode já abrir em [Começar do zero + esse ambiente]: aí não há o que escolher. Senão, escolhe na
+; lista do primeiro botão, em "Ambientes >", o que tiver exatamente esse nome.
 CentralPrepareByName(hwnd, voice, name) {
     CentralSetStep("2 · conferir o ambiente")
     global CentralHiddenName := name
@@ -411,6 +412,12 @@ CentralPrepareByName(hwnd, voice, name) {
         if name = option
             throw Error("`"" name "`" é uma opção do app do Claude, não o nome de um ambiente. Em Configurar, escreva o nome de um ambiente seu ou escolha `"O que o app já usa`".")
     CentralPlaceNow(hwnd, voice, name)
+    Ready(place) => place.zero && place.run && CentralInEnvironment(place)
+    if (now := CentralFinder.Place(hwnd, voice, name)) && Ready(now) && CentralButtonProves(hwnd, now.run, name)
+        && (place := CentralSettled(hwnd, voice, name, Ready)) && place.sign == now.sign {
+        CentralNote("o rascunho já abriu no ambiente")
+        return CentralConfirmed(hwnd, voice, name, place, "")
+    }
     CentralSetStep("2 · escolher o ambiente pelo nome")
     picked := CentralPickEnvironment(hwnd, voice, name)
 
@@ -419,7 +426,7 @@ CentralPrepareByName(hwnd, voice, name) {
     CentralFinder.NoteNames(hwnd, "ambiente_escolhido")
     if !place
         throw Error("Escolhi `"" name "`" no app, mas não consegui confirmar a troca.")
-    return CentralConfirmed(hwnd, voice, name, place, !picked.cloud ? "nuvem" : place.holds = "certo" || picked.clear ? "" : "nome")
+    return CentralConfirmed(hwnd, voice, name, place, !picked.cloud ? "nuvem" : place.holds = "certo" || picked.clear || place.run && CentralButtonProves(hwnd, place.run, name) ? "" : "nome")
 }
 
 ; Sem ambiente escolhido: "Começar do zero", na nuvem, com o que o app mostrar ao lado, "Nuvem" ou o último ambiente usado.
@@ -437,7 +444,7 @@ CentralPrepareAsIs(hwnd, voice) {
     CentralFinder.NoteNames(hwnd, "sem_pasta")
     if !place
         throw Error("Não consegui ver, ao lado de `"" CentralZeroLabel "`", onde a sessão nova vai rodar.")
-    if CentralNameHolds(place.run.name, CentralCloudLabel) = "certo"
+    if CentralNameHolds(place.run.name, CentralCloudLabel) = "certo" || CentralButtonProves(hwnd, place.run, CentralCloudLabel)
         return CentralConfirmed(hwnd, voice, "", place, "")
     ; O botão mostra um nome. Se ele é de nuvem, "Nuvem" está marcado na lista dele; se não, é só escolher.
     cloud := CentralRunInCloud(hwnd, voice, place)
@@ -493,7 +500,7 @@ CentralConfirmed(hwnd, voice, name, place, doubt) {
     return Same
 }
 
-; A-CONFIRMAR-NO-APP: os menus foram vistos na tela; falta ver o programa abrir "Ambientes >", escolher e reconhecer o botão depois.
+; A-CONFIRMAR-NO-APP: o programa já abriu "Ambientes >" no app; falta vê-lo escolher ali e reconhecer o botão depois.
 ; Deixa o ambiente escolhido, com as listas fechadas: {cloud, clear}. cloud: a lista prova que é de nuvem. clear: um botão que só
 ; termina com o nome não pode ser de outro, porque nenhum outro da lista termina assim ou porque o nome não estava lá antes.
 ; Nada além do nome pedido é acionado: "Automático", "Novo ambiente" e "Adicionar…" ficam de fora (CentralNotEnvironments).
@@ -501,14 +508,15 @@ CentralPickEnvironment(hwnd, voice, name) {
     Now() => CentralFinder.Place(hwnd, voice, name)
     Done() => (seen := Now()) && CentralInEnvironment(seen)
     place := CentralPlaceNow(hwnd, voice, name)
-    list := CentralList(hwnd, place.button, "onde_nasce"), looks := 0
+    list := CentralList(hwnd, place.button, "onde_nasce"), looks := 0, last := ""
     if entry := list.Open(() => list.Entry(CentralEnvironmentsLabel)) {
         inner := CentralList(hwnd, entry, "ambientes", list)
         ; "?" e "não" podem ser a lista ainda aparecendo: só valem na segunda leitura
-        Look() => (seen := inner.Environment(name)).where = "nuvem" || seen.where = "outra" || seen.where != "" && ++looks > 1 ? seen : ""
-        found := inner.Open(Look) || {where: "", items: []}
+        ; (ou se o tempo acabar nela: o OCR é lento)
+        Look() => (last := inner.Environment(name)).where = "nuvem" || last.where = "outra" || last.where != "" && ++looks > 1 ? last : ""
+        found := inner.Open(Look) || last || {where: "", items: []}
         inner.log.Push("grupo do nome: " (found.where = "" ? "lista ilegível" : found.where = "?" ? "sem prova" : found.where)), inner.Save()
-        CentralNote("lista de ambientes: " (found.where = "" ? "ilegível" : found.where = "?" ? "sem prova do grupo" : found.where))
+        CentralNote("lista de ambientes: " (found.where = "" ? "ilegível (" (last ? last.why : "não abriu") ")" : found.where = "?" ? "sem prova do grupo" : found.where))
         Leave(why := "") {
             inner.Close(), list.Close()
             if why != ""
@@ -519,7 +527,12 @@ CentralPickEnvironment(hwnd, voice, name) {
         if found.items.Length > 1
             Leave("Há mais de um ambiente chamado `"" name "`" no app. Mude o nome de um deles, ou use o código em Configurar.")
         if found.items.Length {
-            alone := inner.Alone(name)
+            marked := inner.Marked(name), alone := inner.Alone(name) && (marked || marked = "")   ; not marked: what the button shows is another one
+            if found.where = "nuvem" && marked {   ; that is the proof: nothing to choose, the button is checked by the caller
+                CentralNote("o ambiente já estava marcado na lista")
+                Leave()
+                return {cloud: true, clear: true}
+            }
             if found.where = "nuvem" && !place.crowded && !place.seen && (place.holds = "certo" || place.holds != "" && alone) {
                 CentralNote("o ambiente já estava escolhido")
                 Leave()

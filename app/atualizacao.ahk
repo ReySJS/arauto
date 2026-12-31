@@ -1,17 +1,16 @@
 ﻿#Requires AutoHotkey v2.0 64-bit
 
 ; atualizacao: avisa quando existe versão nova. Pergunta ao GitHub qual é a última publicada, com o programa já configurado:
-; uma vez por dia, ao abrir ou enquanto ele estiver aberto. Nada é baixado nem instalado: a pessoa abre a página, se quiser.
+; uma vez por dia, ao abrir ou enquanto ele estiver aberto. Nada é baixado nem instalado sem um clique: isso é do atualizar.ahk.
 ; Da resposta sai só o número da versão, e apenas no formato 1.2.3. Sem internet ou sem resposta, não acontece nada.
-; Os endereços são fixos, aqui no código: nenhum arquivo, variável do Windows ou resposta os muda.
 
-global UpdateAddress := "https://api.github.com/repos/ReySJS/arauto/releases/latest"
-global UpdatePage := "https://github.com/ReySJS/arauto/releases/latest"
-global UpdateFile := ProductData "\atualizacao.ini"   ; Consulta (dia da última), Versao (a nova) e Avisada (já dita)
+#Include "baixar.ahk"
+
+global UpdateFile := ProductData "\atualizacao.ini"   ; Consulta (dia da última), Versao (a nova), Avisada (já dita) e Instalando
 global UpdateInstalled := VersionNumber(ProductVersion())   ; "" when running from the source code
 global UpdateFound := ""          ; the newer version, if any
 global UpdateState := ""          ; of the question made by hand: "", "asking", "latest" or "failed"
-global UpdateRequest := 0, UpdateLimit := 0
+global UpdateRequest := 0
 
 ; Ao abrir o programa. O que a última consulta achou continua valendo sem perguntar de novo.
 UpdateStart() {
@@ -38,7 +37,19 @@ UpdateTick() {
 
 UpdateWanted() => ReadPairs(CentralConfigFile).Get("AvisarVersao", "1") != "0"
 
-; O botão de Configurar. Vale também com a consulta de todo dia desligada.
+; Liga ou desliga o aviso: a consulta de todo dia, a linha do menu e as marcas. Vale na hora.
+UpdateSetWanted(on) {
+    CentralSetOption("AvisarVersao", on)
+    if on && UpdateFound = ""
+        try UpdateTake(VersionNumber(ReadPairs(UpdateFile).Get("Versao", "")), , true)
+    UpdateOffer(), UpdateShown()
+    if on
+        UpdateSoon()
+}
+
+UpdateOffer() => UpdateMenu(UpdateWanted() ? UpdateFound : "")
+
+; O botão da janela Sobre. Vale também com a consulta de todo dia desligada.
 UpdateByHand() {
     global UpdateState
     if UpdateState = "asking"
@@ -49,39 +60,51 @@ UpdateByHand() {
     UpdateShown()
 }
 
-; Pergunta sem esperar: quem recebe a resposta é o UpdateListen.
 UpdateAsk() {
-    global UpdateRequest, UpdateLimit
+    global UpdateRequest := WebAsk(UpdateAddress, UpdateAnswered)
+}
+
+UpdateAnswered(status, text) {
+    try {
+        if status
+            WritePairs(UpdateFile, Map("Consulta", A_YYYY A_MM A_DD))
+    }
+    UpdateEnd(status = 200 ? UpdateRead(text) : "")
+}
+
+; Pergunta ao GitHub sem esperar: depois chama done(status, texto); status 0 é resposta nenhuma. Com stop, ninguém é chamado.
+WebAsk(address, done) {
+    static wine := DllCall("GetProcAddress", "ptr", DllCall("GetModuleHandle", "str", "ntdll", "ptr"), "astr", "wine_get_version", "ptr")
+    ask := {stop: false}, request := 0, limit := A_TickCount + 10000
     try {
         request := ComObject("WinHttp.WinHttpRequest.5.1")
-        request.Open("GET", UpdateAddress, true)
+        request.Open("GET", address, true)
         request.SetTimeouts(5000, 5000, 5000, 8000)
         request.SetRequestHeader("User-Agent", ProductExe)   ; GitHub wants one; the same for everybody
         request.SetRequestHeader("Accept", "application/vnd.github+json")
         request.Send()
-        UpdateRequest := request, UpdateLimit := A_TickCount + 10000
-        SetTimer(UpdateListen, 200)
     } catch
-        UpdateEnd("")
-}
+        request := 0
+    SetTimer(Listen, 200)
+    return ask
 
-UpdateListen() {
-    try {
-        status := 0
-        if UpdateRequest.WaitForResponse(0)
-            status := UpdateRequest.Status
-        else
-            try status := UpdateRequest.Status   ; an error while there is no answer; under Wine only this tells
-        if !status {
-            if A_TickCount < UpdateLimit
-                return
-            UpdateRequest.Abort()
-            return UpdateEnd("")
+    Listen() {
+        status := 0, text := ""
+        try {
+            if request && !ask.stop {
+                if request.WaitForResponse(0)   ; the whole answer. Status alone is there before the text
+                    status := request.Status
+                else if wine                    ; there it never says so: compare the size
+                    try status := StrPut(request.ResponseText, "UTF-8") > Integer(request.GetResponseHeader("Content-Length")) ? request.Status : 0
+                if !status && A_TickCount < limit
+                    return
+            }
+            status ? text := request.ResponseText : request ? request.Abort() : 0
         }
-        WritePairs(UpdateFile, Map("Consulta", A_YYYY A_MM A_DD))
-        UpdateEnd(status = 200 ? UpdateRead(UpdateRequest.ResponseText) : "")
-    } catch
-        UpdateEnd("")
+        SetTimer(Listen, 0), request := 0
+        if !ask.stop
+            done(status, text)
+    }
 }
 
 ; O número da versão na resposta, ou "". Rascunho e pré-lançamento não contam.
@@ -94,7 +117,6 @@ UpdateRead(text) {
 
 UpdateEnd(version) {
     global UpdateRequest := 0, UpdateState
-    SetTimer(UpdateListen, 0)
     byHand := UpdateState = "asking", UpdateState := !byHand ? "" : version = "" ? "failed" : "latest"
     Log("Versão nova: " (version = "" ? "não deu para conferir" : "a última é a " version))
     if version != ""
@@ -104,12 +126,14 @@ UpdateEnd(version) {
 
 ; asked: acabou de vir da internet. seen: a pessoa está vendo a resposta, então não precisa de aviso.
 UpdateTake(version, asked := false, seen := false) {
+    if UpdatePhase != ""   ; one is being installed: the next question will tell
+        return
     global UpdateFound := VersionIsNewer(version, UpdateInstalled) ? version : ""
-    UpdateMenu(UpdateFound)
+    UpdateOffer()
     try {
         if asked
             WritePairs(UpdateFile, Map("Versao", version))
-        if UpdateFound = "" || ReadPairs(UpdateFile).Get("Avisada", "") = UpdateFound
+        if UpdateFound = "" || !(seen || UpdateWanted()) || ReadPairs(UpdateFile).Get("Avisada", "") = UpdateFound
             return
         WritePairs(UpdateFile, Map("Avisada", UpdateFound))   ; first: if it cannot be noted, it would be said every time
         if !seen
@@ -117,24 +141,10 @@ UpdateTake(version, asked := false, seen := false) {
     }
 }
 
-UpdateOpenPage(*) {
-    try Run(UpdatePage)
+UpdateOpenPage() => OpenPage(UpdatePage)
+
+OpenPage(address) {
+    try Run(address)
     catch
-        AskPerson("A página não abriu", "Abra este endereço no navegador:`n" UpdatePage, [["Fechar", ""]], {trouble: true})
-}
-
-; ============================== NÚMEROS DE VERSÃO ==============================
-
-; "1.2.3", ou "" se não for exatamente isso.
-VersionNumber(text) => RegExMatch(text, "^(?:0|[1-9]\d{0,4})(?:\.(?:0|[1-9]\d{0,4})){2}\z") ? text : ""
-
-; Número a número: 0.1.10 é mais nova que 0.1.9.
-VersionIsNewer(version, than) {
-    if version = "" || than = ""
-        return false
-    new := StrSplit(version, "."), old := StrSplit(than, ".")
-    loop 3
-        if new[A_Index] != old[A_Index]
-            return Integer(new[A_Index]) > Integer(old[A_Index])
-    return false
+        AskPerson("A página não abriu", "Abra este endereço no navegador:`n" address, [["Fechar", ""]], {trouble: true, owner: AboutWindow})
 }

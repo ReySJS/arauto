@@ -13,18 +13,23 @@ global CentralListNearPx   := 420    ; altura lida pelo OCR acima e abaixo do bo
 global CentralHiddenName := ""       ; o ambiente do rascunho, para o diagnóstico o trocar por "(nome)"
 global CentralGridPx       := 8      ; a imagem da janela é comparada em quadrados deste tamanho
 
-; Textos de interface que podem aparecer no diagnóstico; qualquer outro nome de item sai como [oculto].
+; Textos de interface que podem aparecer inteiros no diagnóstico; dos outros sai só a forma: ver CentralListName.
 global CentralKnownTexts := ["Começar do zero", "Nuvem", "Local", "SSH", "WSL", "Outras máquinas", "Ambiente", "Ambientes", "Adicionar", "Adicionar ambiente",
     "Criar ambiente", "Editar ambiente", "Editar ambiente de nuvem", "Gerenciar ambientes", "Repositório", "Repositórios", "Adicionar repositório", "Selecionar repositório",
     "Sem repositório", "Nenhum repositório", "Nenhum", "Nenhuma", "Recentes", "Procurar", "Buscar", "Pesquisar", "Padrão", "Mudar o nome", "Renomear", "Copiar link", "Fixar",
     "Desafixar", "Arquivar", "Excluir", "Apagar", "Compartilhar", "Abrir em uma nova janela", "Pastas", "Abrir uma pasta", "Pastas, repositórios, ambientes", "Ditar", "Falar com o Claude", "Enviar", "Menu",
     "Executar em", "Automático", "Novo ambiente", "Adicionar conexão SSH", "Adicionar um computador"]
 
+; Palavras com que o app descreve um item. No meio de um texto desconhecido só elas aparecem; o resto vira contagem de letras.
+global CentralShapeWords := "|ambiente|ambientes|nuvem|local|editar|configurar|configuração|configurações|adicionar|pasta|repositório|computador|máquina|rede|acesso|modelo|"
+    . "|executar|executando|execução|rodar|rodando|onde|em|no|na|de|do|da|com|sem|para|e|ou|o|a|um|uma|selecionado|selecionada|marcado|atual|padrão|automático|"
+    . "|sessão|sessões|tarefa|escolhe|escolher|usa|usar|melhor|cada|internet|restrito|restrita|completo|completa|limitado|limitada|confiável|conectado|desconectado|disponível|"
+
 class CentralList {
     static MENU := Map(50011, 1, 50007, 1, 50013, 1, 50002, 1, 50009, 1, 50008, 1, 50024, 1)   ; the control types only a list has here
     static TYPES := Map(50000, "botão", 50031, "botão duplo", 50011, "item de menu", 50007, "item de lista", 50013, "item de rádio", 50002, "caixa", 50009, "menu", 50008, "lista",
         50024, "item de árvore", 50020, "texto", 50026, "grupo", 50004, "campo", 50003, "seletor", 50006, "imagem", 50032, "janela", 50033, "painel", 50038, "separador", 50005, "link", 50025, "outro")
-    fresh := [], popups := [], change := "", log := [], read := Map(), found := false, clean := true, field := "", outer := ""
+    fresh := [], rows := [], why := "", popups := [], change := "", log := [], read := Map(), found := false, clean := true, field := "", outer := ""
 
     ; parent: a lista já aberta em que este botão é um item que abre outra ao lado.
     __New(hwnd, button, moment, parent := "") {
@@ -140,6 +145,7 @@ class CentralList {
             if e.usable && !this.known.Has(e.key) && e.type != 50022 && !(Abs(e.x - b.x) < 6 && Abs(e.y - b.y) < 6)   ; 50022: tooltip
                 && (this.clean || e.x > edge && !e.top) && !this.InOuter(e)
                 this.fresh.Push(e)
+        this.rows := CentralTitled(this.fresh)
         if picture
             this.Compare()
     }
@@ -179,7 +185,7 @@ class CentralList {
     ; O item que abre outra lista, ou "". Uma pasta entre os recentes pode ter o mesmo nome: o do app vem depois deles.
     Entry(name) {
         this.Look(), best := ""
-        for e in this.fresh
+        for e in this.rows
             if e.expand && CentralBare(e.name) = name && (!best || e.y > best.y)
                 best := e
         if best
@@ -195,10 +201,12 @@ class CentralList {
     ;   "?": está na lista, sem prova do grupo · "não": li o grupo da nuvem inteiro e não está · "": nada legível
     Environment(name) {
         this.Look()
-        if (best := CentralEnvironmentAmong(this.fresh, name)).where = "nuvem" || best.where = "outra"
+        this.ByStart(name)
+        best := CentralEnvironmentAmong(this.rows, name), this.why := "pelo nome: " best.why
+        if best.where = "nuvem" || best.where = "outra"
             return best
         for area in this.Areas() {
-            seen := CentralEnvironmentAmong(this.ReadArea(area), name)
+            seen := CentralEnvironmentAmong(this.ReadArea(area), name), this.why .= "; OCR " area.name ": " seen.why
             if seen.where = "nuvem" || seen.where = "outra"
                 return seen
             best := best.where = "" || best.where = "não" && seen.where = "?" ? seen : best
@@ -206,9 +214,47 @@ class CentralList {
         return best
     }
 
+    ; Segunda via, para quando os itens não têm ao lado o botão que diz o nome: o nome do item começa pelo do ambiente. O texto na
+    ; tela, que é só o nome, desempata ("Nuvem" e "Nuvem Teste"); sem ele, vale o de menor sobra, se a dos outros termina com ela.
+    ByStart(name) {
+        found := []
+        for e in this.rows {
+            if e.type != 50013 || e.HasOwnProp("long")
+                continue
+            if CentralBare(e.name) = name   ; nothing to find out
+                return
+            if RegExMatch(CentralBare(e.name), "i)(*UCP)^\Q" name "\E(?![\w-])")
+                found.Push(e)
+        }
+        if !found.Length
+            return
+        exact := [], open := []
+        for e in found {
+            text := CentralSeenText(this.hwnd, e, true)
+            if text = name
+                exact.Push(e)
+            else if !RegExMatch(text, "i)(*UCP)^\Q" name "\E(?!\w)")   ; a longer name on the screen is another environment
+                open.Push(e)
+        }
+        if !exact.Length && open.Length {
+            short := open[1], sure := true
+            for e in open
+                short := StrLen(e.name) < StrLen(short.name) ? e : short
+            rest := SubStr(CentralBare(short.name), StrLen(name) + 1)
+            for e in open
+                sure := sure && (e == short || StrLen(e.name) > StrLen(short.name) && SubStr(CentralBare(e.name), -StrLen(rest)) == rest)
+            if sure
+                exact.Push(short)
+        }
+        for e in exact
+            for i, row in this.rows
+                if row == e
+                    this.rows[i] := CentralRenamed(e, name)
+    }
+
     ; O item com este nome é o marcado? "" quando a lista não diz.
     Marked(name) {
-        for e in this.fresh
+        for e in this.rows
             if e.select && CentralBare(e.name) = name
                 return e.chosen
         return ""
@@ -217,11 +263,11 @@ class CentralList {
     ; O nome está legível e nenhum outro item termina com ele: um botão que termina assim só pode ser o dele.
     Alone(name) {
         seen := false
-        for e in this.fresh {
-            text := CentralBare(e.name)
+        for e in this.rows {
+            text := CentralBare(e.name), whole := e.type != 50013 || e.HasOwnProp("long")   ; else a description may follow the name
             if text = name
                 seen := true
-            else if RegExMatch(text, "i)(*UCP)(?<!\w)\Q" name "\E$")
+            else if RegExMatch(text, "i)(*UCP)(?<!\w)\Q" name "\E" (whole ? "$" : "(?!\w)"))
                 return false
         }
         return seen
@@ -237,7 +283,7 @@ class CentralList {
     ; Map texto → alvo. Se o primeiro texto aparece pelo nome, a lista está legível e o OCR é dispensado.
     Labels(labels) {
         this.Look()
-        found := CentralLabelsIn(this.fresh, labels)
+        found := CentralLabelsIn(this.rows, labels)
         if found.Has(labels[1])
             return found
         for area in this.Areas()
@@ -249,7 +295,7 @@ class CentralList {
     ; Itens com exatamente este nome.
     Exact(name) {
         this.Look()
-        if (found := CentralSpots(this.fresh, name)).Length
+        if (found := CentralSpots(this.rows, name)).Length
             return found
         for area in this.Areas()
             if (found := CentralSpots(this.ReadArea(area), name)).Length
@@ -284,7 +330,7 @@ class CentralList {
             if (f := this.field) && Abs(spot.x - f.x) <= f.w / 2 && Abs(spot.y - f.y) <= f.h / 2
                 continue
             lines.Push(spot)
-            if (text := CentralListName(line.text)) != "" && !InStr(text, "[oculto")
+            if (text := CentralListName(line.text)) != "" && !CentralIsHidden(text)
                 known .= (known = "" ? "" : ", ") text " " this.Where(spot)
         }
         this.read[area.name] := lines.Length " linhas" (known = "" ? "" : ", " known)
@@ -293,16 +339,40 @@ class CentralList {
 
     ; ---------- escolher e fechar ----------
 
-    ; Aciona o item. Se done() não vier e a lista continuar aberta com o mesmo item, uma vez com um clique.
+    ; Aciona o item. Se done() não vier e a lista continuar aberta com o mesmo item, uma vez com um clique no centro dele.
     Choose(target, label, done) {
         CentralFinder.Press(target)
         if CentralWaitFor(done, target.HasOwnProp("element") ? 1500 : CentralPickerTimeout, 200)
             return true
-        if target.HasOwnProp("element") && this.Strong() && (again := CentralLabelsIn(this.fresh, [label])).Has(label) {
-            CentralNote("reserva: clique no item da lista")
-            CentralClickAt(again[label].x, again[label].y)
+        if target.HasOwnProp("element") && this.Strong() && (again := this.Again(target, label)) {
+            if spot := this.FreeSpot(again) {
+                CentralNote("reserva: clique no item da lista")
+                CentralClickAt(spot.x, spot.y)
+            } else
+                CentralNote("item coberto por outro botão, sem clique")
         }
         return !!CentralWaitFor(done, CentralPickerTimeout, 200)
+    }
+
+    ; O mesmo item na lista de agora: o próprio elemento ou, se a lista foi redesenhada, o de mesmo texto.
+    Again(target, label) {
+        for e in this.rows
+            if e.key = target.key
+                return e
+        return (found := CentralLabelsIn(this.rows, [label])).Has(label) ? found[label] : ""
+    }
+
+    ; Onde clicar no item: o centro. Na lista de ambientes, o botão de configurações de um item fica por cima do centro do item
+    ; seguinte; aí vale a sobra à direita dele, e "" se não houver sobra.
+    FreeSpot(e) {
+        right := ""
+        for b in this.fresh
+            if b.type = 50000 && Abs(b.x - e.x) <= b.w / 2 && Abs(b.y - e.y) <= b.h / 2
+                right := Max(right = "" ? 0 : right, b.x + b.w / 2)
+        if right = ""
+            return {x: e.x, y: e.y}
+        end := e.x + e.w / 2
+        return end - right >= CentralPx(16, this.hwnd) ? {x: Round((right + end) / 2), y: e.y} : ""
     }
 
     ; Só com sinal de lista aberta: numa sessão, um Esc solto interromperia a resposta.
@@ -326,6 +396,8 @@ class CentralList {
         text := ""
         for part in this.log
             text .= (text = "" ? "" : "; ") part
+        if this.why != "" && this.outer
+            text .= "; leitura " this.why
         if !this.found || this.outer {   ; the list of environments: always, its insides are still little known
             text .= " | Novos: " this.Items()
             for name, seen in this.read
@@ -333,13 +405,13 @@ class CentralList {
             if !this.found   ; it reads the screen, and the list may close when the reader starts
                 text .= " | " CentralZeroLabel ": " this.Sightings()
         }
-        try WritePairs(CentralNamesFile, Map("lista_" this.moment, SubStr(text, 1, 1800)))
+        try WritePairs(CentralNamesFile, Map("lista_" this.moment, SubStr(text, 1, 3000)))
     }
 
     Items() {
         shown := 0, items := ""
         for e in this.fresh {
-            if e.type = 50020 && CentralInside(e, this.fresh) && InStr(CentralListName(e.name), "[oculto")   ; the text of an item already in the list
+            if e.type = 50020 && CentralInside(e, this.fresh) && CentralIsHidden(CentralListName(e.name))   ; the text of an item already in the list
                 continue
             if ++shown > 22
                 break
@@ -370,34 +442,127 @@ CentralDescribe(e) {
 
 CentralStateName(state) => state = "" ? "?" : state = 0 ? "fechada" : state = 1 ? "aberta" : String(state)
 
-; Só texto conhecido da interface; o resto vira a quantidade de letras.
+; O nome de um item sem revelar o que é da pessoa. Um texto conhecido da interface sai inteiro. Dos outros sai a forma: "(nome)" no
+; lugar do ambiente procurado, as palavras de CentralShapeWords, a pontuação e, entre colchetes, quantas letras tem cada trecho
+; escondido. "[13]: (nome)", por exemplo, mostra o que o app escreve em volta do nome sem dizer qual é.
 CentralListName(name) {
     name := CentralBare(name)
     for known in CentralKnownTexts
         if name = known
             return known
-    if StrLen(CentralHiddenName) > 2 && CentralNameHolds(name, CentralHiddenName) != "" && !InStr(name, CentralZeroLabel) {
-        rest := Trim(StrReplace(name, CentralHiddenName, " "))
-        if rest = "" || CentralIsInterfaceName(rest, [])
-            return StrReplace(name, CentralHiddenName, "(nome)")
+    shape := "", at := 1
+    while at <= StrLen(name) {
+        hidden := StrLen(CentralHiddenName) > 2 ? InStr(name, CentralHiddenName, , at) : 0, zero := InStr(name, CentralZeroLabel, , at)
+        next := hidden && zero ? Min(hidden, zero) : hidden || zero
+        shape .= CentralShape(next ? SubStr(name, at, next - at) : SubStr(name, at))
+        if !next
+            break
+        shape .= next = zero ? CentralZeroLabel : "(nome)"
+        at := next + StrLen(next = zero ? CentralZeroLabel : CentralHiddenName)
     }
-    if at := InStr(name, CentralZeroLabel)
-        return CentralZeroLabel " (+" (at - 1) " antes, +" (StrLen(name) - at + 1 - StrLen(CentralZeroLabel)) " depois)"
-    for language, names in CentralNames
-        if InStr(name, names.environment, true) = 1
-            return names.environment "[oculto " (StrLen(name) - StrLen(names.environment)) "]"
-    words := ""   ; common words say what the item is without saying its name
-    for word in ["ambiente", "nuvem", "local", "editar", "configurar", "adicionar", "pasta", "repositório", "computador", "rede", "acesso", "modelo"]
-        if RegExMatch(name, "i)(*UCP)(?<!\w)" word "(?!\w)")
-            words .= (words = "" ? ": " : ", ") word
-    return "[oculto " StrLen(name) words "]"
+    return shape
 }
+
+; As palavras do app e a pontuação ficam; cada trecho seguido de outras palavras vira a quantidade de letras.
+CentralShape(text) {
+    shape := "", hidden := "", at := 1
+    while at <= StrLen(text) {
+        RegExMatch(text, "(*UCP)\G(?:\s+|[,:;()\x{2013}\x{2014}\x{B7}]|[^\s,:;()\x{2013}\x{2014}\x{B7}]+)", &m, at)
+        piece := m[0], at += StrLen(piece)
+        if RegExMatch(piece, "^\s") {
+            (hidden = "" ? shape .= " " : hidden .= " ")
+            continue
+        }
+        if !InStr(CentralShapeWords, "|" piece "|") && !RegExMatch(piece, "^[,:;()\x{2013}\x{2014}\x{B7}]$") {
+            hidden .= piece
+            continue
+        }
+        shape .= Count() piece
+    }
+    return shape Count()
+
+    Count() {
+        size := StrLen(RTrim(hidden)), space := SubStr(hidden, -1) = " " ? " " : "", hidden := ""
+        return size ? "[" size "]" space : ""
+    }
+}
+
+CentralIsHidden(shape) => RegExMatch(shape, "\[\d+\]")
 
 CentralInside(e, others) {
     for b in others
         if b.type != 50020 && b.w * b.h < 200000 && Abs(e.x - b.x) <= b.w / 2 && Abs(e.y - b.y) <= b.h / 2
             return true
     return false
+}
+
+; ---------- itens com um botão ao lado ----------
+; Na lista "Ambientes" (app 20.10192.0.0) cada item é um item de rádio de nome comprido, o do ambiente mais uma descrição, e logo
+; depois dele vem um botão "<nome>, configurações". O botão dá o nome exato. A posição engana: ele fica quase na altura do item
+; SEGUINTE. Por isso o par é feito pela ordem na árvore, e esse botão sai da lista: nunca é acionado.
+
+; As mesmas linhas, com os itens que têm par levando o nome exato (o original fica em long) e sem os botões dos pares.
+CentralTitled(rows) {
+    pairs := Map(), taken := Map()
+    for i, e in rows {
+        if e.type != 50013
+            continue
+        j := i + 1
+        while j <= rows.Length && (rows[j].type = 50020 || rows[j].type = 50006)   ; the text and the icon of the item
+            j++
+        if j <= rows.Length && rows[j].type = 50000
+            pairs[i] := rows[j], taken[j] := 1
+    }
+    frame := CentralPairFrame(rows, pairs), titled := []
+    for i, e in rows {
+        if taken.Has(i)
+            continue
+        if frame && pairs.Has(i) && (title := CentralUnframed(pairs[i].name, frame)) != "" && InStr(e.name, title, true)
+            e := CentralRenamed(e, title)
+        titled.Push(e)
+    }
+    return titled
+}
+
+CentralRenamed(e, name) {
+    twin := e.Clone(), twin.long := e.name, twin.name := name
+    return twin
+}
+
+; O que o botão escreve em volta do nome: {before, after}, ou "". O par de "Automático", de nome conhecido, mostra; sem ele, o fim
+; igual em todos os botões, da última pontuação em diante.
+CentralPairFrame(rows, pairs) {
+    names := []
+    for i, button in pairs {
+        name := Trim(button.name), names.Push(name)
+        if InStr(CentralBare(rows[i].name), CentralAutomaticLabel) = 1 && at := InStr(name, CentralAutomaticLabel)
+            return {before: SubStr(name, 1, at - 1), after: SubStr(name, at + StrLen(CentralAutomaticLabel))}
+    }
+    if !names.Length || !RegExMatch(names[1], "\s*[,:;(\x{2013}\x{2014}\x{B7}][^,:;(\x{2013}\x{2014}\x{B7}]*$", &m)
+        return ""
+    for name in names
+        if SubStr(name, -StrLen(m[0])) != m[0]
+            return ""
+    return {before: "", after: m[0]}
+}
+
+CentralUnframed(name, frame) {
+    name := Trim(name), size := StrLen(name) - StrLen(frame.before) - StrLen(frame.after)
+    if size < 1 || SubStr(name, 1, StrLen(frame.before)) != frame.before || frame.after != "" && SubStr(name, -StrLen(frame.after)) != frame.after
+        return ""
+    return CentralBare(SubStr(name, StrLen(frame.before) + 1, size))
+}
+
+; O texto que a tela mostra dentro de um elemento, numa linha só, ou "". Um texto cortado com reticências não serve.
+CentralSeenText(hwnd, e, list := false) {
+    try lines := CentralFinder.Read(hwnd, e.x - e.w // 2 - 2, e.y - e.h // 2 - 2, e.x + e.w // 2 + 2, e.y + e.h // 2 + 2, list)
+    catch
+        return ""
+    text := ""
+    for line in lines
+        if line.y + line.h // 2 > e.y - e.h // 2 && line.y + line.h // 2 < e.y + e.h // 2
+            text .= " " line.text
+    return RegExMatch(text, "\x{2026}|\.\.") ? "" : CentralBare(text)
 }
 
 ; ---------- textos da lista ----------
@@ -432,7 +597,7 @@ CentralSpots(rows, name, mode := "igual", except := []) {
     return targets
 }
 
-CentralActs(e) => !e.HasOwnProp("type") ? 0 : e.invoke ? 2 : CentralList.MENU.Has(e.type) && e.type != 50009 && e.type != 50008 ? 1 : 0
+CentralActs(e) => !e.HasOwnProp("type") ? 0 : e.invoke || e.select ? 2 : CentralList.MENU.Has(e.type) && e.type != 50009 && e.type != 50008 ? 1 : 0
 
 ; Primeiro o nome exato; depois com algo a mais no fim (descrição, tecla de atalho) e por último em qualquer ponto da
 ; linha (um ícone lido como letra). Dois lugares diferentes com o mesmo texto: nenhum.
@@ -453,7 +618,8 @@ CentralLabelsIn(rows, labels) {
 }
 
 ; As linhas da lista de ambientes, de cima para baixo: "Automático", os de nuvem, "Novo ambiente", "Outras máquinas", os computadores.
-; Só há prova com o começo e o fim do grupo da nuvem à vista. Só vale o nome igual: um com algo a mais pode ser outro ambiente.
+; O grupo da nuvem não tem título. Há prova com o começo e o fim dele à vista ou, nos elementos da janela, onde a lista de fora não
+; se mistura, com "Novo ambiente", que o fecha, antes de "Outras máquinas". Só vale o nome igual: um com algo a mais pode ser outro ambiente.
 ; Nos computadores, que têm uma segunda linha, algo a mais no fim serve, porque ali é só para recusar.
 CentralEnvironmentAmong(rows, name) {
     Top(e) => e.y - e.h / 2
@@ -466,21 +632,27 @@ CentralEnvironmentAmong(rows, name) {
         for spot in CentralSpots(rows, label)
             if auto != "" && Top(spot) > auto
                 end := end = "" ? Top(spot) : Min(end, Top(spot))
+    if auto = "" && rows.Length && rows[1].HasOwnProp("type")
+        for spot in CentralSpots(rows, CentralNewLabel)
+            if machines = "" || Top(spot) < machines
+                auto := -99999, end := Top(spot)
     whole := auto != "" && end != ""
+    why := (auto = "" ? "sem " : auto = -99999 ? "supus " : "") "Automático, " (end = "" ? "sem fim do grupo" : "com fim do grupo") ", " (machines = "" ? "sem " : "") CentralMachinesLabel
+        . ", com o nome: igual " CentralSpots(rows, name).Length ", no começo " CentralSpots(rows, name, "começo").Length ", contido " CentralSpots(rows, name, "contém").Length
     cloud := [], other := [], loose := []
     for spot in CentralSpots(rows, name, "igual", CentralNotEnvironments)
         (machines != "" && Top(spot) > machines ? other : whole && Top(spot) > auto && Top(spot) < end ? cloud : loose).Push(spot)
     if cloud.Length
-        return {where: "nuvem", items: cloud}
+        return {where: "nuvem", items: cloud, why: why}
     if loose.Length
-        return {where: "?", items: loose}
+        return {where: "?", items: loose, why: why}
     if !other.Length && machines != ""
         for spot in CentralSpots(rows, name, "começo", CentralNotEnvironments)
             if Top(spot) > machines
                 other.Push(spot)
     if other.Length
-        return {where: "outra", items: other}
-    return {where: whole ? "não" : "", items: []}
+        return {where: "outra", items: other, why: why}
+    return {where: whole ? "não" : "", items: [], why: why}
 }
 
 ; ---------- imagem ----------

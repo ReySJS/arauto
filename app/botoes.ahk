@@ -86,6 +86,16 @@ global CentralComposerOffsetY := -55
 
 ; ==========================================================================
 
+; Chamado com true antes de ler a tela e com false depois (HelperOutOfCaptures, no auxiliar.ahk).
+global CentralScreenGuard := 0
+
+CentralHoldScreen(on) {
+    static depth := 0   ; one reading may be inside another
+    depth += on ? 1 : -1
+    if CentralScreenGuard && depth = !!on
+        CentralScreenGuard.Call(on)
+}
+
 CentralPx(n, hwnd) => Round(n * DllCall("GetDpiForWindow", "ptr", hwnd, "uint") / 96)
 
 class CentralScreenFinder {
@@ -117,11 +127,15 @@ class CentralScreenFinder {
         WinGetPos(&wx, &wy, &ww, &wh, hwnd)
         CoordMode("Pixel", "Screen")
         half := CentralPx(CentralSendColumnHalf, hwnd), top := wy, bottom := wy + wh - 1
-        while top <= bottom && PixelSearch(&px, &py, voice.x - half, top, voice.x + half, bottom, CentralSendColor, CentralSendColorVariation) {
-            if this.SolidSend(px, py + CentralPx(2, hwnd), CentralPx(8, hwnd), CentralPx(3, hwnd))
-                return {x: px + CentralPx(6, hwnd), y: py + CentralPx(10, hwnd)}  ; primeiro pixel da borda de cima; o botão tem ~28 px
-            top := py + CentralPx(3, hwnd)   ; menos que a altura do botão: ele nunca é pulado
-        }
+        CentralHoldScreen(true)
+        try {
+            while top <= bottom && PixelSearch(&px, &py, voice.x - half, top, voice.x + half, bottom, CentralSendColor, CentralSendColorVariation) {
+                if this.SolidSend(px, py + CentralPx(2, hwnd), CentralPx(8, hwnd), CentralPx(3, hwnd))
+                    return {x: px + CentralPx(6, hwnd), y: py + CentralPx(10, hwnd)}  ; primeiro pixel da borda de cima; o botão tem ~28 px
+                top := py + CentralPx(3, hwnd)   ; menos que a altura do botão: ele nunca é pulado
+            }
+        } finally
+            CentralHoldScreen(false)
         return false
     }
 
@@ -244,9 +258,15 @@ class CentralScreenFinder {
         photo := list ? A_Temp "\" ProductExe "-ocr.bmp" : ""
         if list && !CentralSaveArea(photo, x1, y1, x2 - x1, y2 - y1)
             list := false
-        code := RunWait('powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' CentralOcrScript '"'
+        if !list
+            CentralHoldScreen(true)
+        try code := RunWait('powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' CentralOcrScript '"'
             . (list ? ' -File "' photo '"' : " -X " x1 " -Y " y1 " -Width " (x2 - x1) " -Height " (y2 - y1))
             . ' -Out "' out '"', , "Hide")
+        finally {
+            if !list
+                CentralHoldScreen(false)
+        }
         if photo != ""
             try FileDelete(photo)
         if code != 0 || !FileExist(out) {   ; no OCR for this Windows language, for one: the names of the buttons may be enough
@@ -274,9 +294,12 @@ class CentralScreenFinder {
         CoordMode("Pixel", "Screen")
         this.ImageSize(path, &iw, &ih)
         iw := CentralPx(iw, hwnd), ih := CentralPx(ih, hwnd)
+        CentralHoldScreen(true)
         try found := ImageSearch(&fx, &fy, wx, wy, wx + ww - 1, y2, "*w" iw " *h" ih " *" CentralImgVariation " " path)
         catch as err
             throw Error("Não consegui usar o recorte " path ": " err.Message)
+        finally
+            CentralHoldScreen(false)
         if !found
             return false
         return {x: fx + iw // 2, y: fy + ih // 2}
@@ -315,12 +338,12 @@ CentralCopyArea(x, y, w, h) {
     NumPut("uint", 40, "int", w, "int", h, "ushort", 1, "ushort", 32, info)
     bitmap := DllCall("CreateDIBSection", "ptr", dc, "ptr", info, "uint", 0, "ptr*", &p := 0, "ptr", 0, "uint", 0, "ptr"), bits := 0
     if bitmap {
-        old := DllCall("SelectObject", "ptr", dc, "ptr", bitmap, "ptr")
+        old := DllCall("SelectObject", "ptr", dc, "ptr", bitmap, "ptr"), CentralHoldScreen(true)
         if DllCall("BitBlt", "ptr", dc, "int", 0, "int", 0, "int", w, "int", h, "ptr", screen, "int", x, "int", y, "uint", 0xCC0020) {
             DllCall("GdiFlush")
             bits := Buffer(w * h * 4), DllCall("RtlMoveMemory", "ptr", bits, "ptr", p, "uptr", bits.Size)
         }
-        DllCall("SelectObject", "ptr", dc, "ptr", old), DllCall("DeleteObject", "ptr", bitmap)
+        CentralHoldScreen(false), DllCall("SelectObject", "ptr", dc, "ptr", old), DllCall("DeleteObject", "ptr", bitmap)
     }
     DllCall("DeleteDC", "ptr", dc), DllCall("ReleaseDC", "ptr", 0, "ptr", screen)
     return bits

@@ -1,19 +1,17 @@
 ﻿#Requires AutoHotkey v2.0 64-bit
 
-; holograma: a esfera dentro de uma cápsula, no canto da tela, em janela própria (WebView2). Incluído pelo principal.ahk.
-; Não recebe clique nem foco e não aparece na barra de tarefas.
-; Em "Automático" ela reage à conversa pelos medidores de volume do Windows (medidor.ahk):
-; não abre o microfone e não grava som. Os outros estados da bandeja são só para teste.
-; A cápsula, a cor (também na Configurar), o tamanho e a posição são escolhidos na bandeja e lembrados em holograma.ini, na pasta de dados.
+; holograma: a esfera, o estado e o som da conversa, em janela própria (WebView2).
+; Fica solto na tela ou na barra de tarefas (barra.ahk).
+; O clique passa por ela, menos o botão direito, que abre o menu, e o arrastar da posição livre.
+; Reage à conversa pelos medidores de volume (medidor.ahk): não abre o microfone nem grava som.
+; As escolhas ficam em holograma.ini, na pasta de dados.
 
 ; ============================== CONFIGURAÇÃO ==============================
 
 global EdgeMargin := 16    ; distância da borda da tela e da barra de tarefas, em px na escala 100%
 
-; Deixa o holograma fora de capturas de tela. Assim ele não esconde o botão de voz do Claude de
-; programas que procuram o botão por imagem. Efeito colateral: não sai em prints
-; nem em tela compartilhada. Exige Windows 10 versão 2004 ou mais novo.
-global HideFromCapture := true
+; Uma leitura que não termina deixa o holograma fora das capturas por no máximo este tempo.
+global ReadMaxMs := 30000
 
 ; Enquanto o auxiliar trabalha, a esfera gira depressa; sem notícia dele por este tempo, ela para.
 global WorkMaxMs := 180000
@@ -33,14 +31,20 @@ global DataDir    := ProductData "\WebView2"
 global ChoiceFile := LookFile()   ; cores.ahk
 
 global States := [["idle", "Repouso"], ["listening", "Ouvindo"], ["thinking", "Pensando"], ["speaking", "Falando"]]
-; key, name in the menu, size in px at 100% scale (the page draws the same sizes)
-global Capsules := [["pill", "Pílula", 164, 56], ["porthole", "Escotilha", 128, 128]]
-global Sizes := [["normal", "Normal"], ["large", "Grande"]]
+; What the person chooses, in the [Holograma] section of ChoiceFile.
+; The first value is the factory one, used for anything unknown.
+global ChoiceKeys := Map("place", ["Lugar", ["taskbar", "free", "bottom-right", "bottom-left", "top-right", "top-left"]], "side", ["LadoDaBarra", ["right", "left"]], "words", ["Detalhes", [1, 0]]
+    , "voice", ["Voz", [1, 0]], "body", ["Fundo", ["none", "glass", "full"]], "border", ["Borda", [0, 1]], "see", ["EsferaTranslucida", [0, 1]]
+    , "size", ["Tamanho", ["normal", "large"]])
 global LargeFactor := 1.5
-global EdgePad := 2            ; free strip around the capsule, in real px: the window never touches the outline
-global Corners := [["bottom-right", "Inferior direito"], ["bottom-left", "Inferior esquerdo"], ["top-right", "Superior direito"], ["top-left", "Superior esquerdo"]]
-global CapsuleMenu := Menu(), ColorMenu := Menu(), SizeMenu := Menu(), CornerMenu := Menu()
-global Capsule := ReadChoice("Capsula", Capsules), Size := ReadChoice("Tamanho", Sizes), Corner := ReadChoice("Posicao", Corners)
+global EdgePad := 2            ; free strip around the drawing, in real px: the window never touches the outline
+global Choices := ReadChoices()
+global LoosePlace := ReadLoose()   ; the last place outside the taskbar, for when it does not fit there
+global Where := ""             ; the place in use: not the chosen one while the taskbar is full
+global FreeSpot := ReadSpot()  ; {monitor, x, y}: where the person dropped it, or 0
+global Moving := 0             ; {x, y} while it is being dragged
+global Marked := false         ; there is a new version
+global Reading := false   ; the helper is reading the screen
 global Look := SavedLook()     ; the colours of the hologram and of the windows
 global Smooth := true          ; false: this Windows cannot blend the edge, so the window is cut (CheckOutline)
 global OutlineSeen := 0        ; 1 once CheckOutline saw it working on the screen
@@ -48,9 +52,8 @@ global EdgeNote := ""          ; result of CheckOutline, for the diagnostics
 global Layout := "", LayoutId := 0   ; what the page was last asked to draw
 global CurrentState := "idle"
 global Working := false        ; the helper is bringing the Central: shown in place of the state
-global WorkText := ""          ; what the pill says meanwhile, in place of the state
+global WorkText := ""          ; what it says meanwhile, in place of the state
 global ShownForWork := false   ; it was hidden before, and goes back to hidden if that fails
-global Mode := "auto"          ; "auto" or one of the states, chosen in the tray
 global Voice := VoiceState(), Meters := VoiceMeters()
 global OutPeak := 0.0, MicPeak := 0.0
 global Diag := 0, DiagText := 0, PollInterval := 0
@@ -77,6 +80,8 @@ for needed in [PageFile, LoaderFile]
 
 BuildTray()
 BuildWindow()
+BarStart()   ; barra.ahk
+ListenToMouse()
 SetTimer(StartWebView, -1)
 SetTimer(CheckStarted, -30000)
 SetTimer(ScanAudio, ScanMs)
@@ -86,80 +91,108 @@ SetTimer(ScanAudio, ScanMs)
 BuildTray() {
     A_IconTip := ProductName
     ShowTrayIcon()
-    A_TrayMenu.Delete()
-    AddProgramItems()   ; principal.ahk
-    A_TrayMenu.Add("Mostrar o holograma", ToggleVisible)
-    A_TrayMenu.Add()
-    A_TrayMenu.Add("Automático", ChooseState, "Radio")
-    for s in States
-        A_TrayMenu.Add(s[2], ChooseState, "Radio")
-    A_TrayMenu.Add()
-    for c in Capsules
-        CapsuleMenu.Add(c[2], ChooseCapsule, "Radio")
-    for c in LookColors
-        ColorMenu.Add(c.name, ChooseColor, "Radio")
-    for s in Sizes
-        SizeMenu.Add(s[2], ChooseSize, "Radio")
-    for c in Corners
-        CornerMenu.Add(c[2], ChooseCorner, "Radio")
-    A_TrayMenu.Add("Cápsula", CapsuleMenu)
-    A_TrayMenu.Add("Cor", ColorMenu)
-    A_TrayMenu.Add("Tamanho", SizeMenu)
-    A_TrayMenu.Add("Posição", CornerMenu)
-    A_TrayMenu.Add()
-    A_TrayMenu.Add("Medidores de som", ToggleDiagnostics)
-    A_TrayMenu.Add("Sair", (*) => ExitApp())
-    A_TrayMenu.Default := "Mostrar o holograma"
-    RefreshTray()
+    A_TrayMenu.Delete()   ; the menu is the program's own (principal.ahk, OpenMenu)
 }
 
-RefreshTray() {
-    if Visible
-        A_TrayMenu.Check("Mostrar o holograma")
-    else
-        A_TrayMenu.Uncheck("Mostrar o holograma")
-    MarkOnly(A_TrayMenu, [["auto", "Automático"], States*], Mode)
-    MarkOnly(CapsuleMenu, Capsules, Capsule)
-    for c in LookColors
-        ColorMenu.%c.key = Look.hologram ? "Check" : "Uncheck"%(c.name)
-    MarkOnly(SizeMenu, Sizes, Size)
-    MarkOnly(CornerMenu, Corners, Corner)
+; ============================== ESCOLHAS ==============================
+; {place, words, voice, body, border, see, size}: words, voice, border e see são 1 ou 0.
+
+HologramChoices() => Choices.Clone()
+
+HologramFactory() {
+    made := {}
+    for name, key in ChoiceKeys
+        made.%name% := key[2][1]
+    return made
 }
 
-MarkOnly(target, items, key) {
-    for item in items
-        if item[1] = key
-            target.Check(item[2])
-        else
-            target.Uncheck(item[2])
-}
+; O lugar fora da barra de tarefas: o de agora ou o último.
+HologramLoose() => LoosePlace
 
-ChooseCapsule(name, *) {
-    global Capsule := SaveChoice("Capsula", Capsules, name)
-    RefreshTray()
+; Vale na hora. O que faltar em wanted fica como está. save: false só experimenta.
+HologramApply(wanted, save := true) {
+    global Choices, LoosePlace
+    next := Choices.Clone()
+    for name, key in ChoiceKeys
+        if wanted.HasOwnProp(name)
+            next.%name% := KnownValue(name, wanted.%name%)
+    again := next.place = "taskbar" && (Choices.place != "taskbar" || Choices.side != next.side), Choices := next
+    if next.place != "taskbar"
+        LoosePlace := next.place
+    if save
+        SaveChoices(), LoosePlace := ReadLoose()
+    BarForget(again)   ; barra.ahk
     Place()
 }
 
-; The windows go along, unless they have a colour of their own.
-ChooseColor(name, *) {
-    for c in LookColors
-        if c.name = name
-            chosen := {hologram: c.key, window: Look.apart ? Look.window : c.key, ground: Look.ground, apart: Look.apart}
-    try UseLook(chosen)
-    catch as err
+; Desiste do que foi só experimentado.
+HologramSaved() {
+    global Choices := ReadChoices(), LoosePlace := ReadLoose()
+    BarForget(), Place()
+}
+
+; O ponto da versão nova, no ícone perto do relógio e no holograma.
+MarkUpdate(on) {
+    global Marked := !!on
+    ShowTrayIcon(), SendMark()
+}
+
+SendMark() {
+    if Ready
+        ComCall(32, View, "wstr", '{"mark":' (Marked ? "true" : "false") "}")   ; PostWebMessageAsJson
+}
+
+KnownValue(name, value) {
+    for one in ChoiceKeys[name][2]
+        if String(one) = String(value)
+            return one
+    return ChoiceKeys[name][2][1]
+}
+
+ReadChoices() {
+    read := {}
+    for name, key in ChoiceKeys
+        read.%name% := KnownValue(name, ReadLine(key[1]))
+    return read
+}
+
+ReadLoose() {
+    place := Choices.place = "taskbar" ? KnownValue("place", ReadLine("LugarSolto")) : Choices.place
+    return place = "taskbar" ? "bottom-right" : place
+}
+
+; Só o que mudou: quem nunca escolheu continua no padrão, mesmo que ele mude.
+SaveChoices() {
+    was := ReadChoices()
+    for name, key in ChoiceKeys
+        if Choices.%name% != was.%name%
+            SaveLine(key[1], Choices.%name%)
+    if Choices.place != "taskbar" && LoosePlace != ReadLine("LugarSolto")
+        SaveLine("LugarSolto", LoosePlace)
+}
+
+ReadLine(key) {
+    try return IniRead(ChoiceFile, "Holograma", key, "")
+    return ""
+}
+
+SaveLine(key, value) {
+    try {
+        DirCreate(DataDir)
+        IniWrite(value, ChoiceFile, "Holograma", key)
+    } catch as err
         Log("Escolha não gravada: " err.Message)
-    SettingsTakeLook()   ; the same choice, if that window is open
 }
 
 ; Saves the colours and puts them to use. The windows read them when they open.
 UseLook(chosen) {
     global Look := chosen
-    RefreshTray(), ShowTrayIcon(), SendColor()
+    ShowTrayIcon(), SendColor()
     SaveLook(chosen)
 }
 
 ShowTrayIcon() {
-    if icon := LookIcon(Look.hologram, SysGet(49))   ; SM_CXSMICON
+    if icon := LookIcon(Look.hologram, SysGet(49), Marked)   ; SM_CXSMICON
         TraySetIcon("HICON:*" icon)
 }
 
@@ -169,45 +202,11 @@ SendColor(key := Look.hologram) {
         ComCall(32, View, "wstr", '{"color":' HologramColor(key) "}")   ; PostWebMessageAsJson
 }
 
-ChooseSize(name, *) {
-    global Size := SaveChoice("Tamanho", Sizes, name)
-    RefreshTray()
-    Place()
-}
-
-ChooseCorner(name, *) {
-    global Corner := SaveChoice("Posicao", Corners, name)
-    RefreshTray()
-    Place()
-}
-
-; Missing or unknown value: the first item is the default.
-ReadChoice(name, items) {
-    saved := ""
-    try saved := IniRead(ChoiceFile, "Holograma", name, "")
-    for item in items
-        if item[1] = saved
-            return saved
-    return items[1][1]
-}
-
-SaveChoice(name, items, label) {
-    for item in items
-        if item[2] = label
-            key := item[1]
-    try {
-        DirCreate(DataDir)
-        IniWrite(key, ChoiceFile, "Holograma", name)
-    } catch as err
-        Log("Escolha não gravada: " err.Message)
-    return key
-}
-
 ToggleVisible(*) {
     if Broken
         return AskPerson("O holograma parou", "Para voltar com ele, clique em Sair e abra o programa de novo.", [["Fechar", ""]], {trouble: true})
     global Visible := !Visible, ShownForWork := false
-    RefreshTray()
+    StopMoving()
     if !Ready
         return
     ComCall(4, Controller, "int", Visible)   ; put_IsVisible: hidden page stops drawing
@@ -217,22 +216,12 @@ ToggleVisible(*) {
         Win.Hide()
 }
 
-ChooseState(name, *) {
-    global CurrentState, Mode := "auto", Voice := VoiceState()
-    CurrentState := "idle"
-    for s in States
-        if s[2] = name
-            CurrentState := Mode := s[1]
-    RefreshTray()
-    SendState()
-}
-
 SendState(level := 0) {
     static lastSent := ""
     if !Ready
         return
     message := Working ? '{"state":"loading","simulate":true}'
-        : '{"state":"' CurrentState '","level":' Format("{:.2f}", level) (Mode = "auto" ? "" : ',"simulate":true') "}"
+        : '{"state":"' CurrentState '","level":' Format("{:.2f}", level) "}"
     if WorkText != ""
         message := SubStr(message, 1, -1) ',"text":"' WorkText '"}'
     if message != lastSent
@@ -249,6 +238,21 @@ HelperTold(what, phrase, *) {
         SetTimer(ShowWork.Bind(what, phrase), -1)
 }
 
+; O auxiliar vai ler a tela, ou acabou de ler. 2: até agora o holograma estava nas capturas.
+OnMessage(0x8012, HelperReads)
+HelperReads(on, *) {
+    global Reading
+    SetTimer(StopReading, on ? -ReadMaxMs : -300)   ; the next reading usually comes at once: no blinking
+    if on
+        Reading := true
+    return ApplyCapture()
+}
+
+StopReading() {
+    global Reading := false
+    SetTimer(StopReading, 0), ApplyCapture()
+}
+
 ShowWork(what, phrase) {
     static working := ""   ; the last step, to go back to after a question
     if !HelperHandle   ; it ended meanwhile
@@ -263,6 +267,7 @@ ShowWork(what, phrase) {
 
 StartWork(text := "") {
     global ShownForWork
+    StopMoving()
     if !Visible && !Broken
         ToggleVisible(), ShownForWork := true
     SetWorking(true, text)
@@ -270,6 +275,7 @@ StartWork(text := "") {
 
 EndWork(opened) {
     global ShownForWork
+    StopReading()
     SetWorking(false)
     if ShownForWork && !opened && Visible && !Broken
         ToggleVisible()
@@ -289,7 +295,7 @@ StopWorking() {
 
 ; ============================== CONVERSA ==============================
 
-Watching() => Ready && (Diag || (Visible && Mode = "auto"))
+Watching() => Ready && (Diag || Visible)
 
 ScanAudio() {
     if !Watching()
@@ -303,10 +309,8 @@ PollAudio() {
     global OutPeak, MicPeak, CurrentState
     OutPeak := Meters.Peak(Meters.outputs), MicPeak := Meters.Peak(Meters.microphones)
     level := Voice.Update(A_TickCount, Meters.InCall, OutPeak, MicPeak)
-    if Mode = "auto" {
-        CurrentState := Voice.state
-        SendState(level)
-    }
+    CurrentState := Voice.state
+    SendState(level)
     if !Watching() || (Voice.state = "idle" && !Meters.outputs.Length && !Meters.InCall)
         Repoll(0)   ; no conversation: only ScanAudio keeps running
     else
@@ -325,15 +329,14 @@ ToggleDiagnostics(*) {
     if Diag {
         SetTimer(ShowDiagnostics, 0)
         Diag.Destroy(), Diag := 0
-        return A_TrayMenu.Uncheck("Medidores de som")
+        return
     }
     Diag := AppWindow("Holograma: diagnóstico", {topmost: true})
     Diag.Heading("Medidores de som", 660)
     Diag.SetFont("s10", "Consolas")
-    DiagText := Diag.AddText("xm y+16 w660 r19")
+    DiagText := Diag.AddText("xm y+16 w660 r20")
     Diag.Button("xm y+16", "Fechar", ToggleDiagnostics, true).Opt("+Default")
     Diag.OnEvent("Close", ToggleDiagnostics), Diag.OnEvent("Escape", ToggleDiagnostics)
-    A_TrayMenu.Check("Medidores de som")
     ShowDiagnostics()
     Diag.Show()
     SetTimer(ShowDiagnostics, 150)
@@ -345,15 +348,14 @@ ShowDiagnostics() {
     names := Map()
     for s in States
         names[s[1]] := s[2]
-    text := "Modo:             " (Mode = "auto" ? "Automático" : "manual, " names[Mode])
-        . "`nEstado percebido: " names[Voice.state]
+    text := "Estado percebido: " names[Voice.state]
         . "`nEm chamada:       " (Meters.InCall ? "sim (" ClaudeProcess " está usando um microfone)" : "não")
         . "`n`nVoz do Claude " Bar(OutPeak) "  mínimo " Format("{:.3f}", OutMin)
         . "`n  saída: " DeviceList(Meters.outputs) (Meters.usingFallback ? "  [alternativa]" : "")
         . "`nSua voz       " Bar(MicPeak) "  mínimo " Format("{:.3f}", Voice.micThreshold)
         . "`n  microfone: " DeviceList(Meters.microphones)
         . "`n`nBorda: " (Smooth ? "lisa" : "recortada") (EdgeNote = "" ? "" : " (" EdgeNote ")")
-        . "`nCápsula: " Layout ", " Corner "   Fora das capturas de tela: " (HiddenFromCapture() ? "sim" : "não")
+        . "`nLugar: " (Where = Choices.place ? "" : "(" Choices.place " não coube) ") Layout "`nFora das capturas de tela: " (HiddenFromCapture() ? "sim" : "não")
         . "`nOutros programas usando microfone: " (Meters.others.Length ? Join(Meters.others) : "nenhum")
         . "`nÚltima busca: " Meters.scanMs " ms   Consulta: " (PollInterval ? "a cada " PollInterval " ms" : "parada")
         . "`nErro: " (Meters.lastError = "" ? "nenhum" : Meters.lastError)
@@ -389,67 +391,227 @@ BuildWindow() {
     ; 0x80000 layered + 0x20 transparent: clicks go to what is behind; 0x8000000: never takes focus.
     ; -E0x20000: no static edge, which would draw a light line along the window's four sides.
     Win := Gui("+AlwaysOnTop -Caption +ToolWindow -DPIScale +E0x08080020 -E0x20000", "Holograma")
-    ; Windows 11 adds nothing of its own around the capsule: no rounded corners, no border
+    ; Windows 11 adds nothing of its own around it: no rounded corners, no border
     for attribute, value in Map(33, 1, 34, 0xFFFFFFFE)
         DllCall("dwmapi\DwmSetWindowAttribute", "ptr", Win.Hwnd, "uint", attribute, "uint*", value, "uint", 4)
     PrepareOutline()
     SetAlpha(255)
-    if HideFromCapture && VerCompare(A_OSVersion, "10.0.19041") >= 0   ; older versions would show a black box
-        && !DllCall("SetWindowDisplayAffinity", "ptr", Win.Hwnd, "uint", 0x11)
-        Log("Não foi possível ficar fora das capturas de tela (erro " A_LastError ")")
+    ApplyCapture()
     Win.OnEvent("Close", (*) => ExitApp())
     Place()
     for msg in [0x7E, 0x1A, 0x2E0]   ; display, work area or scale changed
         OnMessage(msg, (*) => SetTimer(Place, -400))
 }
 
-; Puts the capsule in its corner of the main monitor, clear of the taskbar. While hidden there is nothing
-; to do: it runs again when shown. If shape or size changed, the window stays invisible until the page
-; answers that the new drawing is on screen (OnPageMessage).
+; Durante uma leitura, fora das capturas. 1: já estava certo; 2: mudou agora; 0: não deu.
+ApplyCapture() {
+    if !Win || VerCompare(A_OSVersion, "10.0.19041") < 0   ; an older Windows would show a black box
+        return 0
+    if HiddenFromCapture() = Reading
+        return 1
+    if DllCall("SetWindowDisplayAffinity", "ptr", Win.Hwnd, "uint", Reading ? 0x11 : 0)
+        return 2
+    Log("O Windows não mudou a presença do holograma nas capturas de tela (erro " A_LastError ")")
+    return 0
+}
+
+; Largura do desenho, em px na escala 100%. tall: a altura dele na barra de tarefas; 0: solto, com 56.
+HologramWidth(tall := 0) {
+    if !Choices.words && !Choices.voice
+        return tall || 56
+    return !tall ? 164 : tall + 4 + (!Choices.voice ? 106 : Choices.words ? 146 : 72)
+}
+
+; A new shape or size stays invisible until the page says it is drawn (OnPageMessage).
 Place() {
-    global Layout, LayoutId
-    if !Visible || Broken
+    global Layout, LayoutId, Where
+    static logged := "", placed := ""
+    if !Visible || Broken || Moving
         return
-    MonitorGetWorkArea(MonitorGetPrimary(), &left, &top, &right, &bottom)
-    point := (right - 1) & 0xFFFFFFFF | (bottom - 1) << 32
-    monitor := DllCall("MonitorFromPoint", "int64", point, "uint", 1, "ptr")
-    dpi := 96
-    try DllCall("shcore\GetDpiForMonitor", "ptr", monitor, "int", 0, "uint*", &dpi, "uint*", &dpiY := 0, "hresult")
-    scale := dpi / 96 * (Size = "large" ? LargeFactor : 1)
-    for c in Capsules
-        if c[1] = Capsule
-            w := Round(c[3] * scale), h := Round(c[4] * scale)
-    gap := Round(EdgeMargin * dpi / 96)
-    x := InStr(Corner, "right") ? right - w - gap : left + gap
-    y := InStr(Corner, "bottom") ? bottom - h - gap : top + gap
-    wanted := Capsule " " w "x" h (Smooth ? "" : " recortada")
-    changed := Layout != wanted
+    s := Choices.place = "taskbar" ? BarSpot() : 0   ; barra.ahk
+    if s = -1
+        return BarShow(false)
+    Where := s ? "taskbar" : LoosePlace, s := s || LooseSpot(), light := Where = "taskbar" && BarIsLight()
+    chosen := Choices.words Choices.voice Choices.border Choices.see " " Choices.body
+    wanted := Where " " s.w "x" s.h " " chosen (light ? " clara" : "") (Smooth ? "" : " recortada")
+    changed := Layout != wanted, spot := wanted " " s.x "," s.y
+    ; On the taskbar this runs all the time: with nothing new, it stays as it is
+    if spot = placed && Where = "taskbar" && !changed
+        return
+    placed := Ready ? spot : ""
     if changed && Ready
         SetAlpha(0)
-    DllCall("SetWindowPos", "ptr", Win.Hwnd, "ptr", -1, "int", x - EdgePad, "int", y - EdgePad
-        , "int", w + 2 * EdgePad, "int", h + 2 * EdgePad, "uint", 0x10)   ; topmost, no activation
+    DllCall("SetWindowPos", "ptr", Win.Hwnd, "ptr", -1, "int", s.x - EdgePad, "int", s.y - EdgePad
+        , "int", s.w + 2 * EdgePad, "int", s.h + 2 * EdgePad, "uint", 0x10)   ; topmost, no activation
     if changed
-        CutWindow(w, h)
+        CutWindow(s.w, s.h)
     if Controller {
-        SetBounds(w + 2 * EdgePad, h + 2 * EdgePad)
+        SetBounds(s.w + 2 * EdgePad, s.h + 2 * EdgePad)
         ComCall(23, Controller)   ; NotifyParentWindowPositionChanged
     }
     if changed && Ready {
         Layout := wanted
-        ComCall(32, View, "wstr", '{"capsule":"' Capsule '","width":' w ',"height":' h ',"pad":' EdgePad ',"smooth":' (Smooth ? "true" : "false") ',"id":' (++LayoutId) "}")
+        ComCall(32, View, "wstr", '{"layout":{"bar":' YesNo(Where = "taskbar") ',"width":' s.w ',"height":' s.h ',"unit":' Format("{:.4f}", s.unit) ',"pad":' EdgePad
+            . ',"words":' YesNo(Choices.words) ',"voice":' YesNo(Choices.voice) ',"border":' YesNo(Choices.border) ',"see":' YesNo(Choices.see)
+            . ',"body":"' Choices.body '","light":' YesNo(light) ',"smooth":' YesNo(Smooth) ',"id":' (++LayoutId) "}}")
         SetTimer(Reveal, -1000)   ; if the answer never comes, show it anyway
     }
-    Log("Janela: " wanted ", " w "x" h " px em " x "," y ", escala " Round(dpi / 96 * 100) "%, área " left "," top "," right "," bottom)
+    if BarHidden
+        BarShow(true)
+    line := "Janela: " wanted ", " s.w "x" s.h " px em " s.x "," s.y ", escala " Round(s.unit * 100) "%, área " s.left "," s.top "," s.right "," s.bottom
+    if line != logged
+        Log(logged := line)
+
+    YesNo(on) => on ? "true" : "false"
 }
 
-; Reserve mode only: whole pixels, so curves show steps. The page paints the rim's colour past the outline, and the
+; O lugar fora da barra de tarefas: um canto, ou onde a pessoa soltou.
+LooseSpot() {
+    free := LoosePlace = "free" && FreeSpot, chosen := MonitorGetPrimary()
+    if free   ; its monitor may be gone: then the same spot of the main one, until it comes back
+        loop MonitorGetCount()
+            if MonitorGetName(A_Index) = FreeSpot.monitor
+                chosen := A_Index
+    MonitorGetWorkArea(chosen, &left, &top, &right, &bottom)
+    point := (right - 1) & 0xFFFFFFFF | (bottom - 1) << 32
+    monitor := DllCall("MonitorFromPoint", "int64", point, "uint", 1, "ptr")
+    dpi := 96
+    try DllCall("shcore\GetDpiForMonitor", "ptr", monitor, "int", 0, "uint*", &dpi, "uint*", &dpiY := 0, "hresult")
+    unit := dpi / 96 * (Choices.size = "large" ? LargeFactor : 1), gap := Round(EdgeMargin * dpi / 96)
+    w := Round(HologramWidth() * unit), h := Round(56 * unit)
+    x := free ? left + Round(FreeSpot.x * (right - left - w)) : InStr(LoosePlace, "left") ? left + gap : right - w - gap
+    y := free ? top + Round(FreeSpot.y * (bottom - top - h)) : InStr(LoosePlace, "top") ? top + gap : bottom - h - gap
+    return {x: x, y: y, w: w, h: h, unit: unit, left: left, top: top, right: right, bottom: bottom}
+}
+
+; ============================== MOUSE ==============================
+; O gancho do Windows só entrega ao programa o clique dado em cima do desenho; os outros seguem.
+
+ListenToMouse() {
+    HotIf((*) => OverCapsule())
+    Hotkey("RButton", (*) => (KeyWait("RButton", "T2"), OpenMenu()))
+    HotIf(HoldsLeft)
+    Hotkey("LButton", DragCapsule)
+    HotIf((*) => HoldsLeft("?"))
+    Hotkey("LButton Up", (*) => DragEnded())
+    HotIf((*) => Moving)
+    Hotkey("Escape", (*) => StopMoving())
+    HotIf()
+}
+
+; O mouse está sobre o holograma, sem outra janela por cima? Sem fundo também vale a pílula toda.
+OverCapsule() {
+    if !Visible || !Ready || BarHidden
+        return false
+    DllCall("GetCursorPos", "ptr", point := Buffer(8)), x := NumGet(point, 0, "int"), y := NumGet(point, 4, "int")
+    DllCall("GetWindowRect", "ptr", Win.Hwnd, "ptr", box := Buffer(16))
+    left := NumGet(box, 0, "int") + EdgePad, top := NumGet(box, 4, "int") + EdgePad
+    if !InsideCapsule(x - left, y - top, NumGet(box, 8, "int") - EdgePad - left, NumGet(box, 12, "int") - EdgePad - top)
+        return false
+    ; The capsule lets the click through, so this is the window that would get it: is it above the capsule?
+    under := DllCall("WindowFromPoint", "int64", x & 0xFFFFFFFF | y << 32, "ptr"), under := under && DllCall("GetAncestor", "ptr", under, "uint", 2, "ptr")
+    above := Win.Hwnd
+    while under && A_Index < 1000 && above := DllCall("GetWindow", "ptr", above, "uint", 3, "ptr")   ; GW_HWNDPREV
+        if above = under
+            return false
+    return true
+}
+
+; x, y: a partir do canto dela. Só com a esfera, a pílula é um círculo.
+InsideCapsule(x, y, w, h) => (x - Max(h / 2, Min(x, w - h / 2))) ** 2 + (y - h / 2) ** 2 <= (h / 2) ** 2
+
+; Na posição livre, o esquerdo sobre o desenho é do holograma. "?": o último aperto foi dele?
+HoldsLeft(asked, *) {
+    static held := false
+    return asked = "?" ? held : held := Where = "free" && OverCapsule()
+}
+
+; Desiste do arrasto: volta ao lugar de antes.
+StopMoving() {
+    global Moving
+    if Moving
+        Moving := 0, Place()
+}
+
+MoveCapsule(x, y) {
+    DllCall("SetWindowPos", "ptr", Win.Hwnd, "ptr", 0, "int", x, "int", y, "int", 0, "int", 0, "uint", 0x15)
+    if Controller
+        ComCall(23, Controller)   ; NotifyParentWindowPositionChanged
+}
+
+; Um clique feito por outro programa, como os de acesso remoto, não conta como botão apertado na mão.
+DragEnded(ended := true) {
+    static done := true
+    return ended = "?" ? done : done := ended
+}
+
+; Na posição livre, o clique que não vira arrasto é devolvido ao que está atrás.
+DragCapsule(*) {
+    global Moving
+    DragEnded(false), byHand := GetKeyState("LButton", "P"), start := A_TickCount
+    DllCall("GetCursorPos", "ptr", from := Buffer(8)), WinGetPos(&x, &y, , , Win), moved := false
+    while !DragEnded("?") && (byHand ? GetKeyState("LButton", "P") : A_TickCount - start < 60000) {
+        DllCall("GetCursorPos", "ptr", now := Buffer(8))
+        dx := NumGet(now, 0, "int") - NumGet(from, 0, "int"), dy := NumGet(now, 4, "int") - NumGet(from, 4, "int")
+        if !moved && Abs(dx) + Abs(dy) > AppWindow.Px(4)
+            moved := true, Moving := {x: x, y: y}
+        if moved && !Moving   ; given up: Esc, the menu or the shortcut
+            return
+        if moved
+            MoveCapsule(Moving.x := x + dx, Moving.y := y + dy)
+        Sleep(10)
+    }
+    if moved
+        DropCapsule()
+    else
+        SendEvent("{Click}")
+}
+
+; Fica onde está, ou no ponto visível mais perto.
+DropCapsule() {
+    global FreeSpot, Moving
+    WinGetPos(&x, &y, &w, &h, Win), monitor := MonitorAt(x + w // 2, y + h // 2)
+    MonitorGetWorkArea(monitor, &left, &top, &right, &bottom)
+    FreeSpot := SpotIn(x + EdgePad, y + EdgePad, w - 2 * EdgePad, h - 2 * EdgePad, left, top, right, bottom), FreeSpot.monitor := MonitorGetName(monitor)
+    SaveLine("Livre", FreeSpot.monitor "|" FreeSpot.x "|" FreeSpot.y)
+    Moving := 0, Place()
+}
+
+; O lugar como parte do espaço livre, de 0 a 1: serve para qualquer resolução, escala e tamanho.
+SpotIn(x, y, w, h, left, top, right, bottom) {
+    Share(at, room) => room > 0 ? Round(Max(0, Min(1, at / room)), 5) : 0
+    return {x: Share(x - left, right - left - w), y: Share(y - top, bottom - top - h)}
+}
+
+ReadSpot() {
+    saved := ""
+    try saved := IniRead(ChoiceFile, "Holograma", "Livre", "")
+    if RegExMatch(saved, "^([^|]+)\|([01](?:\.\d+)?)\|([01](?:\.\d+)?)$", &part)
+        return {monitor: part[1], x: Min(1, Number(part[2])), y: Min(1, Number(part[3]))}
+    return 0
+}
+
+; O monitor do ponto, ou o mais perto dele.
+MonitorAt(x, y) {
+    nearest := MonitorGetPrimary(), distance := ""
+    loop MonitorGetCount() {
+        MonitorGet(A_Index, &left, &top, &right, &bottom)
+        away := (x - Max(left, Min(x, right - 1))) ** 2 + (y - Max(top, Min(y, bottom - 1))) ** 2
+        if distance = "" || away < distance
+            nearest := A_Index, distance := away
+    }
+    return nearest
+}
+
+; Reserve mode only, with a full background: whole pixels, so curves show steps.
+; The page paints the rim's colour past the outline, and the
 ; cut follows the outline from outside: the rim stays complete. Windows leaves out the last row and column of
 ; round regions, hence the + 1.
 CutWindow(w, h) {
     if Smooth
         return WinSetRegion(, Win)
     p := EdgePad
-    WinSetRegion(p "-" p " W" w + 1 " H" h + 1 (Capsule = "pill" ? " R" h "-" h : " E"), Win)
+    WinSetRegion(p "-" p " W" w + 1 " H" h + 1 " R" h "-" h, Win)
 }
 
 ; Smooth: every pixel of the window counts with its own transparency. Three layers have to be empty for that: the
@@ -464,7 +626,6 @@ PrepareOutline() {
             if Smooth {
                 Smooth := false, EdgeNote := "este WebView2 não aceita fundo transparente"
                 Log("Borda recortada: " EdgeNote " (" err.Message ")")
-                RefreshTray()
             }
         }
     }
@@ -485,7 +646,6 @@ SetOutline(on, note) {
     global Smooth := on, EdgeNote := note, OutlineSeen := 0
     Log("Borda " (on ? "lisa" : "recortada") ": " note)
     PrepareOutline()
-    RefreshTray()
     Place()
 }
 
@@ -497,17 +657,16 @@ CheckOutline() {
     static failures := 0
     if !Smooth || !Visible || !Ready || OutlineSeen
         return
-    if Working   ; the look below lets captures see the capsule for an instant, and the helper may be reading the screen
+    if Working || Moving   ; the look below lets captures see the capsule for an instant, and the helper may be reading the screen
         return SetTimer(CheckOutline, -3000)
     if VerCompare(A_OSVersion, "10.0.19041") < 0
         return EdgeNote := "sem conferência neste Windows"
-    before := 0, DllCall("GetWindowDisplayAffinity", "ptr", Win.Hwnd, "uint*", &before)
     if !DllCall("SetWindowDisplayAffinity", "ptr", Win.Hwnd, "uint", 0x11)
         return EdgeNote := "não deu para conferir"
     behind := LookAtWindow()
     DllCall("SetWindowDisplayAffinity", "ptr", Win.Hwnd, "uint", 0)
     shown := LookAtWindow()
-    DllCall("SetWindowDisplayAffinity", "ptr", Win.Hwnd, "uint", before)
+    ApplyCapture()
     switch JudgeOutline(behind, shown) {
         case "ok":
             OutlineSeen := 1, failures := 0, EdgeNote := "conferida"
@@ -524,7 +683,7 @@ CheckOutline() {
     }
 }
 
-; Colours of the screen at the four window corners (always outside the capsule) and at its centre.
+; Colours of the screen at the four window corners (always outside the drawing) and at the centre of the sphere.
 LookAtWindow() {
     loop 3
         DllCall("dwmapi\DwmFlush")
@@ -534,7 +693,7 @@ LookAtWindow() {
     old := DllCall("SelectObject", "ptr", memory, "ptr", bitmap, "ptr")
     DllCall("BitBlt", "ptr", memory, "int", 0, "int", 0, "int", w, "int", h, "ptr", screen, "int", x, "int", y, "uint", 0x40CC0020)
     colors := []
-    for p in [[1, 1], [w - 2, 1], [1, h - 2], [w - 2, h - 2], [w // 2, h // 2]]
+    for p in [[1, 1], [w - 2, 1], [1, h - 2], [w - 2, h - 2], [h // 2, h // 2]]
         colors.Push(DllCall("GetPixel", "ptr", memory, "int", p[1], "int", p[2], "uint"))
     DllCall("SelectObject", "ptr", memory, "ptr", old), DllCall("DeleteObject", "ptr", bitmap)
     DllCall("DeleteDC", "ptr", memory), DllCall("ReleaseDC", "ptr", 0, "ptr", screen)
@@ -564,8 +723,10 @@ Reveal() {
     SetTimer(CheckOutline, -1000)
 }
 
-; Gui.Show would resize the window to its (empty) contents on the first call.
+; Not while the taskbar it lives on is out of sight. Gui.Show would resize the window to its (empty) contents on the first call.
 ShowWithoutFocus() {
+    if BarHidden
+        return
     DllCall("ShowWindow", "ptr", Win.Hwnd, "int", 8)   ; SW_SHOWNA
 }
 
@@ -592,7 +753,7 @@ StartWebView() {
 
 OnEnvironment(result, environment) {
     global Env
-    if Broken
+    if Closing || Broken
         return
     CheckResult(result, "iniciar o WebView2")
     ObjAddRef(environment), Env := environment
@@ -603,7 +764,7 @@ OnEnvironment(result, environment) {
 
 OnController(result, newController) {
     global Controller, View
-    if Broken
+    if Closing || Broken
         return
     CheckResult(result, "criar a janela do WebView2")
     ObjAddRef(newController), Controller := newController
@@ -625,7 +786,7 @@ OnController(result, newController) {
 
 OnPageLoaded(sender, args) {
     global Ready
-    if Broken
+    if Closing || Broken
         return
     ComCall(3, args, "int*", &success := 0)            ; get_IsSuccess
     if !success {
@@ -634,7 +795,7 @@ OnPageLoaded(sender, args) {
     }
     Ready := true
     Log("Desenho aberto")
-    SendColor()
+    SendColor(), SendMark()
     ComCall(4, Controller, "int", Visible)
     if Visible
         Place(), ShowWithoutFocus()
@@ -717,7 +878,6 @@ Fail(text) {
     SetTimer(ScanAudio, 0), Repoll(0)
     if Win
         Win.Hide()
-    RefreshTray()
     TellTrouble("O holograma não vai aparecer", "O resto do programa continua funcionando.`n`n" text "`n`nDetalhes em:`n" LogFile)
     Exit()
 }
