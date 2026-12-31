@@ -1,0 +1,77 @@
+{NOME} {VERSAO}
+
+Crea tu Central: una sesión fija de Claude Code con la que conversas por voz y
+que se ocupa de las demás. Te dice cómo van, envía mensajes, abre sesiones
+nuevas, trae las preguntas una por una y debe pedir tu «sí» antes de publicar,
+borrar o archivar. Un atajo llama a la Central, y un holograma acompaña la
+conversación.
+Proyecto de la comunidad, no oficial y sin vínculo con Anthropic.
+
+CÓMO ABRIRLO
+{COMO}
+Deja todos los archivos juntos, en la misma carpeta.
+
+LA PRIMERA VEZ
+Una ventana pregunta tu nombre, cómo llamarte, el idioma y la forma de hablar.
+Solo el nombre es obligatorio. En «Reglas adicionales» cabe todo lo demás que la
+Central deba saber o seguir. Con eso escribe las instrucciones de la Central, la
+sesión con la que conversas. Para cambiarlas después: botón derecho en el
+holograma o en el icono junto al reloj, «Configurar»; los cambios valen para la
+próxima Central que se cree. El idioma del programa está arriba, en esa ventana.
+
+La Central se crea en el entorno de nube que la app de Claude ya usa. Para usar
+otro, marca «Otro, que indico por su nombre» en «Configurar…». Si no se puede
+confirmar que el entorno es de nube, el programa pregunta antes o avisa, sin
+crear nada.
+La primera vez, no toques el ratón ni el teclado hasta que el aviso diga que la
+Central está lista.
+
+CÓMO USARLO
+Win+Alt+C trae tu Central al frente, o la crea, y muestra el holograma.
+En el menú, que se abre con el botón derecho en el holograma o en el icono junto
+al reloj, también están:
+- Activar la voz al abrir la Central (desactivado hasta que lo marques). Solo
+  hace clic en el botón de voz si no hay una llamada en curso.
+- Iniciar con Windows (desactivado hasta que lo marques).
+- Mostrar el holograma.
+En «Configurar…», la pestaña Visual cambia el lugar del holograma (barra de
+tareas, una de las esquinas o libre, para arrastrarlo), lo que muestra, el
+fondo, el borde, el tamaño y los colores, y también el color y el fondo de las
+ventanas.
+En «Acerca de…» están la versión instalada, lo que cambió, los medidores de
+sonido y «Copiar diagnóstico», para pedir ayuda: no incluye tu nombre, tus
+reglas, el entorno, enlaces ni títulos de sesiones. Si hay una versión nueva,
+«Actualizar ahora» la descarga, la comprueba, la instala encima y vuelve a abrir.
+
+NECESITA
+- Windows 10 u 11 de 64 bits, con Microsoft Edge WebView2 Runtime (ya viene en
+  Windows 11).
+- La app de Claude instalada, con tu cuenta y Claude Code en la nube. La Central
+  se crea automáticamente con la app en portugués, inglés o español. En otro
+  idioma, o si un botón no aparece como se espera, el programa se detiene y
+  muestra cómo crear la Central desde la propia app.
+
+PRIVACIDAD
+Quien conversa por internet es la app de Claude. Por su cuenta, el programa solo
+pregunta a GitHub cuál es la última versión: una vez al día, después de
+configurado. La consulta no lleva nada tuyo; como en cualquier acceso a
+internet, GitHub ve tu dirección IP. Si hay una versión nueva, «Acerca de…»
+también lee de GitHub lo que cambió, y el instalador solo se descarga si haces
+clic en «Actualizar ahora». Antes de instalar, el programa comprueba el tamaño y
+la suma del archivo que indica GitHub. Para desactivar el aviso, desmarca
+«Avisar cuando haya una versión nueva» en «Acerca de…».
+El holograma lee solo los medidores de volumen de Windows, sin abrir el
+micrófono ni grabar audio. Para encontrar botones, el atajo lee sus nombres y
+partes de la ventana de Claude con recursos del propio Windows, y borra
+enseguida el texto leído. El archivo nomes-da-interface.txt guarda solo nombres
+de botones. El dibujo funciona en WebView2, de Microsoft, que sigue la política
+de privacidad de esa empresa.
+Tu configuración se queda solo en este equipo, en %LOCALAPPDATA%\{PASTA}.
+El link.txt de esa carpeta da acceso a tu sesión: no lo compartas.
+
+DESINSTALAR
+La desinstalación pregunta antes de borrar tu configuración.
+
+SI WINDOWS LO BLOQUEA
+No desactives la protección de Windows. Descarga solo desde la página oficial
+del proyecto y comprueba el SHA-256 publicado en ella.

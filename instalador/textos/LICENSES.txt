@@ -1,0 +1,30 @@
+LICENSES
+
+{NOME}
+  This project's code: MIT license. Text in LICENCA.txt.
+
+Third-party components, each with its own license:
+
+AutoHotkey ({AHK})
+  Copyright 2003-2009 Chris Mallett and AutoHotkey contributors.
+  License: GNU General Public License, version 2 or later. Text in
+  AutoHotkey-LICENCA.txt, when the program comes in this package. With no
+  warranty. This project's .exe programs carry AutoHotkey inside, unmodified.
+  {FONTE}
+
+PCRE (regular expression library, inside AutoHotkey)
+  Copyright 1997-2012 University of Cambridge, 2009-2012 Zoltan Herczeg and
+  2007-2012 Google Inc. BSD license. Text in PCRE-LICENCA.txt, when AutoHotkey
+  comes in this package.
+
+Microsoft Edge WebView2 (WebView2Loader.dll)
+  Copyright Microsoft Corporation. Text in WebView2Loader-LICENCA.txt.
+
+Inno Setup (used only to build the installer)
+  Copyright 1997-2026 Jordan Russell, portions copyright 2000-2026 Martijn Laan.
+  https://jrsoftware.org/
+
+Images in the imagens folder (voz.png, menu.png and barra.png)
+  Crops of up to 20 by 18 pixels with button icons of the Claude app. They only
+  serve for the program to recognize those buttons on the screen. This project
+  claims no rights over the icons and has no affiliation with Anthropic.

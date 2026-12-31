@@ -4,10 +4,15 @@
 ; a cor em volta das opções, os cantos lisos das marcas e as listas sem borda própria.
 ; Confere também o teclado, o que um leitor de tela recebe e o que as escolhas fazem.
 ; Existe porque o AutoHotkey tira o tema de uma caixa de marcar com cor de texto, e aí o Windows a desenha do jeito antigo.
-; O workflow o copia com o comum.ahk para a pasta portátil montada e o roda lá. Argumento: pasta das fotos.
+; O workflow o copia com o comum.ahk para a pasta portátil montada e o roda lá. Argumentos: pasta das fotos e o
+; idioma (pt se faltar). Em português confere tudo; nos outros, o desenho, e em todos que nenhum texto fica cortado.
 ; Na 0.1.3, que tinha o defeito, confere só o desenho: ela não tem as abas nem a Sobre.
 
 #Include "comum.ahk"
+#Include *i janela-menu.ahk
+global Tongue := A_Args.Length > 1 ? A_Args[2] : "pt"
+if Tongue != "pt"
+    UseLanguage(Tongue)
 UpdateInstalled := "0.1.4"
 Tabbed := FileExist(A_ScriptDir "\janela-sobre.ahk") != ""
 if Tabbed
@@ -16,6 +21,8 @@ InWine := DllCall("GetProcAddress", "ptr", DllCall("GetModuleHandle", "str", "nt
 global Photo := 0   ; {bits, x, y, w, h} of the last one
 WritePairs(CentralConfigFile, Map("Nome", "Pessoa de Teste"))
 if Tabbed
+    SaveLanguage(Tongue)
+if Tabbed
     WritePairs(UpdateFile, Map("Consulta", A_YYYY A_MM A_DD))   ; so that nothing is asked to the internet
 
 for ground in LookGrounds {
@@ -23,20 +30,22 @@ for ground in LookGrounds {
     ShowSettings(), WinSetAlwaysOnTop(1, SettingsWindow), WinActivate(SettingsWindow)
     if !Tabbed {
         for one in [["Avancado", 4], ["Cores", 22]]
-            ShowSide(one[1]), Sleep(700), TakePhoto(one[1] "-" ground.key), CheckLook(ground, one[1] ", " ground.name, one[2])
+            ShowSide(one[1]), Sleep(700), TakePhoto(one[1] "-" ground.key), CheckLook(ground, one[1] ", " ground.key, one[2])
         CloseSettings()
         continue
     }
-    for one in [["Central", 4], ["Visual", 9 + 4 + 1 + 19]]
-        ShowPage(A_Index), Sleep(700), TakePhoto(one[1] "-" ground.key), CheckLook(ground, one[1] ", " ground.name, one[2])
-    if A_Index = 1
-        CheckTabs(), CheckKeyboard(), CheckChoices(), InWine ? Skip("leitor de tela") : CheckReader()
+    for one in [["Central", 4 + 3], ["Visual", 9 + 4 + 1 + 19 + 3]]   ; 3: the languages
+        ShowPage(A_Index), Sleep(700), TakePhoto(one[1] "-" ground.key), CheckLook(ground, one[1] ", " ground.key, one[2]), Expect(one[1] ", " ground.key ": nenhum texto cortado", Cuts(SettingsWindow), "")
+    if A_Index = 1 && Tongue = "pt"
+        CheckTabs(), CheckKeyboard(), CheckChoices(), CheckLanguages(), InWine ? Skip("leitor de tela") : CheckReader()
     CloseSettings(), ShowAbout(), WinSetAlwaysOnTop(1, AboutWindow), WinActivate(AboutWindow), Sleep(700)
-    TakePhoto("Sobre-" ground.key, AboutWindow), CheckLook(ground, "Sobre, " ground.name, 1, AboutFields, AboutWindow)
-    if A_Index = 1
+    TakePhoto("Sobre-" ground.key, AboutWindow), CheckLook(ground, "Sobre, " ground.key, 1, AboutFields, AboutWindow), Expect("Sobre, " ground.key ": nenhum texto cortado", Cuts(AboutWindow), "")
+    if A_Index = 1 && Tongue = "pt"
         CheckAbout(), CheckAlt(AboutWindow)
     CloseAbout()
 }
+if Tabbed
+    CheckEveryText()
 ExitApp(Bad ? 1 : 0)
 
 Skip(what) => FileAppend("pulado: " what " (só no Windows)`n", "*", "UTF-8")
@@ -53,11 +62,123 @@ CheckAlt(window) {
     }
 }
 
-TextWidth(control) {
-    hdc := DllCall("GetDC", "ptr", control.Hwnd, "ptr"), old := DllCall("SelectObject", "ptr", hdc, "ptr", SendMessage(0x31, 0, 0, control), "ptr"), text := control.Text
+TextWidth(control, text := control.Text) {
+    hdc := DllCall("GetDC", "ptr", control.Hwnd, "ptr"), old := DllCall("SelectObject", "ptr", hdc, "ptr", SendMessage(0x31, 0, 0, control), "ptr")
     DllCall("GetTextExtentPoint32", "ptr", hdc, "str", text, "int", StrLen(text), "ptr", size := Buffer(8))
     DllCall("SelectObject", "ptr", hdc, "ptr", old), DllCall("ReleaseDC", "ptr", control.Hwnd, "ptr", hdc)
     return NumGet(size, 0, "int")
+}
+
+; Os textos à mostra que não cabem no seu controle
+; A exclamação sozinha é um desenho: não conta
+Cuts(window) {
+    cut := ""
+    for hwnd, control in window {
+        if !control.Visible || StrLen(control.Text) < 2 || control is Gui.Edit || control is Gui.ComboBox
+            continue
+        control.GetPos(, , &w, &h), w := AppWindow.Px(w), h := AppWindow.Px(h)
+        if control is Gui.Tab {
+            for name in [T("aba_central"), T("aba_visual")]
+                if TextWidth(control, name) + AppWindow.Px(16) > w
+                    cut .= name "; "
+        } else if control is Gui.Text {
+            if TextHeight(control, w) > h + 1
+                cut .= control.Text "; "
+        } else if TextWidth(control) + AppWindow.Px(control is Gui.Button ? 16 : 26 + 3) > w
+            cut .= control.Text " [" TextWidth(control) "]; "
+    }
+    return cut
+}
+; Quanto o texto ocupa numa linha só, com a letra do controle, ou quebrado nesta largura
+TextHeight(control, wide) {
+    hdc := DllCall("GetDC", "ptr", control.Hwnd, "ptr"), old := DllCall("SelectObject", "ptr", hdc, "ptr", SendMessage(0x31, 0, 0, control), "ptr"), box := Buffer(16, 0)
+    NumPut("int", wide, box, 8), high := DllCall("DrawText", "ptr", hdc, "str", control.Text, "int", -1, "ptr", box, "uint", 0x410)   ; DT_CALCRECT | DT_WORDBREAK
+    DllCall("SelectObject", "ptr", hdc, "ptr", old), DllCall("ReleaseDC", "ptr", control.Hwnd, "ptr", hdc)
+    return NumGet(box, 8, "int") > wide ? 9999 : high
+}
+
+; As perguntas, a faixa, o menu e o que a pílula escreve, no idioma do teste
+CheckEveryText() {
+    asked := [["nao_criei", T("a_mao_antes", T("sem_ocr"), AppSays("rename"), "Central", AppSays("newSession")), [T("tentar_de_novo"), T("copiar_instrucoes"), T("copiar_diagnostico"), T("fechar")], true],
+        ["encerrar_titulo", T("encerrar_texto"), [T("encerrar_continuar"), T("agora_nao")], false], ["criar_nova_titulo", T("criar_nova_sumiu", "Central"), [T("criar_central"), T("agora_nao")], false],
+        ["antes_de_atualizar", T("antes_de_atualizar_texto", ProductName), [T("salvar_e_atualizar"), T("atualizar_sem_salvar"), T("nao_atualizar")], false],
+        ["trocar_instrucoes", T("trocar_instrucoes_texto"), [T("trocar"), T("deixar")], false], ["tudo_pronto", T("tudo_pronto_texto"), [T("abrir_agora"), T("depois")], false],
+        ["nao_atualizei", T("nao_atualizei_texto", T("falha_sem_soma"), ProductName, "0.1.4"), [T("abrir_pagina"), T("fechar")], true], ["falta_dar_nome", T("falta_dar_nome_texto", AppSays("rename"), "Central"), [T("agora_nao")], false]]
+    for one in asked {
+        buttons := []
+        for text in one[3]
+            buttons.Push([text, text])
+        SetTimer(Look.Bind(one[1]), -500), AskPerson(T(one[1]), one[2], buttons, {trouble: one[4]})
+    }
+    banner := BannerWindow(T("criando")), banner.Show("NoActivate Center"), Sleep(400), TakePhoto("faixa", banner), WinGetPos(, , &w, , banner)
+    Expect("faixa: inteira na tela, numa linha", Cuts(banner) (w < A_ScreenWidth), "1"), banner.Destroy()
+    menu := MenuWindow.Popup([{text: T("menu_atualizar", "9.9.9"), run: 0, lead: true}, "", {text: T("menu_abrir"), run: 0, hint: "Win+Alt+C"}, {text: T("menu_configurar"), run: 0}, "",
+        {text: T("ligar_voz"), run: 0, on: true}, {text: T("menu_mostrar"), run: 0, on: true}, {text: T("iniciar"), run: 0, on: false}, "", {text: T("menu_sobre"), run: 0}, {text: T("menu_sair"), run: 0}], 300, 300)
+    Sleep(400), TakePhoto("menu", menu), wide := 0
+    for control in menu.controls
+        wide := Max(wide, menu.TextWidth(control.item.text, control.item.HasOwnProp("lead")) + Round(48 * menu.scale))
+    Expect("menu: cada linha cabe nele", wide <= menu.w, true), MenuWindow.Dismiss()
+    ; The capsule is drawn by the page; its room and letters, in pixels at 100%: see wrap() in holograma.html
+    pill := Gui(), long := ""
+    for state in ["idle", "listening", "thinking", "speaking", "loading"]
+        if Span(T("estado_" state), 11) > 70 * 11 / 9.5   ; 13, or a little smaller to fit beside the sound on the taskbar
+            long .= T("estado_" state) "; "
+    loop 15 {
+        phrase := T(A_Index = 15 ? "frase_esperando" : "frase_" A_Index), best := Span(phrase, 11), at := 0
+        while at := InStr(phrase, " ", , at + 1)   ; in two lines, broken where the longer one is shortest
+            best := Min(best, Max(Span(SubStr(phrase, 1, at - 1), 11), Span(SubStr(phrase, at + 1), 11)))
+        if best > 96 * 11 / 9.5   ; it gets smaller to fit, but not too small to read
+            long .= phrase " [" best "]; "
+    }
+    Expect("pílula: estados e passos cabem", long, ""), pill.Destroy()
+
+    Look(name) {
+        window := AppWindow.Open.Get(WinExist(T(name) " ahk_pid " ProcessExist()) || WinExist(ProductName ": " T(name)), 0)
+        Expect("pergunta aberta: " name, window != 0, true)
+        if window
+            Sleep(200), TakePhoto("pergunta-" name, window), Expect("pergunta " name ": nenhum texto cortado", Cuts(window), ""), window.Hide(), PostMessage(0x10, 0, 0, , window)
+    }
+    Span(text, size) {
+        pill.SetFont("s" size * 0.75 " w600", "Segoe UI"), one := pill.AddText(, text)
+        return TextWidth(one) * 96 / A_ScreenDPI
+    }
+}
+
+; Trocar o idioma com a janela aberta: vale na hora, não perde o que foi digitado e só fica com Salvar
+CheckLanguages() {
+    compose := CentralComposePrompt   ; by name, as below: the 0.1.3 has another one
+    WritePairs(CentralConfigFile, Map("Idioma", "", "Persona", ""))   ; nobody chose the language of the answers yet
+    ShowPage(1), SettingsFields["Idioma"].Text := T("resposta_pt"), SettingsFields["Nome"].Text := "Digitado", SettingsFields["Persona"].Text := "um jeito meu", old := SettingsWindow, was := Place(SettingsWindow)
+    SettingsFields["Regras"].Text := "Uma regra", SettingsFields["AmbienteOutro"].Value := 1, SettingsFields["EnvironmentName"].Text := "Um lugar"
+    Expect("as três línguas, cada uma no nome dela", SettingsFields["Idioma pt"].Text " " SettingsFields["Idioma en"].Text " " SettingsFields["Idioma es"].Text " " SettingsFields["Idioma pt"].Value, "Português English Español 1")
+    ends := []
+    for name in LanguageOrder
+        SettingsFields["Idioma " name].GetPos(&x, , &w), ends.Push(x, x + 30 + TextWidth(SettingsFields["Idioma " name]) * 96 / A_ScreenDPI)
+    Expect("o mesmo espaço entre as três, até a borda do conteúdo", Abs((ends[3] - ends[2]) - (ends[5] - ends[4])) <= 1 && Abs(ends[6] - 754) <= 1, true)
+    Expect("à vista nas duas abas", Shown("Idioma pt", "Idioma es") (ShowPage(2), Shown("Idioma pt", "Idioma es")), "1 11 1"), ShowPage(1)
+    SettingsFields["Idioma pt"].Focus(), Key(0x27), Sleep(500)   ; the right arrow, as anyone without a mouse
+    Expect("seta para o lado: a janela em inglês", CurrentLanguage() " " (SettingsWindow != old) " " WinGetTitle(SettingsWindow), "en 1 " T("config_janela", ProductName))
+    now := Place(SettingsWindow), Expect("no mesmo lugar e do mesmo tamanho", now.x "," now.y " " now.w "x" now.h, was.x "," was.y " " was.w "x" was.h)
+    Expect("o foco fica no idioma", ControlGetFocus(SettingsWindow), SettingsFields["Idioma en"].Hwnd)
+    Expect("o digitado continua", SettingsFields["Nome"].Text "|" SettingsFields["Persona"].Text "|" SettingsFields["Regras"].Text "|" SettingsFields["AmbienteOutro"].Value "|" SettingsFields["EnvironmentName"].Text, "Digitado|um jeito meu|Uma regra|1|Um lugar")
+    Expect("a resposta que ninguém escolheu acompanha", SettingsFields["Idioma"].Text, "English"), Expect("há o que salvar", SettingsChanged(), true), Expect("sem gravar", ChosenLanguage(), "pt")
+    SettingsFields["Persona"].Text := T("jeito_mordomo"), ShowPage(2), Pick("hologram coral"), ShowAbout()
+    ChangeLanguage("es"), Expect("em espanhol, na mesma aba e com a cor experimentada", SettingsFields["Abas"].Value " " SettingsFields["hologram coral"].Value " " SettingsLook.hologram, "2 1 coral")
+    Expect("a resposta pronta vem traduzida", SettingsFields["Persona"].Text == TextIn("es", "jeito_mordomo"), true)
+    Expect("a Sobre vai junto", AboutFields["Fechar"].Text, TextIn("es", "fechar")), CloseAbout()
+    CloseSettings(), Expect("fechar sem salvar volta ao português", CurrentLanguage() " " ChosenLanguage(), "pt pt")
+    WritePairs(CentralConfigFile, Map("Nome", "Pessoa de Teste", "Idioma", "", "Persona", "direta e bem-humorada"))
+    ReplaceFile(CentralPromptFile, compose(CentralSavedAnswers(), "pt")), Expect("o montado não é feito à mão", CentralPromptIsHandmade(CentralSavedAnswers()), false)
+    ShowSettings(), Expect("sem mexer, nada a salvar", SettingsChanged(), false), ChangeLanguage("en")
+    Expect("em inglês, a mesma pronta", SettingsFields["Persona"].Text == TextIn("en", "jeito_direta"), true), was := FileRead(CentralPromptFile, "UTF-8")
+    Expect("nada regravado antes de Salvar", was == compose(CentralSavedAnswers(), "pt"), true)
+    save := SaveSettings, save(true), now := FileRead(CentralPromptFile, "UTF-8")
+    Expect("Salvar grava o idioma e as instruções nele", ChosenLanguage() " " CurrentLanguage() " " (SubStr(now, 1, 8)), "en en You are ")
+    ShowSettings(), ChangeLanguage("pt"), save(true), Expect("e de volta", ChosenLanguage() " " (SubStr(FileRead(CentralPromptFile, "UTF-8"), 1, 7)), "pt Você é ")
+    ReplaceFile(CentralPromptFile, "Feitas à mão."), ShowSettings(), ChangeLanguage("es"), save(true)
+    Expect("as feitas à mão ficam como estão", FileRead(CentralPromptFile, "UTF-8") " " CurrentLanguage(), "Feitas à mão. es")
+    FileDelete(CentralPromptFile), UseLanguage("pt"), SaveLanguage("pt"), WritePairs(CentralConfigFile, Map("Nome", "Pessoa de Teste", "Idioma", "", "Persona", ""))
+    SaveLook({hologram: "mint", window: "blue", ground: "white", apart: true}), ShowSettings(), WinSetAlwaysOnTop(1, SettingsWindow), WinActivate(SettingsWindow), ShowPage(2)
 }
 CheckLook(ground, where, options, fields := SettingsFields, window := SettingsWindow) {
     marks := Map()
@@ -140,7 +261,7 @@ CheckChoices() {
     AppWindow.Under := 0, WinRedraw(one)
     Pick("side left"), Expect("o lado: na hora, sem gravar", Seen.place " " Seen.side " " Kept.side, "taskbar left right"), Asked := ""
     Pick("where loose"), Expect("fora dela, só o lugar", Seen.place " " Shown("side right", "side left", "place free", "place bottom-right"), "bottom-right 0 0 1 1")
-    Sleep(200), TakePhoto("fora-da-barra"), CheckLook(LookGrounds[1], "fora da barra", 9 + 3 + 4 + 1 + 19), Asked := ""
+    Sleep(200), TakePhoto("fora-da-barra"), CheckLook(LookGrounds[1], "fora da barra", 9 + 3 + 4 + 1 + 19 + 3), Asked := ""
     Pick("place free"), Expect("lugar: na hora, sem gravar", Seen.place " " Kept.place " " Asked, "free taskbar mostrar ")
     Expect("fora da barra, o tamanho vale", SettingsFields["size large"].Enabled " " SettingsFields["TituloTamanho"].Text, "1 Tamanho")
     Pick("size large"), Pick("body glass"), Pick("words"), Pick("see"), Pick("border")

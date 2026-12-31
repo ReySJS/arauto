@@ -90,6 +90,12 @@ class AppWindow extends Gui {
         return Max(110, width + 36)
     }
 
+    ; Só o texto de um Mark, que começa 30 depois do começo dele.
+    MarkWidth(text) {
+        this.AddText("Hidden xm ym", text).GetPos(, , &width)
+        return width
+    }
+
     ; type: Checkbox ou Radio. on: a cor em volta; em "soft", cada opção tem a sua moldura, como um botão.
     Mark(type, options, text, on := "back") {
         control := this.Add%type%(options " h24", text)

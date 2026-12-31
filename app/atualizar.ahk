@@ -21,7 +21,7 @@ UpdateNow(*) {
         return UpdateOpenPage()
     if UpdatePhase = "" {
         if HelperBusy()
-            return UpdateSay("Espere um instante", "A Central está sendo aberta ou criada. Quando ela ficar pronta, clique em atualizar de novo.")
+            return UpdateSay(T("espere"), T("espere_texto"))
         if !SettingsSettled() || UpdatePhase != ""
             return
         UpdateJob := {version: UpdateFound, got: 0, size: 0, worker: 0}, UpdatePhase := "conferindo"
@@ -33,14 +33,14 @@ UpdateNow(*) {
 UpdateDescribed(status, text) {
     global UpdatePhase
     if status != 200
-        return UpdateFail(status ? "O GitHub não respondeu como devia (código " status ")." : "Não consegui falar com o GitHub. Confira a internet.")
+        return status ? UpdateFail("falha_github", status) : UpdateFail("falha_internet")
     if !item := InstallerDescribed(text, UpdateJob.version)
-        return UpdateFail("A página da versão não diz o tamanho e a soma do instalador. Sem isso não dá para conferir o arquivo, então não o baixei.")
+        return UpdateFail("falha_sem_soma")
     UpdateClean()
     UpdateJob.size := item.size, UpdateJob.digest := item.digest, UpdatePhase := "baixando"
     try UpdateJob.worker := Fetch("instalador", UpdateJob.version, item.size)
     catch
-        return UpdateFail("Não consegui abrir a parte que baixa.")
+        return UpdateFail("falha_baixador")
     SetTimer(UpdateWatch, 200), UpdateShown()
 }
 
@@ -61,8 +61,6 @@ Finished(process) {
 }
 
 UpdateWatch() {
-    static said := Map(20, "O download parou no meio. Confira a internet.", 21, "O GitHub não entregou o instalador.", 22, "O arquivo que veio é maior do que devia."
-        , 23, "Não consegui gravar o arquivo neste computador. Confira o espaço em disco.")
     if UpdatePhase != "baixando"
         return SetTimer(UpdateWatch, 0)
     code := Finished(UpdateJob.worker)
@@ -72,9 +70,9 @@ UpdateWatch() {
     }
     SetTimer(UpdateWatch, 0), UpdateJob.worker := 0
     if code
-        return UpdateFail(said.Get(code, said[20]))
+        return UpdateFail("falha_baixar_" (code >= 20 && code <= 23 ? code : 20))   ; baixar.ahk
     if !UpdateChecked()
-        return UpdateFail("O arquivo que veio não é igual ao da página da versão, então o apaguei sem abrir.")
+        return UpdateFail("falha_soma")
     Log("Atualização: arquivo conferido")
     UpdateInstall()
 }
@@ -105,9 +103,9 @@ UpdateInstall() {
     UpdatePhase := "instalando", UpdateShown()
     try WritePairs(UpdateFile, Map("Instalando", UpdateJob.version))
     path := UpdateFolder "\" InstallerName(UpdateJob.version), start := Buffer(104, 0), NumPut("uint", 104, start), made := Buffer(24, 0)
-    line := '"' path '" /SILENT /SUPPRESSMSGBOXES /NORESTART /REABRIR=1'
+    line := '"' path '" /SILENT /SUPPRESSMSGBOXES /NORESTART /REABRIR=1 /LANG=' (CurrentLanguage() = "pt" ? "ptbr" : CurrentLanguage())
     if !DllCall("CreateProcess", "str", path, "str", line, "ptr", 0, "ptr", 0, "int", 0, "uint", 0, "ptr", 0, "str", UpdateFolder, "ptr", start, "ptr", made)
-        return UpdateFail("O Windows não deixou abrir o instalador (código " A_LastError "). Se foi a proteção do Windows, não a desligue.")
+        return UpdateFail("falha_abrir_instalador", A_LastError)
     DllCall("CloseHandle", "ptr", NumGet(made, 8, "ptr")), UpdateJob.worker := NumGet(made, 0, "ptr")
     Log("Atualização: instalador aberto"), SetTimer(UpdateInstalling, 500)
 }
@@ -117,7 +115,7 @@ UpdateInstalling() {
     if (code := Finished(UpdateJob.worker)) = ""
         return
     SetTimer(UpdateInstalling, 0), UpdateJob.worker := 0
-    UpdateFail("O instalador parou antes de terminar (código " code ").")
+    UpdateFail("falha_instalador", code)
 }
 
 UpdateCancel(*) {
@@ -132,12 +130,13 @@ UpdateCancel(*) {
     UpdateClean(), Log("Atualização: cancelada"), UpdateShown()
 }
 
-UpdateFail(why) {
+; key: a chave do motivo, nos textos do programa.
+UpdateFail(key, parts*) {
     global UpdatePhase := ""
     UpdateClean()
     try WritePairs(UpdateFile, Map("Instalando", ""))
-    Log("Atualização: não deu. " why), UpdateShown()
-    UpdateSay("Não atualizei", why "`n`nO " ProductName " continua na versão " UpdateInstalled ", como estava. Você pode tentar de novo ou baixar pela página da versão.", true)
+    Log("Atualização: não deu. " TextIn("pt", key, parts*)), UpdateShown()
+    UpdateSay(T("nao_atualizei"), T("nao_atualizei_texto", T(key, parts*), ProductName, UpdateInstalled), true)
 }
 
 ; Apaga o que foi baixado. false: ainda não deu, porque o instalador está aberto.
@@ -162,9 +161,9 @@ UpdateResume() {
     } catch
         wanted := ""
     if wanted != "" && !VersionIsNewer(wanted, UpdateInstalled)
-        Log("Atualização: pronta, " wanted), Notify("Atualizado para a versão " wanted ". A sua configuração continua a mesma.")
+        Log("Atualização: pronta, " wanted), Notify(T("atualizado", wanted))
     else if wanted != "" && UpdateInstalled != ""
-        SetTimer(() => UpdateFail("A instalação da versão " wanted " não terminou."), -1500)
+        SetTimer(() => UpdateFail("falha_instalacao", wanted), -1500)
     tries := 0, SetTimer(Clean, 5000)
 
     Clean() {
@@ -287,7 +286,7 @@ UpdateReadNews(again := false) {
         SetTimer(Watch, 0), path := DownloadOf("mudancas", news.version).path
         try {
             if !code
-                news.text := NewsBetween(FileRead(path, "UTF-8 m262144"), UpdateInstalled, news.version)
+                news.raw := FileRead(path, "UTF-8 m262144"), news.text := NewsBetween(news.raw, UpdateInstalled, news.version)
         }
         try FileDelete(path)
         if UpdatePhase = ""   ; otherwise the installer is about to use the folder
@@ -305,10 +304,10 @@ NewsBetween(text, than, upto) {
         if SubStr(line, 1, 3) = "## " {
             version := RegExMatch(line, "^## ([\d.]{5,17})(?: - (\d{4})-(\d\d)-(\d\d))?\s*$", &title) ? VersionNumber(title[1]) : ""
             if taking := version != "" && VersionIsNewer(version, than) && !VersionIsNewer(version, upto)
-                seen := seen || version = upto, out .= (out = "" ? "" : "`r`n") "Versão " version (title[2] = "" ? "" : ", de " title[4] "/" title[3] "/" title[2]) "`r`n"
+                seen := seen || version = upto, out .= (out = "" ? "" : "`r`n") (title[2] = "" ? T("versao", version) : T("versao_de", version, title[2], title[3], title[4])) "`r`n"
         } else if taking && RegExMatch(line, "^- (.+)", &point) {
             if ++points > 200 || StrLen(out) > 20000 {
-                out .= "`r`nTem mais na página da versão.`r`n"
+                out .= "`r`n" T("tem_mais") "`r`n"
                 break
             }
             out .= "• " PlainText(point[1], 300) "`r`n"

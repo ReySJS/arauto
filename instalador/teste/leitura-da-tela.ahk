@@ -6,7 +6,7 @@
 #Include "produto.ahk"
 #Include "botoes.ahk"
 global Bad := 0, Calls := ""
-CentralNote(text) => 0
+CentralNote(key, parts*) => 0
 CentralScreenGuard := Hold
 Hold(on) {
     global Calls .= on ? "+" : "-"

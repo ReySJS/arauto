@@ -31,7 +31,7 @@ if Reopened
 else {
     CheckPlaces()
     if !InWine
-        CheckCaptures(), CheckGlass(), CheckMouse()
+        CheckCaptures(), CheckGlass(), CheckMouse(), CheckTongues()
     CheckMenu(), CheckSettings()
     if !InWine
         Reopen()
@@ -107,6 +107,30 @@ CheckGlass() {
     }
     HologramApply({body: "none", see: 0, border: 1}), Sleep(900), s := Spot()
     Note("borda: " Shades(s.x + s.w // 2, s.y, 4, 6).text), HologramApply({border: 0}), Sleep(500)
+}
+
+; O que a pílula escreve em cada idioma, trocado com o programa aberto: as fotos, e nenhuma letra na borda dela
+CheckTongues() {
+    SetTimer(ScanAudio, 0), HologramApply({place: "bottom-right", words: 1, voice: 1, body: "none"}), Sleep(500)
+    s := Spot(), behind := Gui("-Caption +AlwaysOnTop +E0x08000000 -DPIScale"), behind.BackColor := "808080"
+    behind.Show("NoActivate x" s.x - 40 " y" s.y - 40 " w" s.w + 80 " h" s.h + 80), WinMoveTop(Win), long := ""
+    global CurrentState
+    for language in ["en", "es", "pt"] {
+        UseLanguage(language), RetellHologram()
+        for state in ["idle", "listening", "thinking", "speaking", "frase_1", "frase_5", "frase_9", "frase_13", "frase_esperando"] {
+            if step := InStr(state, "frase") = 1
+                SetWorking(true, state)
+            else
+                CurrentState := state, SetWorking(false)
+            Sleep(700), Photo("pilula-" language "-" A_Index ".png", s.x - 10, s.y - 10, s.w + 20, s.h + 20)
+            edge := Shades(s.x + s.w - EdgePad - 3, s.cy - 14, 3, 28)
+            if edge.high - edge.low > 40
+                long .= language " " state " " edge.text "; "
+        }
+        SetWorking(false)
+    }
+    Expect("pílula: nenhuma letra na borda, nos três idiomas", long, ""), behind.Destroy()
+    CurrentState := "idle", SendState(), SetTimer(ScanAudio, ScanMs)
 }
 
 CheckMouse() {
@@ -229,11 +253,15 @@ CheckMenu() {
         SaveLook({hologram: "blue", window: "blue", ground: ground.key, apart: false})
         OpenAt(right - 60, bottom - 40), menu := chain[1], WaitUntil(() => WinActive(menu.Hwnd)), menu.Light(3), Sleep(400), box := Spot(menu)
         Photo("menu-" ground.key ".png", box.x - 20, box.y - 20, box.w + 40, box.h + 40)
-        s := Spot(menu.controls[4]), Expect("fundo do menu: " ground.name, Dot(s.x + s.w - 14, s.cy), ground.back)
-        s := Spot(menu.controls[1]), Expect("versão nova em destaque: " ground.name, Dot(s.x + s.w - 14, s.cy), LookItem(LookColors, "blue").main)
+        s := Spot(menu.controls[4]), Expect("fundo do menu: " ground.key, Dot(s.x + s.w - 14, s.cy), ground.back)
+        s := Spot(menu.controls[1]), Expect("versão nova em destaque: " ground.key, Dot(s.x + s.w - 14, s.cy), LookItem(LookColors, "blue").main)
         MenuWindow.Dismiss(), Sleep(100)
     }
     SaveLook({hologram: "blue", window: "blue", ground: "white", apart: false})
+    for language in ["en", "es", "pt"] {
+        UseLanguage(language), OpenAt(right - 60, bottom - 40), menu := chain[1], Sleep(300), box := Spot(menu), Photo("menu-" language ".png", box.x - 20, box.y - 20, box.w + 40, box.h + 40)
+        Expect("menu em " language, SubStr(Texts(), 1, StrLen(first := TextIn(language, "menu_atualizar", "9.9.9"))), first), MenuWindow.Dismiss(), Sleep(100)
+    }
     OpenAt(right - 60, bottom - 40), menu := chain[1], WaitUntil(() => WinActive(menu.Hwnd)), Press(0x28), Press(0x0D)
     Expect("a linha da versão nova abre a Sobre", WaitUntil(() => AboutWindow), true), CloseAbout()
     UpdateMenu(""), Expect("sem versão nova, sem a linha", SubStr(Texts(), 1, 27), "Abrir a Central|Configurar…")

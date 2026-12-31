@@ -178,7 +178,7 @@ const DOT = {white: '#fff', ring: '#10131c'};
 // taskbar. The other colours are written in blue; with a hue they keep their lightness and take it, with this share of the chroma.
 function createCapsule(canvas, {color = {lit: '#3db4ff', deep: '#0061ff'}} = {}) {
   const TAU = Math.PI * 2, HIST = 64;
-  const NAMES = {idle: 'Repouso', listening: 'Ouvindo', thinking: 'Pensando', speaking: 'Falando', loading: 'Abrindo'};
+  let NAMES = {idle: 'Repouso', listening: 'Ouvindo', thinking: 'Pensando', speaking: 'Falando', loading: 'Abrindo'};
   const EXTRA = {idle: 2, listening: 1, thinking: 1};   // without a background, the quiet states are drawn again on top
   const font = px => `600 ${px}px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif`;
   const calmQuery = matchMedia('(prefers-reduced-motion: reduce)');
@@ -230,7 +230,11 @@ function createCapsule(canvas, {color = {lit: '#3db4ff', deep: '#0061ff'}} = {})
   // The state, or a step of the work in at most two lines. A phrase that does not fit gets smaller, never cut.
   function wrap() {
     px = S.h < 40 ? 12 : 13; lines = [words || NAMES[state]];
-    if (!words) return;
+    if (!words) {   // on the taskbar the sound starts at 74
+      ctx.font = font(px);
+      if (o.bar && o.voice) px = Math.min(px, px * 70 / ctx.measureText(lines[0]).width);
+      return;
+    }
     px = 11; ctx.font = font(px);
     const room = o.bar && o.voice ? 132 : 96, wide = t => ctx.measureText(t).width, all = words.split(' ');
     if (wide(words) <= room) return;
@@ -327,6 +331,7 @@ function createCapsule(canvas, {color = {lit: '#3db4ff', deep: '#0061ff'}} = {})
       build(); holo.setColor(color.lit); draw();
     },
     setMark(on) { mark = on; draw(); },
+    setNames(names) { NAMES = {...NAMES, ...names}; wrap(); draw(); },
     fit, stats: holo.stats,
   };
 }
@@ -356,12 +361,18 @@ function arrange(layout) {
   };
   requestAnimationFrame(wait);
 }
-// From holograma.ahk: {layout}, {color}, {mark} or {state, level}.
+// The language of the program. Without this message, the names above, in Portuguese.
+function retell({lang, label, title, names}) {
+  document.documentElement.lang = lang; document.title = title;
+  document.getElementById('holo').setAttribute('aria-label', label); holo.setNames(names);
+}
+// From holograma.ahk: {layout}, {color}, {mark}, {texts} or {state, level}.
 // text: what it says in place of the state, while the Central is being opened
 function receive(message) {
   if (message.layout) return arrange(message.layout);
   if (message.color) return holo.setColor(message.color);
   if ('mark' in message) return holo.setMark(message.mark);
+  if (message.texts) return retell(message.texts);
   const {state, level = 0, simulate = false, text = ''} = message;
   clearInterval(fake); fake = 0;
   holo.set(state, level, text);

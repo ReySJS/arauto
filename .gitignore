@@ -4,6 +4,7 @@ __pycache__/
 
 # Configuração de cada pessoa: fica em %LOCALAPPDATA%, nunca aqui
 config.ini
+idioma.ini
 prompt.txt
 prompt-anterior.txt
 link.txt

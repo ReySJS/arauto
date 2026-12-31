@@ -146,5 +146,5 @@ UpdateOpenPage() => OpenPage(UpdatePage)
 OpenPage(address) {
     try Run(address)
     catch
-        AskPerson("A página não abriu", "Abra este endereço no navegador:`n" address, [["Fechar", ""]], {trouble: true, owner: AboutWindow})
+        AskPerson(T("pagina_nao_abriu"), T("pagina_nao_abriu_texto", address), [[T("fechar"), ""]], {trouble: true, owner: AboutWindow})
 }

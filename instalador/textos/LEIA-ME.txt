@@ -16,6 +16,7 @@ falar. Só o nome é obrigatório. Em "Regras extras" cabe o que mais a Central
 deve saber ou seguir. Com isso ele monta as instruções da Central, a sessão com
 quem você conversa. Para mudar depois: botão direito no holograma ou no ícone
 perto do relógio, "Configurar"; as mudanças valem para a próxima Central criada.
+O idioma do programa fica no alto dessa mesma janela.
 
 A Central nasce no ambiente de nuvem que o app do Claude já usa. Para usar
 outro, marque "Outro, que eu digo pelo nome" em "Configurar…". Se não der para
@@ -43,9 +44,10 @@ baixa, confere, instala por cima e abre de novo.
 PRECISA DE
 - Windows 10 ou 11 de 64 bits, com o Microsoft Edge WebView2 Runtime (já vem
   no Windows 11).
-- App do Claude instalado, com a sua conta e o Claude Code na nuvem. Se ele
-  estiver em outro idioma, o programa avisa e mostra como criar a Central pelo
-  próprio app.
+- App do Claude instalado, com a sua conta e o Claude Code na nuvem. A Central é
+  criada sozinha com o app em português, inglês ou espanhol. Em outro idioma, ou
+  se um botão não aparecer como esperado, o programa para e mostra como criar a
+  Central pelo próprio app.
 
 PRIVACIDADE
 Quem conversa pela internet é o app do Claude. Por conta própria, o programa só

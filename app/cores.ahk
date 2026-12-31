@@ -7,24 +7,24 @@
 ; O padrão de quem nunca escolheu
 global DefaultColor := "blue", DefaultGround := "white"
 
-; main e onMain: botão principal e o texto dele. focus e focusDark: foco e bordas, sobre fundo claro e sobre grafite.
+; key: também dá o nome na tela, em cor_<key>. main e onMain: botão principal e o texto dele. focus e focusDark: foco e bordas, sobre fundo claro e sobre grafite.
 ; lit: a esfera, as marcas e o som do holograma. A cápsula é escrita em azul na página; com hue e chroma ela mantém o claro
 ; e o escuro e toma este tom, com esta parte da intensidade.
 global LookColors := [
-    {key: "mint", name: "Verde claro", main: 0x2FE0B0, onMain: 0x0D211B, focus: 0x0B7A5E, focusDark: 0x2FE0B0, lit: 0x2FE0B0, hue: 169, chroma: 0.7},
-    {key: "orange", name: "Laranja", main: 0xFF8426, onMain: 0x2A1404, focus: 0xB34A00, focusDark: 0xFF8426, lit: 0xFF8426, hue: 52, chroma: 0.55},
-    {key: "yellow", name: "Amarelo", main: 0xFFD93A, onMain: 0x261F03, focus: 0x806100, focusDark: 0xFFD93A, lit: 0xFFD93A, hue: 90, chroma: 0.45},
-    {key: "amber", name: "Âmbar", main: 0xFFB02E, onMain: 0x291A03, focus: 0x945A00, focusDark: 0xFFB02E, lit: 0xFFB02E, hue: 74, chroma: 0.5},
-    {key: "coral", name: "Coral", main: 0xFF6F61, onMain: 0x2B0B08, focus: 0xC0392B, focusDark: 0xFF8073, lit: 0xFF6F61, hue: 28, chroma: 0.6},
-    {key: "turquoise", name: "Turquesa", main: 0x22D3E0, onMain: 0x06232A, focus: 0x0A7480, focusDark: 0x22D3E0, lit: 0x22D3E0, hue: 203, chroma: 0.75},
-    {key: "violet", name: "Violeta", main: 0x7A4BE8, onMain: 0xFFFFFF, focus: 0x7A4BE8, focusDark: 0xB58CFF, lit: 0xB58CFF, hue: 299, chroma: 1},
-    {key: "blue", name: "Azul", main: 0x0061FF, onMain: 0xFFFFFF, focus: 0x0061FF, focusDark: 0x6AA5FF, lit: 0x3DB4FF}]
+    {key: "mint", main: 0x2FE0B0, onMain: 0x0D211B, focus: 0x0B7A5E, focusDark: 0x2FE0B0, lit: 0x2FE0B0, hue: 169, chroma: 0.7},
+    {key: "orange", main: 0xFF8426, onMain: 0x2A1404, focus: 0xB34A00, focusDark: 0xFF8426, lit: 0xFF8426, hue: 52, chroma: 0.55},
+    {key: "yellow", main: 0xFFD93A, onMain: 0x261F03, focus: 0x806100, focusDark: 0xFFD93A, lit: 0xFFD93A, hue: 90, chroma: 0.45},
+    {key: "amber", main: 0xFFB02E, onMain: 0x291A03, focus: 0x945A00, focusDark: 0xFFB02E, lit: 0xFFB02E, hue: 74, chroma: 0.5},
+    {key: "coral", main: 0xFF6F61, onMain: 0x2B0B08, focus: 0xC0392B, focusDark: 0xFF8073, lit: 0xFF6F61, hue: 28, chroma: 0.6},
+    {key: "turquoise", main: 0x22D3E0, onMain: 0x06232A, focus: 0x0A7480, focusDark: 0x22D3E0, lit: 0x22D3E0, hue: 203, chroma: 0.75},
+    {key: "violet", main: 0x7A4BE8, onMain: 0xFFFFFF, focus: 0x7A4BE8, focusDark: 0xB58CFF, lit: 0xB58CFF, hue: 299, chroma: 1},
+    {key: "blue", main: 0x0061FF, onMain: 0xFFFFFF, focus: 0x0061FF, focusDark: 0x6AA5FF, lit: 0x3DB4FF}]
 
 ; O fundo das janelas. soft: áreas de apoio e botões comuns; field e rim: bordas; trouble: a exclamação dos avisos de falha.
 global LookGrounds := [
-    {key: "white", name: "Branco", back: 0xFFFFFF, soft: 0xF7F5F2, softHot: 0xEBE7E1, text: 0x1E1919, rim: 0xD5D0C9, field: 0x8A837C, trouble: 0x8F4A00, dark: false},
-    {key: "cream", name: "Creme", back: 0xFBF5E8, soft: 0xF1E8D6, softHot: 0xE5DBC6, text: 0x211B14, rim: 0xDACFB9, field: 0x847A69, trouble: 0x8F4A00, dark: false},
-    {key: "graphite", name: "Grafite", back: 0x26282B, soft: 0x34373B, softHot: 0x3F4348, text: 0xF1F2F3, rim: 0x4C5055, field: 0x8B9096, trouble: 0xFFB45C, dark: true}]
+    {key: "white", back: 0xFFFFFF, soft: 0xF7F5F2, softHot: 0xEBE7E1, text: 0x1E1919, rim: 0xD5D0C9, field: 0x8A837C, trouble: 0x8F4A00, dark: false},
+    {key: "cream", back: 0xFBF5E8, soft: 0xF1E8D6, softHot: 0xE5DBC6, text: 0x211B14, rim: 0xDACFB9, field: 0x847A69, trouble: 0x8F4A00, dark: false},
+    {key: "graphite", back: 0x26282B, soft: 0x34373B, softHot: 0x3F4348, text: 0xF1F2F3, rim: 0x4C5055, field: 0x8B9096, trouble: 0xFFB45C, dark: true}]
 
 ; O item com esta chave, ou o do padrão.
 LookItem(items, key) {

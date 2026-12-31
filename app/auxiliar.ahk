@@ -24,6 +24,7 @@
 #Include "janela-pergunta.ahk"
 #Include "passos.ahk"
 #Include "atalho.ahk"
+#Include "versao-de-teste.ahk"
 #Include "baixar.ahk"
 
 if A_Args.Length && A_Args[1] = "baixar"
@@ -50,31 +51,32 @@ until exitCode >= 0   ; -1: the person asked to try again
 ExitApp(exitCode)
 
 HelperRun(task, voice) {
+    UseLanguage(SavedLanguage())
     try {
         switch task {
             case "abrir":
                 hwnd := CentralShow(HelperInCall), ready := CentralCreated
                 if hwnd && voice
                     CentralLog("Voz: " CentralStartVoice(hwnd, HelperInCall))
-                CentralTrail(hwnd ? "Pronto" : "A pessoa não quis criar")
+                CentralTrail(hwnd ? "resultado_pronto" : "resultado_nao_quis")
                 CentralTellHologram(hwnd ? "pronto" : "parou")
                 if ready != ""   ; closes by itself, so it never holds the shortcut
-                    AskPerson("A sua Central está pronta", (voice ? "A voz já está ligada: pode falar." : "Para falar com ela, clique no botão de voz, à direita do campo de mensagem.")
-                        . "`n`nDaqui em diante, Win+Alt+C abre essa mesma sessão." (ready = "pronta" ? "" : "`n`n" ready), [["Entendi", "Yes"]], {seconds: 60})
+                    AskPerson(T("central_pronta"), T(voice ? "central_com_voz" : "central_sem_voz")
+                        . "`n`n" T("central_atalho") (ready = "pronta" ? "" : "`n`n" ready), [[T("entendi"), "Yes"]], {seconds: 60})
                 return hwnd ? 0 : 2
             case "conferir":
                 CentralPreflight()
                 CentralLoadConfig()
-                CentralLog("Arquivos e configuração conferidos")
+                CentralLog("Arquivos e configuração conferidos" (TestBuild = "" ? "" : ". Versão de teste da " TestBuild))
                 return 0
             default:
-                throw Error("Este programa é aberto pelo " ProductName ". Abra o " ProductName ".")
+                throw Trouble("aberto_pelo_programa", ProductName)
         }
     } catch as err {
-        CentralLog("ERRO: " StrReplace(err.Message, "`n", " "))
+        CentralLog("ERRO: " StrReplace(LogText(err), "`n", " "))
         if task = "conferir"
             return 1
-        CentralTrail("Falhou", err.Line)
+        CentralTrail("resultado_falhou", err.Line)
         if claude := WinExist(CentralAppWin)
             CentralFinder.NoteNames(claude, "na_falha")
         CentralTellHologram("parou")
@@ -87,11 +89,11 @@ HelperRun(task, voice) {
 
 ; O aviso de falha. Os botões de copiar deixam a janela aberta. Devolve true para tentar de novo.
 HelperNotice(text, withInstructions) {
-    Copied(ok) => ok ? "Copiado" : "Não copiou"
-    buttons := [["Tentar de novo", "again"], ["Copiar diagnóstico", () => Copied(CopyDiagnostic())], ["Fechar", ""]]
+    Copied(ok) => T(ok ? "copiado" : "nao_copiou")
+    buttons := [[T("tentar_de_novo"), "again"], [T("copiar_diagnostico"), () => Copied(CopyDiagnostic())], [T("fechar"), ""]]
     if withInstructions
-        buttons.InsertAt(2, ["Copiar as instruções", () => Copied(HelperCopyPrompt())])
-    return AskPerson(CentralByHand() ? "Não criei a Central" : "Parei antes de terminar", text, buttons, {trouble: true}) = "again"
+        buttons.InsertAt(2, [T("copiar_instrucoes"), () => Copied(HelperCopyPrompt())])
+    return AskPerson(T(CentralByHand() ? "nao_criei" : "parei"), text, buttons, {trouble: true}) = "again"
 }
 
 ; O principal cuida do holograma; estes números são os do ShowWork, no holograma.ahk.
@@ -125,18 +127,14 @@ CentralBanner(on, reading := false) {
         window.Destroy(), window := 0
     if !on
         return
-    window := AppWindow("", {topmost: true, passive: true})
-    window.MarginX := 22, window.MarginY := 10
-    window.Font("s12 w400")
-    window.AddText(, "Criando a sua Central. Não mexa no mouse nem no teclado até o aviso.")
-    WinSetTransparent(255, window)   ; a layered window, so the click goes through
+    window := BannerWindow(T("criando"))   ; janela-pergunta.ahk
     MonitorGetWorkArea(, , , , &bottom)
     window.Show("NoActivate xCenter y" bottom - AppWindow.Px(76))
 }
 
 HelperCopyPrompt() {
     try {
-        CentralPutClipboard(CentralReadPrompt())
+        CentralPutClipboard(TestBuild = "" ? CentralReadPrompt() : TestPrompt())
         return true
     }
     return false
@@ -149,7 +147,7 @@ HelperInCall() {
     if meters.InCall
         return true
     if meters.lastError != ""
-        throw Error("Não consegui saber se já há uma chamada de voz, então não cliquei em nada. Ligue a voz pelo app.")
+        throw Trouble("voz_nao_sei")
     return false
 }
 
@@ -159,9 +157,8 @@ CentralLog(text) {
 
 HelperUnexpected(err, mode) {
     CentralLog("ERRO inesperado: " err.Message " (linha " err.Line ")")
-    CentralTrail("Erro inesperado", err.Line)
+    CentralTrail("resultado_inesperado", err.Line)
     CentralTellHologram("parou")
-    TellTrouble("Parei antes de terminar", "Algo inesperado aconteceu.`n`nPara mandar a quem puder ajudar, clique com o botão direito no ícone do "
-        . ProductName " e escolha Copiar diagnóstico.")
+    TellTrouble(T("parei"), T("inesperado_texto", ProductName))
     ExitApp(1)
 }

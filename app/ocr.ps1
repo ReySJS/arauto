@@ -1,11 +1,13 @@
 # ocr.ps1: reads the text in a screen rectangle (or an image file) with the Windows OCR
 # and prints one line per text line: "x y w h<TAB>text", in screen pixels (file pixels for -File).
+# With no OCR in this Windows, in any language, the exit code is 3.
 # Used by botoes.ahk, whose UI text cannot be matched pixel by pixel (ClearType rendering
 # changes with the sub-pixel position).
 param(
     [int]$X, [int]$Y, [int]$Width, [int]$Height,
     [string]$File,
     [string]$Out,
+    [string]$Language,
     [int]$Scale = 2
 )
 $ErrorActionPreference = 'Stop'
@@ -50,8 +52,19 @@ $null = $stream.Seek(0)
 $decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
 $bitmap = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
 
-$engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
-if (-not $engine) { throw 'Windows OCR unavailable for the profile languages' }
+# The language of the app first, then the ones of the profile, then any recognizer that is installed. None: exit code 3.
+$readers = [Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages
+$engine = $null
+if ($Language) {
+    foreach ($reader in $readers) {
+        if (-not $engine -and $reader.LanguageTag -match "^$([regex]::Escape($Language))(-|$)") { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($reader) }
+    }
+}
+if (-not $engine) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
+foreach ($reader in $readers) {
+    if (-not $engine) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($reader) }
+}
+if (-not $engine) { exit 3 }
 $result = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
 
 # @() keeps an empty result an empty array (no text in the area is a normal answer, not an error).

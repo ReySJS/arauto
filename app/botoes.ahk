@@ -13,6 +13,7 @@
 ;   Press(target)                      aciona o que um dos outros métodos devolveu
 ;   NoteNames(hwnd, moment)            anota nomes de interface ainda desconhecidos
 ;   SidebarOpen(hwnd)                  a barra lateral está aberta? false também quando não sabe
+;   Refresh()                          esquece o idioma do app, que é descoberto de novo a cada uso
 ;   Missing()                          arquivos que faltam para funcionar
 ;   Voice(hwnd)                        botão de voz do campo de mensagem vazio          {x, y} ou false
 ;   HangUp(hwnd)                       botão de encerrar a chamada de voz                {x, y} ou false
@@ -33,26 +34,12 @@
 ;   FocusOn(button)                    põe o foco do teclado no botão                    true só com a certeza
 ;   SidebarEdge(hwnd)                  onde a barra lateral termina, em x
 
+#Include "nomes-do-app.ahk"
+
 ; ============================== CONFIGURAÇÃO ==============================
 
-; Textos da interface (como aparecem no app em português). O OCR procura cada um como trecho,
-; menos os de CentralWholeLabels, que têm de ser a linha inteira.
-global CentralZeroLabel     := "Começar do zero"    ; item do seletor e chip de "sem repositório"
-global CentralCloudLabel    := "Nuvem"              ; em "Executar em", o botão à direita de "Começar do zero"
-; A lista do primeiro botão tem "Ambientes >". Lá dentro, vistos no app 20.10192.0.0: "Automático", os ambientes de nuvem e "Novo
-; ambiente"; depois, sob "Outras máquinas", os computadores e as opções de adicionar mais. Um texto errado aqui faz parar ou perguntar.
-global CentralEnvironmentsLabel := "Ambientes"
-global CentralAutomaticLabel    := "Automático"
-global CentralNewLabel          := "Novo ambiente"
-global CentralMachinesLabel     := "Outras máquinas"
-; Opções dessas listas: nunca são o nome de um ambiente.
-global CentralNotEnvironments := [CentralZeroLabel, CentralCloudLabel, "Local", CentralEnvironmentsLabel, CentralAutomaticLabel, CentralNewLabel, CentralMachinesLabel,
-    "Adicionar conexão SSH", "Adicionar um computador", "Pastas", "Repositórios", "Abrir uma pasta", "Recentes"]
-global CentralRenameLabel   := "Mudar o nome"       ; item do menu ⋯ da sessão
-global CentralCopyLinkLabel := "Copiar link"        ; item do menu ⋯ da sessão
-global CentralPinLabel      := "Fixar"              ; item do menu ⋯ da sessão (linha inteira, para não casar "Desafixar")
-global CentralArchivedLabel := "sessão está arquivada"  ; aviso no rodapé de uma sessão arquivada
-global CentralWholeLabels   := [CentralPinLabel]
+; Os textos da interface estão no nomes-do-app.ahk. O OCR procura cada um como trecho, menos "Fixar", que tem de ser a linha
+; inteira, para não casar "Desafixar". O texto lido é comparado sem acentos: ver Fold.
 
 global CentralOcrScript  := A_ScriptDir "\ocr.ps1"     ; leitor de texto da tela (OCR do Windows)
 global CentralImgDir     := A_ScriptDir "\imagens"     ; recortes de tela dos ícones
@@ -101,6 +88,11 @@ CentralPx(n, hwnd) => Round(n * DllCall("GetDpiForWindow", "ptr", hwnd, "uint") 
 class CentralScreenFinder {
     foreign := false    ; o app parece estar em outro idioma
     ocrFailed := false
+    noOcr := false      ; o Windows não tem leitura de texto em nenhum idioma
+
+    Refresh() {
+        this.foreign := false, UseApp("")
+    }
 
     Missing() {
         missing := []
@@ -179,7 +171,7 @@ class CentralScreenFinder {
 
     Archived(hwnd) {
         WinGetPos(&wx, &wy, &ww, &wh, hwnd)
-        try return this.Labels([CentralArchivedLabel], hwnd, wx, wy + wh * 3 // 4, wx + ww, wy + wh).Count > 0
+        try return this.Labels([CentralApp.archived], hwnd, wx, wy + wh * 3 // 4, wx + ww, wy + wh).Count > 0
         return false
     }
 
@@ -189,17 +181,20 @@ class CentralScreenFinder {
         try lines := this.Read(hwnd, -99999, voice.y + CentralPx(CentralChipRowTop, hwnd), 99999, voice.y + CentralPx(CentralChipRowBottom, hwnd))
         catch
             return ""
+        this.Detect(lines)
         for line in lines {
             text := CentralBare(line.text)
-            if at := InStr(text, CentralZeroLabel) {   ; the two buttons may be read as one line
+            if at := CentralFoundIn(text, CentralApp.zero, &size) {   ; the two buttons may be read as one line
                 zero := {x: line.x + Min(line.w // 2, CentralPx(40, hwnd)), y: line.y + line.h // 2, w: CentralPx(80, hwnd), h: line.h}
-                left := line.x + line.w * (at + StrLen(CentralZeroLabel)) // StrLen(text), end := line.x + line.w
-                text := CentralBare(SubStr(text, at + StrLen(CentralZeroLabel))), line := {x: left, y: line.y, w: end - left, h: line.h}
+                left := line.x + line.w * (at + size) // StrLen(text), end := line.x + line.w
+                text := CentralBare(SubStr(text, at + size)), line := {x: left, y: line.y, w: end - left, h: line.h}
                 zero.end := left
             }
-            if text = CentralCloudLabel
+            if start := CentralFoundIn(text, CentralApp.runsOn, &size)   ; "Executado em: ", when it is on the screen
+                text := start = 1 ? CentralBare(SubStr(text, 1 + size)) : text
+            if CentralSameText(text, CentralApp.cloud)
                 cloud := this.Center(line)
-            else if name != "" && text = name
+            else if name != "" && Fold(text) = Fold(name)
                 own := this.Center(line)
         }
         if !zero && !own
@@ -209,7 +204,7 @@ class CentralScreenFinder {
                 if line.x >= zero.end - CentralPx(10, hwnd) && line.x < zero.end + CentralPx(60, hwnd) && Abs(line.y + line.h // 2 - zero.y) < line.h && !run
                     run := this.Center(line), run.name := CentralBare(line.text)
         if zero && (cloud || own)
-            run := cloud || own, run.name := cloud ? CentralCloudLabel : name
+            run := cloud || own, run.name := cloud ? AppWords(CentralApp.cloud)[1] : name
         return {button: zero || own, zero: !!zero, run: run, holds: own ? "certo" : "", crowded: false, seen: true, sign: !!zero "|" (run ? run.name : "")}
     }
 
@@ -228,15 +223,27 @@ class CentralScreenFinder {
     ; Uma leitura da área: só os textos achados, com o centro da primeira linha de cada um. Não diferencia maiúsculas.
     Labels(labels, hwnd, x1, y1, x2, y2) {
         lines := this.Read(hwnd, x1, y1, x2, y2), found := Map()
-        for label in labels {
-            whole := false
-            for exact in CentralWholeLabels
-                whole := whole || exact = label
+        this.Detect(lines)
+        for label in labels
             for line in lines
-                if !found.Has(label) && (whole ? Trim(line.text) = label : InStr(line.text, label))
+                if !found.Has(label) && (label = CentralApp.pin ? CentralSameText(Trim(line.text), label) : CentralFoundIn(line.text, label))
                     found[label] := this.Center(line)
-        }
         return found
+    }
+
+    ; Sem os nomes dos botões, o idioma do app sai do texto lido.
+    Detect(lines) {
+        if CentralAppLanguage != "" || !lines.Length
+            return
+        texts := []
+        for line in lines
+            texts.Push(CentralBare(line.HasOwnProp("text") ? line.text : line.name))
+        if (language := DetectApp([], texts)) != "" {
+            UseApp(language)
+            CentralLog("App em " TextIn("pt", "lingua_" language) ", pelo texto na tela")
+            if language != "pt"
+                CentralNote("nota_app", "lingua_" language)
+        }
     }
 
     Center(line) => {x: line.x + line.w // 2, y: line.y + line.h // 2, w: line.w, h: line.h}
@@ -262,17 +269,17 @@ class CentralScreenFinder {
             CentralHoldScreen(true)
         try code := RunWait('powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' CentralOcrScript '"'
             . (list ? ' -File "' photo '"' : " -X " x1 " -Y " y1 " -Width " (x2 - x1) " -Height " (y2 - y1))
-            . ' -Out "' out '"', , "Hide")
+            . ' -Language "' (CentralAppLanguage = "" ? CurrentLanguage() : CentralAppLanguage) '" -Out "' out '"', , "Hide")
         finally {
             if !list
                 CentralHoldScreen(false)
         }
         if photo != ""
             try FileDelete(photo)
-        if code != 0 || !FileExist(out) {   ; no OCR for this Windows language, for one: the names of the buttons may be enough
+        if code != 0 || !FileExist(out) {   ; no OCR installed (3), for one: the names of the buttons may be enough
             if !this.ocrFailed
-                CentralNote("leitura de texto do Windows falhou (" code ")")
-            this.ocrFailed := true
+                CentralNote(code = 3 ? "nota_sem_ocr" : "nota_ocr_falhou", code)
+            this.ocrFailed := true, this.noOcr := code = 3
             return []
         }
         text := FileRead(out, "UTF-8")
@@ -297,7 +304,7 @@ class CentralScreenFinder {
         CentralHoldScreen(true)
         try found := ImageSearch(&fx, &fy, wx, wy, wx + ww - 1, y2, "*w" iw " *h" ih " *" CentralImgVariation " " path)
         catch as err
-            throw Error("Não consegui usar o recorte " path ": " err.Message)
+            throw Trouble("sem_recorte", path, err.Message)
         finally
             CentralHoldScreen(false)
         if !found
@@ -316,6 +323,23 @@ class CentralScreenFinder {
         }
         w := cache[path][1], h := cache[path][2]
     }
+}
+
+; Onde este campo da tabela está num texto lido da tela, sem contar acentos nem maiúsculas; 0 se não está. size: as letras dele.
+CentralFoundIn(text, value, &size := 0) {
+    for word in AppWords(value)
+        if at := InStr(Fold(text), Fold(word)) {
+            size := StrLen(word)
+            return at
+        }
+    return 0
+}
+
+CentralSameText(text, value) {
+    for word in AppWords(value)
+        if Fold(text) = Fold(word)
+            return true
+    return false
 }
 
 ; Grava um pedaço da tela em .bmp.
