@@ -5,7 +5,6 @@
 
 **Una sesión de Claude Code que se ocupa de las demás y con la que conversas por voz.** {NOME} crea esa sesión, tu Central, en la app de Claude para Windows, y la llama con un atajo de teclado.
 
-> [!IMPORTANT]
 > **Por ahora, {NOME} solo está en portugués.** Sus ventanas, menús y avisos están en portugués, y solo puede crear la Central por sí mismo si la app de Claude también está en portugués. Con la app en otro idioma, te muestra cómo crearla a mano. Consulta [Instalar](#instalar).
 
 ![Demostración en portugués, con app, sesiones y conversación simuladas: la Central cuenta cómo van tres sesiones, trae la pregunta de una de ellas y espera el sí antes de publicar](docs/central.png)
