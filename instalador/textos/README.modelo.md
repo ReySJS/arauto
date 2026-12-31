@@ -74,7 +74,7 @@ O holograma aparece em prints, gravações e tela compartilhada. Ele some deles 
 
 ## Contribuir
 
-Achou um problema ou tem uma ideia? Abra uma [issue](../../issues). Para enviar uma mudança, veja o [guia de contribuição](CONTRIBUTING.md).
+Achou um problema ou tem uma ideia? Abra uma [issue](../../issues). Para enviar uma mudança, veja o [guia de contribuição](CONTRIBUTING.md), em inglês.
 
 ## Por dentro
 

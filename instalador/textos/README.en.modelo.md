@@ -85,7 +85,7 @@ The hologram shows up in screenshots, recordings and shared screens. It disappea
 
 ## Contributing
 
-Found a problem or have an idea? Open an [issue](../../issues), in English if you prefer. To send a change, see the [contributing guide](CONTRIBUTING.md#in-english), which has a summary in English.
+Found a problem or have an idea? Open an [issue](../../issues). To send a change, see the [contributing guide](CONTRIBUTING.md).
 
 ## Under the hood
 

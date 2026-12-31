@@ -1,63 +1,54 @@
-# Como contribuir
+# Contributing
 
-[Summary in English](#in-english)
+*Issues e pull requests em português também são bem-vindos.*
 
-Projeto da comunidade, não oficial e sem vínculo com a Anthropic. Toda ajuda é bem-vinda, inclusive a de quem não programa.
+This is a community project. It is not official and has no affiliation with Anthropic. All help is welcome, whether or not you write code. The program is only in Portuguese for now.
 
-## Relatar um problema ou sugerir algo
+## Report a problem or suggest something
 
-Abra uma [issue](../../issues), em português, inglês ou espanhol. Antes, veja se já existe uma igual.
+Open an [issue](../../issues), in English, Portuguese or Spanish. Check first whether there is already one like it.
 
-- **Problema:** diga o que você fez, o que esperava e o que aconteceu. Cole o texto de "Copiar diagnóstico", que fica em "Sobre…". Ele sai sem o seu nome, as suas regras, o ambiente, links ou títulos de sessões.
-- **Sugestão:** conte o que você quer resolver, não só a solução.
+- **Problem:** say what you did, what you expected and what happened. Paste the text from "Copiar diagnóstico" (Copy diagnostics), in the "Sobre…" (About) window. It leaves out your name, your rules, the environment, links and session titles.
+- **Suggestion:** describe what you want to solve, not just the solution.
 
-As issues são públicas. Leia o que vai colar e cubra dados pessoais nas imagens.
+Issues are public. Read what you are about to paste, and cover any personal data in screenshots.
 
-## Enviar uma mudança
+## Send a change
 
-1. Para algo grande, abra uma issue antes, para combinar o caminho.
-2. Faça um fork do repositório e, nele, crie uma branch a partir da `main`, com um nome que diga o assunto.
-3. Mude, monte e teste no Windows, como está abaixo.
-4. Envie a branch ao seu fork e abra o pull request para a `main` deste repositório. Diga o que mudou e como você testou.
-5. No pull request, o GitHub monta o programa e roda os testes no Windows. Na sua primeira contribuição, isso pode esperar a liberação do dono do projeto.
+Every change goes in through a pull request.
 
-Só o dono do projeto junta os pull requests e publica versões. Não crie tags nem mude o número da versão.
+1. For anything big, open an issue first so we can agree on the approach.
+2. Fork the repository and, in your fork, create a branch from `main` with a name that says what it is about.
+3. Make the change, then build and test it on Windows, as described below.
+4. Push the branch to your fork and open a pull request to `main` in this repository. Say what changed and how you tested it.
+5. On the pull request, GitHub builds the program and runs the tests on Windows. On your first contribution, this may wait for the project owner's approval.
 
-## Montar e testar no Windows
+Only the project owner merges pull requests and publishes versions. Don't create tags or change the version number.
 
-Você precisa do Windows 10 ou 11 de 64 bits, do [AutoHotkey v2](https://www.autohotkey.com/) de 64 bits e do Python 3. Para testar a Central, também do app do Claude em português.
+## Build and test on Windows
 
-- **Abrir sem montar:** feche o programa instalado e abra `app/principal.ahk` com o AutoHotkey. Ele usa a mesma configuração do programa instalado, em `%LOCALAPPDATA%\Arauto`. Guarde uma cópia dessa pasta antes.
-- **Montar o zip portátil:** `python instalador/gerar.py --versao 0.0.1`. O resultado sai em `saida/0.0.1`. O começo do `gerar.py` explica como montar também os `.exe` e o instalador; o pull request já faz isso por você.
-- **Conferir os textos:** `python instalador/gerar.py --conferir`.
-- **Testar à mão:** abra e feche o programa, use o atalho, o menu e "Configurar", e passe pelo que você mudou. Os testes automáticos ficam em `instalador/teste` e rodam no pull request.
+You need 64-bit Windows 10 or 11, 64-bit [AutoHotkey v2](https://www.autohotkey.com/) and Python 3. To test the Central, you also need the Claude app in Portuguese.
 
-## Mudar os READMEs
+- **Run without building:** close the installed program and open `app/principal.ahk` with AutoHotkey. It uses the same settings as the installed program, in `%LOCALAPPDATA%\Arauto`, so make a copy of that folder first.
+- **Build the portable zip:** run `python instalador/gerar.py --versao 0.0.1`. The result goes to `saida/0.0.1`. The top of `gerar.py` explains, in Portuguese, how to build the `.exe` files and the installer too; the pull request already does that for you.
+- **Check the texts:** run `python instalador/gerar.py --conferir`.
+- **Test by hand:** open and close the program, use the shortcut, the menu and "Configurar" (Settings), and go through whatever you changed. The automated tests are in `instalador/teste` and run on the pull request.
 
-O README existe em português, inglês e espanhol. **Mudança em um pede a mesma mudança nos outros dois**, no mesmo pull request. Se você não escreve em um dos idiomas, diga no pull request.
+## Change the READMEs
 
-Os três são gerados. Edite os modelos, em `instalador/textos`, e depois rode `python instalador/gerar.py --textos`:
+The README exists in Portuguese, English and Spanish. **A change in one needs the same change in the other two**, in the same pull request. If you don't write one of the languages, say so in the pull request.
 
-| Página | Modelo |
+All three are generated. Edit the templates in `instalador/textos`, then run `python instalador/gerar.py --textos`:
+
+| Page | Template |
 |---|---|
 | `README.md` | `README.modelo.md` |
 | `README.en.md` | `README.en.modelo.md` |
 | `README.es.md` | `README.es.modelo.md` |
 
-## Cuidados
+## Please keep in mind
 
-- Nenhum dado pessoal, senha ou nome de sessão no código, nos textos ou nas imagens.
-- O projeto não é oficial: use "Claude" só para descrever com o que o programa funciona, sem dar a entender que há vínculo com a Anthropic.
-- Não prometa nos textos o que o programa ainda não faz.
-- Ao contribuir, você aceita que a sua mudança siga a [licença MIT](LICENSE) do projeto.
-
-## In English
-
-This is a community project. It is not official and has no affiliation with Anthropic. The program is only in Portuguese for now, but issues and pull requests in English are welcome.
-
-- **Report a problem or suggest something:** open an [issue](../../issues). For problems, say what you did, what you expected and what happened, and paste the text from "Copiar diagnóstico" (Copy diagnostics), in "Sobre…" (About). It leaves out your name, rules, environment, links and session titles. Issues are public, so check what you paste.
-- **Send a change:** fork the repository, create a branch from `main`, make the change, test it on Windows and open a pull request to `main` saying what changed and how you tested it. For anything big, open an issue first. GitHub then builds the program and runs the tests; on your first contribution, this may wait for the owner's approval.
-- **Build and test on Windows:** you need 64-bit Windows 10 or 11, 64-bit [AutoHotkey v2](https://www.autohotkey.com/) and Python 3, plus the Claude app in Portuguese to test the Central. Close the installed program and open `app/principal.ahk` with AutoHotkey; it uses the same settings folder, `%LOCALAPPDATA%\Arauto`, so back it up first. `python instalador/gerar.py --versao 0.0.1` builds the portable zip in `saida/0.0.1`.
-- **READMEs:** a change in one needs the same change in the other two. Edit the templates in `instalador/textos` and run `python instalador/gerar.py --textos`.
-- **Merging and releases:** only the project owner merges pull requests and publishes versions.
-- Don't include personal data, and don't promise anything the program doesn't do yet. Contributions are under the project's [MIT license](LICENSE).
+- No personal data, passwords or session names in code, texts or images.
+- The project is not official: use "Claude" only to describe what the program works with, without suggesting any affiliation with Anthropic.
+- Don't promise anything in the texts that the program doesn't do yet.
+- By contributing, you agree that your change is covered by the project's [MIT license](LICENSE).

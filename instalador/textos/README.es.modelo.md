@@ -84,7 +84,7 @@ El holograma aparece en capturas, grabaciones y pantallas compartidas. Desaparec
 
 ## Contribuir
 
-¿Encontraste un problema o tienes una idea? Abre una [issue](../../issues), en español si lo prefieres. Para enviar un cambio, consulta la [guía de contribución](CONTRIBUTING.md), en portugués y con un resumen en inglés.
+¿Encontraste un problema o tienes una idea? Abre una [issue](../../issues), en español si lo prefieres. Para enviar un cambio, consulta la [guía de contribución](CONTRIBUTING.md), en inglés.
 
 ## Por dentro
 
