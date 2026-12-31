@@ -151,6 +151,10 @@ CheckLanguages() {
     ShowPage(1), SettingsFields["Idioma"].Text := T("resposta_pt"), SettingsFields["Nome"].Text := "Digitado", SettingsFields["Persona"].Text := "um jeito meu", old := SettingsWindow, was := Place(SettingsWindow)
     SettingsFields["Regras"].Text := "Uma regra", SettingsFields["AmbienteOutro"].Value := 1, SettingsFields["EnvironmentName"].Text := "Um lugar"
     Expect("as três línguas, cada uma no nome dela", SettingsFields["Idioma pt"].Text " " SettingsFields["Idioma en"].Text " " SettingsFields["Idioma es"].Text " " SettingsFields["Idioma pt"].Value, "Português English Español 1")
+    ends := []
+    for name in LanguageOrder
+        SettingsFields["Idioma " name].GetPos(&x, , &w), ends.Push(x, x + 30 + TextWidth(SettingsFields["Idioma " name]) * 96 / A_ScreenDPI)
+    Expect("o mesmo espaço entre as três, até a borda do conteúdo", Abs((ends[3] - ends[2]) - (ends[5] - ends[4])) <= 1 && Abs(ends[6] - 754) <= 1, true)
     Expect("à vista nas duas abas", Shown("Idioma pt", "Idioma es") (ShowPage(2), Shown("Idioma pt", "Idioma es")), "1 11 1"), ShowPage(1)
     SettingsFields["Idioma pt"].Focus(), Key(0x27), Sleep(500)   ; the right arrow, as anyone without a mouse
     Expect("seta para o lado: a janela em inglês", CurrentLanguage() " " (SettingsWindow != old) " " WinGetTitle(SettingsWindow), "en 1 " T("config_janela", ProductName))

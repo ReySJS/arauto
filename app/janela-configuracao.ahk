@@ -42,10 +42,12 @@ BuildSettings(draft := 0) {
     SettingsWindow := AppWindow(T("config_janela", ProductName)), SettingsWindow.MarginX := 20, SettingsWindow.MarginY := 18
     reset := SettingsWindow.ButtonWidth(T("de_fabrica")), save := SettingsWindow.ButtonWidth(T("salvar")), cancel := SettingsWindow.ButtonWidth(T("agora_nao"))
     SettingsWindow.Heading(T("config_titulo", ProductName), 440)
-    spots := [[478, 94], [576, 84], [664, 90]]
+    x := 754 + 16, wide := Map()
+    for name in LanguageOrder   ; 30 before the text; the last text ends where the page does, and 16 separate them
+        wide[name] := SettingsWindow.MarkWidth(LanguageNames[name]), x -= 30 + wide[name] + 16
     for name in LanguageOrder {   ; each one in its own language, whatever the one in use
-        control := SettingsWindow.Mark("Radio", "x" spots[A_Index][1] " y24 w" spots[A_Index][2] (A_Index = 1 ? " Group" : "") (name = CurrentLanguage() ? " Checked" : ""), LanguageNames[name])
-        SettingsFields["Idioma " name] := control, control.OnEvent("Click", LanguagePicked.Bind(name))
+        control := SettingsWindow.Mark("Radio", "x" x " y24 w" 30 + wide[name] + 8 (A_Index = 1 ? " Group" : "") (name = CurrentLanguage() ? " Checked" : ""), LanguageNames[name])
+        SettingsFields["Idioma " name] := control, control.OnEvent("Click", LanguagePicked.Bind(name)), x += 30 + wide[name] + 16
     }
     SettingsFields["Abas"] := SettingsWindow.Tabs("x20 y58", 734, [T("aba_central"), T("aba_visual")], (control, *) => ShowPage(control.Value))
     bottom := Max(AddCentralPage(20, 394, 102, draft), AddVisualPage(20, 394, 102)) + 10
