@@ -3,8 +3,8 @@
 
   python gerar.py --versao 1.0.0 [--ahk2 AutoHotkey64.exe]
                   [--ahk1 AutoHotkeyU64.exe --ahk2exe Ahk2Exe.ahk] [--iscc ISCC.exe --ahk-fonte v2.0.0.zip]
-  python gerar.py --textos       refaz README.md e LICENSE com o nome do produto.ini
-  python gerar.py --conferir     falha se README.md ou LICENSE estiverem com outro nome, ou se o CHANGELOG.md sair do formato
+  python gerar.py --textos       refaz os três README e a LICENSE com o nome do produto.ini
+  python gerar.py --conferir     falha se um README ou a LICENSE estiverem com outro nome, ou se o CHANGELOG.md sair do formato
   python gerar.py --mudancas PASTA   só escreve o que mudou em cada versão, em PASTA/<versão>.md, para a página dela
 
 Sem opções extras sai só o zip portátil (.ahk, precisa do AutoHotkey v2 instalado).
@@ -43,8 +43,9 @@ def product(path):
 
 
 def texts():
-    """README.md and LICENSE with the current name."""
-    return {ROOT / out: fill(HERE / "textos" / model) for out, model in (("README.md", "README.modelo.md"), ("LICENSE", "LICENSE.modelo"))}
+    """The three READMEs and LICENSE with the current name."""
+    return {ROOT / out: fill(HERE / "textos" / model) for out, model in (("README.md", "README.modelo.md"), ("README.en.md", "README.en.modelo.md"),
+                                                                            ("README.es.md", "README.es.modelo.md"), ("LICENSE", "LICENSE.modelo"))}
 
 
 def fill(path, **more):
