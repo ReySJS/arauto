@@ -19,7 +19,7 @@ Você fala com uma sessão só, e ela cuida das outras:
 - **Recados:** manda mensagens às sessões e traz a resposta.
 - **Sessões novas:** propõe o título e o pedido e, com o seu "sim", abre a sessão, já orientada a avisar a Central quando terminar ou precisar de uma decisão.
 - **Perguntas:** traz as das outras sessões uma por vez e devolve a sua resposta.
-- **Prévias:** quando uma sessão avisa que tem uma imagem, um vídeo ou uma página para você ver, mostra na própria conversa a imagem ou o vídeo principal, com o link e a pergunta.
+- **Prévias:** quando uma sessão avisa que tem algo para você ver, manda o link clicável, diz o que olhar e faz a pergunta.
 - **O seu "sim":** pede confirmação antes de publicar, apagar ou arquivar.
 
 Isso vem das instruções que o {NOME} escreve para a Central. São orientações a uma sessão do Claude, não uma trava: ela pode errar, e as permissões do Claude Code continuam sendo a sua proteção.

@@ -141,11 +141,14 @@ def check_installer():
 
 # What the Central does with links, images and videos is fixed in the base text, whatever the language or persona: each piece, by language
 PREVIEWS = {
-    "pt": ("uma frase do que mudou", "até 3 caminhos de arquivo", "e também imagem, vídeo e link", "vai clicável", "nunca em bloco de código", "\nPrévias:\n",
+    "pt": ("uma frase do que mudou", "o que olhar nele", "até 3 caminhos de arquivo", "Nada de imagem ou vídeo feito só para mostrar", "mande aqui o link do artefato", "Havendo artefato, o link basta", "Nunca peça a uma sessão que produza imagem ou vídeo", "não há artefato, ou quando eu pedir",
+           "e também imagem, vídeo e link", "vai clicável", "nunca em bloco de código", "\nPrévias:\n",
            "Faça isso sozinha, sempre, sem perguntar se eu quero ver", "sem abrir o conteúdo", "Abra a imagem só para conferir", "mande só o link"),
-    "en": ("one sentence on what changed", "up to 3 file paths", "and also images, videos and links", "goes clickable", "never in a code block", "\nPreviews:\n",
+    "en": ("one sentence on what changed", "what to look at in it", "up to 3 file paths", "No image or video made just to be shown", "send the artifact link here", "When there is an artifact, the link is enough", "Never ask a session to produce an image or a video", "there is no artifact, or when I ask for it",
+           "and also images, videos and links", "goes clickable", "never in a code block", "\nPreviews:\n",
            "Do it on your own, always, without asking whether I want to see it", "without opening its content", "Open the image only to check", "send only the link"),
-    "es": ("una frase de qué cambió", "hasta 3 rutas de archivo", "y también imagen, video y enlace", "va clicable", "nunca en un bloque de código", "\nVistas previas:\n",
+    "es": ("una frase de qué cambió", "qué mirar en él", "hasta 3 rutas de archivo", "Nada de imagen o video hecho solo para mostrar", "envía aquí el enlace del artefacto", "Si hay artefacto, el enlace basta", "Nunca pidas a una sesión que produzca una imagen o un video", "no hay artefacto, o cuando yo lo pida",
+           "y también imagen, video y enlace", "va clicable", "nunca en un bloque de código", "\nVistas previas:\n",
            "Hazlo por tu cuenta, siempre, sin preguntar si quiero verla", "sin abrir el contenido", "Abre la imagen solo para comprobar", "envía solo el enlace"),
 }
 PREVIEW_TOOLS = ("SendUserFile", 'display "render"', "read_file", "claude-artifacts", ".gz.part1", ".gz.partN", "MP4 H.264", "4 MB", "4 MiB")

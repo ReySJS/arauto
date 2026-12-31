@@ -19,7 +19,7 @@ You talk to a single session, and it looks after the rest:
 - **Messages:** it sends messages to the sessions and brings back the reply.
 - **New sessions:** it suggests a title and a request and, once you say yes, opens the session, already told to let the Central know when it finishes or needs a decision.
 - **Questions:** it brings you the other sessions' questions one at a time and takes your answer back.
-- **Previews:** when a session says it has a picture, a video or a page for you to see, the Central shows the main picture or video right in the conversation, with the link and the question.
+- **Previews:** when a session says it has something for you to see, the Central sends you a clickable link, says what to look at and asks the question.
 - **Your yes:** it asks for confirmation before publishing, deleting or archiving anything.
 
 All of this comes from the instructions Arauto writes for the Central. They guide a Claude session; they don't lock anything. It can get things wrong, and Claude Code's own permissions are still what protects you.

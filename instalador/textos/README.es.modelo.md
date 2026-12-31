@@ -19,7 +19,7 @@ Hablas con una sola sesión, y ella se ocupa de las demás:
 - **Mensajes:** envía mensajes a las sesiones y te trae la respuesta.
 - **Sesiones nuevas:** propone el título y la petición y, con tu «sí», abre la sesión, que ya sabe que debe avisar a la Central cuando termine o necesite una decisión.
 - **Preguntas:** te trae las de las otras sesiones una por una y les devuelve tu respuesta.
-- **Vistas previas:** cuando una sesión avisa que tiene una imagen, un video o una página para que la veas, muestra en la propia conversación la imagen o el video principal, con el enlace y la pregunta.
+- **Vistas previas:** cuando una sesión avisa que tiene algo para que lo veas, te envía el enlace clicable, te dice qué mirar y hace la pregunta.
 - **Tu «sí»:** pide confirmación antes de publicar, borrar o archivar.
 
 Todo esto sale de las instrucciones que {NOME} escribe para la Central. Son orientaciones para una sesión de Claude, no un bloqueo: puede equivocarse, y los permisos de Claude Code siguen siendo tu protección.
