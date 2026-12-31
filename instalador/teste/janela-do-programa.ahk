@@ -4,7 +4,7 @@
 
 ; Ajuda do atualizar-de-verdade.py. Argumentos: caminho do .exe instalado e, se quiser, uma ação:
 ;   aviso           o clique no aviso perto do relógio, como o Windows o conta ao programa
-;   atualizar       o clique em "Atualizar agora", na janela Sobre que o aviso abriu
+;   atualizar       o clique em "Atualizar agora" (ou "Update now"), na janela Sobre que o aviso abriu
 ;   prender <arq>   segura um arquivo sem deixar apagar, até ser morto ou por 5 min. O instalador pede ao Windows que feche quem
 ;                   usa os arquivos (CloseApplications): aqui a resposta é não, como a de um antivírus
 ; Escreve: processo do programa (0 se fechado) e versão do arquivo.
@@ -20,9 +20,16 @@ try version := FileGetVersion(A_Args[1])
 if hwnd && A_Args.Length > 1 && A_Args[2] = "aviso"
     PostMessage(0x404, 0, 0x405, hwnd)
 if hwnd && A_Args.Length > 1 && A_Args[2] = "atualizar" {
-    SetTitleMatchMode(2), about := WinWait(": sobre ahk_pid " WinGetPID(hwnd), , 20)
+    SetTitleMatchMode(2), about := 0
+    loop 100 {
+        for name in [": sobre", ": about"]
+            about := about || WinExist(name " ahk_pid " WinGetPID(hwnd))
+        if about
+            break
+        Sleep(200)
+    }
     for control in about ? WinGetControlsHwnd(about) : []
-        if WinGetClass(control) = "Button" && ControlGetText(control) = "Atualizar agora"
+        if WinGetClass(control) = "Button" && ControlGetText(control) ~= "^(Atualizar agora|Update now)$"
             PostMessage(0x111, DllCall("GetDlgCtrlID", "ptr", control), control, , about)   ; WM_COMMAND, BN_CLICKED
 }
 FileAppend((hwnd ? WinGetPID(hwnd) : 0) " " version, "*")

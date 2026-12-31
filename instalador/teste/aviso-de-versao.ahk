@@ -30,7 +30,7 @@ Wait() {
 }
 Configured() {
     WritePairs(CentralConfigFile, Map("Nome", "Pessoa de Teste"))
-    CentralWritePrompt(CentralComposePrompt(CentralSavedAnswers()), false)
+    CentralWritePrompt(CentralComposePrompt(CentralSavedAnswers(), "pt"), false)
 }
 ; Outro dia
 Forget() => WritePairs(UpdateFile, Map("Consulta", "20200101"))

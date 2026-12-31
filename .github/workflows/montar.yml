@@ -20,7 +20,7 @@ defaults:
 jobs:
   montar:
     runs-on: windows-2025
-    timeout-minutes: 35
+    timeout-minutes: 45
     permissions:
       contents: read
     outputs:
@@ -73,6 +73,11 @@ jobs:
           ref: f6aaa816f1da7ec9880b97571e22901fccfc8571
           path: _antes/0.1.7
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: b35cb1fe833d694f4495734b5b39005598781099
+          path: _antes/0.1.8
+          persist-credentials: false
 
       # Compilador oficial de .ahk para .exe, em código-fonte, preso a um commit conferido
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -90,6 +95,11 @@ jobs:
           foreach ($linha in Get-Content produto.ini -Encoding utf8) {
             if ($linha -match '^\s*(Nome|Exe|PastaDados)\s*=\s*(.*?)\s*$') { "$($Matches[1].ToLower())=$($Matches[2])" >> $env:GITHUB_OUTPUT }
           }
+
+      - name: Conferir os textos nos três idiomas
+        run: |
+          python instalador/teste/idiomas.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Versão
         id: versao
@@ -139,9 +149,9 @@ jobs:
           # Outra mais nova, do mesmo código, para o programa se atualizar de verdade nos testes
           python instalador/gerar.py --versao 9.9.9 --saida _nova --ahk-fonte _ahk2-fonte.zip @ferramentas
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($v in '0.0.1', '0.1.0', '0.1.1', '0.1.3', '0.1.4', '0.1.5', '0.1.6', '0.1.7') {
+          foreach ($v in '0.0.1', '0.1.0', '0.1.1', '0.1.3', '0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.1.8') {
             $extras = $ferramentas
-            if ($v -in '0.1.3', '0.1.4', '0.1.5', '0.1.6', '0.1.7') { $extras += '--ahk-fonte', '_ahk2-fonte.zip' }   # exigido desde a 0.1.2
+            if ($v -in '0.1.3', '0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.1.8') { $extras += '--ahk-fonte', '_ahk2-fonte.zip' }   # exigido desde a 0.1.2
             python "_antes/$v/instalador/gerar.py" --versao $v --saida "_antes/$v/saida" @extras
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
@@ -152,12 +162,13 @@ jobs:
         run: |
           $pasta = "$env:RUNNER_TEMP\diagnostico"
           Copy-Item "saida/$env:VERSAO/_montagem/portatil" $pasta -Recurse
-          foreach ($teste in 'lista-de-ambientes', 'diagnostico-sem-dados', 'leitura-da-tela') {
+          foreach ($vez in 'lista-de-ambientes', 'diagnostico-sem-dados pt', 'diagnostico-sem-dados en', 'diagnostico-sem-dados es', 'leitura-da-tela') {
+            $teste, $idioma = $vez -split ' '
             Copy-Item "instalador/teste/$teste.ahk" $pasta
-            $p = Start-Process _ahk2/AutoHotkey64.exe "/ErrorStdOut=UTF-8 `"$pasta\$teste.ahk`"" -PassThru -RedirectStandardOutput "$pasta\$teste.txt"
+            $p = Start-Process _ahk2/AutoHotkey64.exe "/ErrorStdOut=UTF-8 `"$pasta\$teste.ahk`" $idioma" -PassThru -RedirectStandardOutput "$pasta\$teste.txt"
             $fim = $p.WaitForExit(30000)
             Get-Content "$pasta\$teste.txt" -Encoding utf8
-            if (-not $fim -or $p.ExitCode) { throw "O teste $teste falhou" }
+            if (-not $fim -or $p.ExitCode) { throw "O teste $vez falhou" }
           }
 
       - name: Testar o aviso de versão nova, com respostas simuladas
@@ -180,14 +191,14 @@ jobs:
         env:
           VERSAO: ${{ steps.versao.outputs.versao }}
         run: |
-          function Olhar($montagem, $nome) {
+          function Olhar($montagem, $nome, $idioma = 'pt') {
             $pasta = "$env:RUNNER_TEMP\janelas-$nome"
             Copy-Item $montagem $pasta -Recurse
             Copy-Item instalador/teste/comum.ahk, instalador/teste/janelas.ahk $pasta -Force
             $fotos = (New-Item "_fotos/$nome" -ItemType Directory -Force).FullName
-            $p = Start-Process _ahk2/AutoHotkey64.exe "/ErrorStdOut=UTF-8 `"$pasta\janelas.ahk`" `"$fotos`"" -PassThru -RedirectStandardOutput "$pasta\saida.txt"
+            $p = Start-Process _ahk2/AutoHotkey64.exe "/ErrorStdOut=UTF-8 `"$pasta\janelas.ahk`" `"$fotos`" $idioma" -PassThru -RedirectStandardOutput "$pasta\saida.txt"
             $null = $p.Handle   # sem isto o ExitCode pode vir vazio
-            $fim = $p.WaitForExit(120000)
+            $fim = $p.WaitForExit(180000)
             if (-not $fim) { $p.Kill() }
             $texto = Get-Content "$pasta\saida.txt" -Raw -Encoding utf8
             Write-Host "== $nome`n$texto"
@@ -196,7 +207,9 @@ jobs:
           }
           $antes = Olhar '_antes/0.1.3/saida/0.1.3/_montagem/portatil' '0.1.3'
           $agora = Olhar "saida/$env:VERSAO/_montagem/portatil" 'esta'
+          $outros = 'en', 'es' | ForEach-Object { Olhar "saida/$env:VERSAO/_montagem/portatil" "esta-$_" $_ }
           if ($agora.codigo -or $agora.texto -notmatch 'ok: leitor de tela') { throw 'O desenho das janelas falhou' }
+          foreach ($um in $outros) { if ($um.codigo -or $um.texto -notmatch 'ok: pílula') { throw 'O desenho das janelas falhou em inglês ou espanhol' } }
           if ($antes.texto -notmatch 'FALHOU: [^\n]*em volta de cada opção') { throw 'O teste não acusou o fundo branco da 0.1.3' }
           if ($antes.texto -notmatch 'FALHOU: [^\n]*marcas de cantos lisos') { Write-Host '::warning::O teste não acusou as marcas serrilhadas da 0.1.3' }
       # Com o programa inteiro aberto: o mouse e o teclado são de verdade, e o que está na tela é conferido
@@ -214,7 +227,7 @@ jobs:
             Copy-Item "instalador/teste/$teste.ahk" $pasta
             $p = Start-Process _ahk2/AutoHotkey64.exe "/ErrorStdOut=UTF-8 `"$pasta\$teste.ahk`" `"$fotos`"" -PassThru -RedirectStandardOutput "$pasta\$teste.txt"
             $null = $p.Handle   # sem isto o ExitCode pode vir vazio
-            $fim = $p.WaitForExit(230000)
+            $fim = $p.WaitForExit(260000)
             if (-not $fim) { $p.Kill() }
             Write-Host "== $teste"
             Get-Content "$pasta\$teste.txt" -Encoding utf8
@@ -243,9 +256,9 @@ jobs:
           $dados = "$env:LOCALAPPDATA\$env:PASTA"
           $atalho = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\$env:NOME.lnk"
           $chave = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-          $minhas = 'config.ini', 'prompt.txt', 'regras.txt', 'link.txt', 'holograma.ini'
-          function Rodar($exe, $nome) {
-            $p = Start-Process $exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$env:RUNNER_TEMP\$nome.log`"" -PassThru
+          $minhas = 'config.ini', 'prompt.txt', 'regras.txt', 'link.txt', 'holograma.ini', 'idioma.ini'
+          function Rodar($exe, $nome, $mais = '') {
+            $p = Start-Process $exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$env:RUNNER_TEMP\$nome.log`" $mais" -PassThru
             if (-not $p.WaitForExit(120000)) { throw "$nome não terminou" }
             if ($p.ExitCode) { Get-Content "$env:RUNNER_TEMP\$nome.log" -Tail 40; throw "$nome falhou: $($p.ExitCode)" }
           }
@@ -337,7 +350,7 @@ jobs:
           Conferir ($p.WaitForExit(5000)) 'fechou no fim'
 
           # Uma versão anterior já configurada, com o código do ambiente e as escolhas do holograma. A nova entra por cima, com ela aberta
-          foreach ($v in '0.0.1', '0.1.0', '0.1.1', '0.1.3', '0.1.4', '0.1.5', '0.1.6', '0.1.7') {
+          foreach ($v in '0.0.1', '0.1.0', '0.1.1', '0.1.3', '0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.1.8') {
             Limpar
             New-Item $dados -ItemType Directory | Out-Null
             Rodar (Resolve-Path "_antes/$v/saida/$v/$env:EXE-$v-instalador.exe").Path "instalar-$v"
@@ -358,6 +371,7 @@ jobs:
             Conferir ($a.WaitForExit(30000) -and $a.ExitCode -eq 0) "a versão nova aceita a configuração da $v"
             $p = Abrir 'Configuração conferida'
             Conferir ((Registro) -match 'Janela: (taskbar|bottom-right) ') "as escolhas de desenho da $v não atrapalham"
+            Conferir ((Registro) -match 'Programa em português') "quem vem da $v continua em português"
             Desinstalar "desinstalar-depois-da-$v"
             Conferir ($p.WaitForExit(5000)) 'fechou no fim'
           }
@@ -368,6 +382,20 @@ jobs:
           $p = Abrir 'Janela de configuração aberta'
           Desinstalar desinstalar-do-zero
           Conferir ($p.WaitForExit(5000)) 'instala, abre e sai num computador sem dados anteriores'
+
+          # Cada idioma escolhido no instalador; e uma instalação nova por cima não muda o que a pessoa usa
+          foreach ($um in @(@('ptbr', 'pt', 'português'), @('en', 'en', 'inglês'), @('es', 'es', 'espanhol'))) {
+            Limpar
+            Rodar $setup "instalar-em-$($um[0])" "/LANG=$($um[0])"
+            Conferir ((Get-Content "$dados\idioma.ini" -Raw).Trim() -eq "Idioma = $($um[1])") "instalado em $($um[2]): a escolha fica gravada"
+            $p = Abrir 'Janela de configuração aberta'
+            Conferir ((Registro) -match "Programa em $($um[2])") "e o programa abre em $($um[2])"
+            Rodar $setup "instalar-por-cima-de-$($um[0])" '/LANG=es'
+            Conferir ((Get-Content "$dados\idioma.ini" -Raw).Trim() -eq "Idioma = $($um[1])") 'instalar por cima, em outro idioma, não o troca'
+            foreach ($papel in 'LEIA-ME.txt', 'README.txt', 'LEEME.txt', 'LICENCAS.txt', 'LICENSES.txt', 'LICENCIAS.txt') { if (-not (Test-Path "$app\$papel")) { throw "Falta $papel" } }
+            Desinstalar "desinstalar-em-$($um[0])"
+            Conferir (-not (Test-Path "$dados\idioma.ini")) 'sem configuração, a desinstalação não deixa nem o idioma'
+          }
 
       # O programa montado, sem nada trocado dentro dele. Só durante este passo, os endereços do GitHub apontam para esta máquina,
       # com um certificado de teste
@@ -398,7 +426,7 @@ jobs:
             Clear-DnsClientCache
             python instalador/teste/atualizar-de-verdade.py --ahk _ahk2/AutoHotkey64.exe --cert "$env:RUNNER_TEMP\teste.pem" --chave "$env:RUNNER_TEMP\teste.key" `
               --exe $env:EXE --dados "$env:LOCALAPPDATA\$env:PASTA" --app "$env:LOCALAPPDATA\Programs\$env:EXE" `
-              --agora "saida/$env:VERSAO/$env:EXE-$env:VERSAO-instalador.exe" --nova "_nova/9.9.9/$env:EXE-9.9.9-instalador.exe" --antiga "_antes/0.1.7/saida/0.1.7/$env:EXE-0.1.7-instalador.exe"
+              --agora "saida/$env:VERSAO/$env:EXE-$env:VERSAO-instalador.exe" --nova "_nova/9.9.9/$env:EXE-9.9.9-instalador.exe" --antiga "_antes/0.1.8/saida/0.1.8/$env:EXE-0.1.8-instalador.exe"
             $codigo = $LASTEXITCODE
           } finally {
             [IO.File]::WriteAllBytes($hosts, $antes)

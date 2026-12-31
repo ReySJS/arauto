@@ -21,12 +21,15 @@ OnExit((*) => DirDelete(EnvGet("LOCALAPPDATA"), true))
 #Include *i janela-sobre.ahk
 #Include *i atualizacao.ahk
 #Include *i atualizar.ahk
+; Os testes falam português, seja qual for o Windows em que rodam. As versões antes da 0.1.9 só falam português.
+try %"UseLanguage"%("pt")
 Log(text) => 0
 StartsWithWindows() => false
 SetStartWithWindows(on) => 0
 MarkProgramItems() => 0
 OpenCentral(*) => 0
 SendColor(key := "") => 0
+RetellHologram() => 0
 UseLook(look) => SaveLook(look)
 ToggleDiagnostics(*) => 0
 ; O holograma de mentira: o que está gravado, o que está à mostra e o que foi pedido a ele

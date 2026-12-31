@@ -11,7 +11,7 @@ import argparse, hashlib, http.server, json, os, pathlib, re, ssl, subprocess, s
 
 HERE = pathlib.Path(__file__).resolve().parent
 HOSTS = ["api.github.com", "github.com", "raw.githubusercontent.com", "release-assets.githubusercontent.com"]
-MINE = ["config.ini", "prompt.txt", "regras.txt", "link.txt", "holograma.ini"]
+MINE = ["config.ini", "prompt.txt", "regras.txt", "link.txt", "holograma.ini", "idioma.ini"]
 REPO = "/ReySJS/arauto"
 wrong_sum, asked = False, []
 
@@ -109,18 +109,22 @@ def main():
             start("taskkill", "/F", "/PID", str(pid), stdout=subprocess.DEVNULL).wait(30)
             check(wait(lambda: not window()[0], 20), "programa fechado para o próximo caso")
 
-    def configure():
+    def configure(language=None):
+        """language: what idioma.ini says; None is someone who comes from a version that did not have it."""
         a.dados.mkdir(parents=True, exist_ok=True)
         (a.dados / "config.ini").write_text("Nome = Pessoa de Teste\nTratamento = você\nEnvironmentName = Ambiente de Teste\nLigarVoz = 0\n", "utf-8")
         (a.dados / "prompt.txt").write_text("Instruções de teste, feitas à mão.", "utf-8")
         (a.dados / "regras.txt").write_text("Primeira regra.", "utf-8")
         (a.dados / "link.txt").write_text("https://claude.ai/code/session_teste", "utf-8")
         (a.dados / "holograma.ini").write_text("[Holograma]\nCapsula=porthole\nCor=amber\n", "utf-8")
+        (a.dados / "idioma.ini").unlink(missing_ok=True)
+        if language:
+            (a.dados / "idioma.ini").write_text(f"Idioma = {language}\n", "utf-8")
         (a.dados / "atualizacao.ini").unlink(missing_ok=True)
         log.unlink(missing_ok=True)
         return sums()
 
-    sums = lambda: [hashlib.sha256((a.dados / name).read_bytes()).hexdigest() for name in MINE]
+    sums = lambda: [hashlib.sha256((a.dados / name).read_bytes()).hexdigest() if (a.dados / name).exists() else "" for name in MINE]
     left = lambda: sorted(x.name for x in (a.dados / "atualizacao").glob("*"))
 
     def open_and_click(now=now):
@@ -135,15 +139,24 @@ def main():
             check(window("atualizar")[0] == pid, "e o botão da janela Sobre também")
         return pid
 
-    print(f"== da {now} para a {new}, pelo aviso")
+    def language_of_setup():
+        """The language the last installation ran in, which the next one and the uninstaller also use."""
+        if os.name != "nt":
+            return ""
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{4B6A687D-227C-40AF-8F10-A85E0ACD6A69}_is1") as key:
+            return winreg.QueryValueEx(key, "Inno Setup: Language")[0]
+
+    print(f"== da {now} para a {new}, pelo aviso, com o programa em inglês")
     close()
-    setup(a.agora)
-    before = configure()
+    setup(a.agora, "/LANG=es")
+    before = configure("en")
     pid = open_and_click()
     check(wait(lambda: f"Atualização: pronta, {new}" in told(), 180), "atualizou e abriu de novo")
     again, version = window()
     check(again and again != pid and version.startswith(new), f"o que está aberto é a {new}")
-    check(sums() == before, "a configuração ficou igual")
+    check(sums() == before and "Programa em inglês" in told(), "a configuração ficou igual, e o programa em inglês")
+    check(language_of_setup() in ("", "en"), "o instalador rodou no idioma do programa")
     check(wait(lambda: not left(), 60), "não sobrou nada baixado")
     check([x for x in asked if "/download/" in x] == [f"github.com{REPO}/releases/download/v{new}/{a.nova.name}"], "baixou uma vez, do endereço certo")
     close()
@@ -159,6 +172,7 @@ def main():
     check(wait(lambda: f"Atualização: pronta, {new}" in told(), 180), "atualizou e abriu de novo")
     again, version = window()
     check(again and again != pid and version.startswith(new) and sums() == before, f"o que está aberto é a {new}, com a mesma configuração")
+    check("Programa em português" in told(), "e em português")
     close()
 
     print("== soma errada")
