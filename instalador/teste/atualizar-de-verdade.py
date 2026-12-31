@@ -217,7 +217,7 @@ def main():
         time.sleep(3)
         window("aviso")
         about = window("sobre")[1]
-        check(f"Versão {tested}|" in about + "|" and "teste" not in about, f"a janela Sobre diz só {tested}")
+        check(f"Versão {tested}|" in about + "|" and mark not in about, f"a janela Sobre diz só {tested}")
         check(mark not in told(), "e o registro também")
         close()
 

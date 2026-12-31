@@ -479,12 +479,13 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # Para experimentar no Windows antes de publicar. O job publicar só baixa o artefato pacotes
+      # Para experimentar no Windows antes de publicar: um .exe só, sem zip, e o artefato ganha o nome dele. O job publicar só baixa
+      # o artefato pacotes
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.montar.outputs.teste
         with:
-          name: instalador-de-teste
           path: ${{ steps.montar.outputs.teste }}
+          archive: false
           if-no-files-found: error
           retention-days: 14
 
