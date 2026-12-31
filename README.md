@@ -1,6 +1,8 @@
 <!-- Gerado de instalador/textos/README.modelo.md por instalador/gerar.py --textos. Edite o modelo, não este arquivo. -->
 # Arauto
 
+**Português** · [English](README.en.md) · [Español](README.es.md)
+
 **Uma sessão do Claude Code que cuida das outras, e com quem você conversa por voz.** O Arauto cria essa sessão, a sua Central, no app do Claude para Windows, e a chama com um atalho.
 
 ![Demonstração, com app, sessões e conversa simulados: a Central conta como estão três sessões, traz a pergunta de uma delas e espera o sim antes de publicar](docs/central.png)
@@ -69,6 +71,10 @@ O holograma aparece em prints, gravações e tela compartilhada. Ele some deles 
 - **O app do Claude está em outro idioma:** por enquanto o programa só conhece os botões em português. Ele avisa e mostra como criar a Central pelo app; depois disso, Win+Alt+C a encontra em qualquer idioma.
 - **O holograma não reage à conversa:** veja "Medidores de som" em "Sobre…".
 - **O Windows bloqueou:** o programa ainda não tem assinatura digital. Não desligue a proteção.
+
+## Contribuir
+
+Achou um problema ou tem uma ideia? Abra uma [issue](../../issues). Para enviar uma mudança, veja o [guia de contribuição](CONTRIBUTING.md), em inglês.
 
 ## Por dentro
 
