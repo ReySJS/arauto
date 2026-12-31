@@ -1,0 +1,32 @@
+LICENCIAS
+
+{NOME}
+  Código de este proyecto: licencia MIT. Texto en LICENCA.txt.
+
+Componentes de terceros, cada uno con su licencia:
+
+AutoHotkey ({AHK})
+  Copyright 2003-2009 Chris Mallett y colaboradores de AutoHotkey.
+  Licencia: GNU General Public License, versión 2 o posterior. Texto en
+  AutoHotkey-LICENCA.txt, cuando el programa viene en este paquete. Sin ninguna
+  garantía. Los programas .exe de este proyecto llevan AutoHotkey dentro, sin
+  modificación.
+  {FONTE}
+
+PCRE (biblioteca de expresiones regulares, dentro de AutoHotkey)
+  Copyright 1997-2012 University of Cambridge, 2009-2012 Zoltan Herczeg y
+  2007-2012 Google Inc. Licencia BSD. Texto en PCRE-LICENCA.txt, cuando
+  AutoHotkey viene en este paquete.
+
+Microsoft Edge WebView2 (WebView2Loader.dll)
+  Copyright Microsoft Corporation. Texto en WebView2Loader-LICENCA.txt.
+
+Inno Setup (usado solo para montar el instalador)
+  Copyright 1997-2026 Jordan Russell, partes copyright 2000-2026 Martijn Laan.
+  https://jrsoftware.org/
+
+Imágenes de la carpeta imagens (voz.png, menu.png y barra.png)
+  Recortes de hasta 20 por 18 píxeles con iconos de botones de la app de Claude.
+  Solo sirven para que el programa reconozca esos botones en la pantalla. Este
+  proyecto no reivindica derechos sobre los iconos y no tiene vínculo con
+  Anthropic.

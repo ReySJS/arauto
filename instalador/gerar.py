@@ -25,9 +25,9 @@ AHK_SOURCE = "https://github.com/AutoHotkey/AutoHotkey/tree/v"
 AHK_SOURCE_ZIP = "AutoHotkey-{}-codigo-fonte.zip"
 SCRIPTS = ["principal.ahk", "auxiliar.ahk", "produto.ahk", "configuracao.ahk", "janela-configuracao.ahk", "janela-sobre.ahk", "diagnostico.ahk",
            "holograma.ahk", "barra.ahk", "medidor.ahk", "atalho.ahk", "botoes.ahk", "acessibilidade.ahk", "lista.ahk", "janela-pergunta.ahk", "janela-visual.ahk", "janela-menu.ahk", "cores.ahk", "passos.ahk", "atualizacao.ahk",
-           "atualizar.ahk", "baixar.ahk"]
+           "atualizar.ahk", "baixar.ahk", "idioma.ahk", "nomes-do-app.ahk"]
 DATA = ["holograma.html", "holograma.ico", "WebView2Loader.dll", "WebView2Loader-LICENCA.txt", "prompt-modelo.txt",
-        "ocr.ps1", "imagens/voz.png", "imagens/menu.png", "imagens/barra.png"]
+        "prompt-modelo.en.txt", "prompt-modelo.es.txt", "idiomas/pt.txt", "idiomas/en.txt", "idiomas/es.txt", "ocr.ps1", "imagens/voz.png", "imagens/menu.png", "imagens/barra.png"]
 
 
 def product(path):
@@ -122,14 +122,31 @@ def file_version(exe):
     return f"{high >> 16}.{high & 0xFFFF}.{low >> 16}"
 
 
-def papers(folder, version, ahk_version, how):
-    """Readme, our licence and the third-party notices."""
-    ahk = f"versão {ahk_version}" if ahk_version else "não incluído neste pacote"
-    source = (f"Código-fonte dessa versão: arquivo {AHK_SOURCE_ZIP.format(ahk_version)}, na mesma\n  página de onde veio o instalador, e em\n  {AHK_SOURCE}{ahk_version}"
-              if ahk_version else f"Código-fonte: {AHK_SOURCE.removesuffix('/tree/v')}")
-    for name, text in (("LICENCAS.txt", fill(HERE / "textos/LICENCAS.txt", AHK=ahk, FONTE=source)),
-                       ("LEIA-ME.txt", fill(HERE / "textos/LEIA-ME.txt", VERSAO=version, COMO=how)),
-                       ("LICENCA.txt", fill(HERE / "textos/LICENSE.modelo"))):
+# Of each language of the program: the readme, the third-party notices and what gerar.py itself writes in them
+PAPERS = {
+    "pt": ("LEIA-ME.txt", "LICENCAS.txt", "versão {}", "não incluído neste pacote",
+           "Código-fonte dessa versão: arquivo {}, na mesma\n  página de onde veio o instalador, e em\n  {}", "Código-fonte: {}",
+           {"portatil": "Instale o AutoHotkey v2 de 64 bits (autohotkey.com) e abra o principal.ahk.",
+            "completo": "Abra o AutoHotkey64.exe desta pasta. É o AutoHotkey oficial, sem modificação; ele abre o {}.", "app": "Abra o {} pelo Menu Iniciar."}),
+    "en": ("README.txt", "LICENSES.txt", "version {}", "not included in this package",
+           "Source code of that version: the file {}, on the same\n  page the installer came from, and at\n  {}", "Source code: {}",
+           {"portatil": "Install 64-bit AutoHotkey v2 (autohotkey.com) and open principal.ahk.",
+            "completo": "Open AutoHotkey64.exe in this folder. It is the official AutoHotkey, unmodified; it opens {}.", "app": "Open {} from the Start menu."}),
+    "es": ("LEEME.txt", "LICENCIAS.txt", "versión {}", "no incluido en este paquete",
+           "Código fuente de esa versión: archivo {}, en la misma\n  página de donde vino el instalador, y en\n  {}", "Código fuente: {}",
+           {"portatil": "Instala AutoHotkey v2 de 64 bits (autohotkey.com) y abre principal.ahk.",
+            "completo": "Abre AutoHotkey64.exe en esta carpeta. Es el AutoHotkey oficial, sin modificación; abre {}.", "app": "Abre {} desde el menú Inicio."}),
+}
+
+
+def papers(folder, version, ahk_version, package):
+    """Readme and third-party notices in the three languages, and our licence."""
+    made = {"LICENCA.txt": fill(HERE / "textos/LICENSE.modelo")}
+    for readme, notices, has, without, where, only, how in PAPERS.values():
+        source = where.format(AHK_SOURCE_ZIP.format(ahk_version), AHK_SOURCE + ahk_version) if ahk_version else only.format(AHK_SOURCE.removesuffix("/tree/v"))
+        made[notices] = fill(HERE / "textos" / notices, AHK=has.format(ahk_version) if ahk_version else without, FONTE=source)
+        made[readme] = fill(HERE / "textos" / readme, VERSAO=version, COMO=how[package].format(NAME))
+    for name, text in made.items():
         (folder / name).write_text(text, "utf-8-sig", newline="\r\n")
     if ahk_version:
         for name in ("AutoHotkey-LICENCA.txt", "PCRE-LICENCA.txt"):
@@ -215,7 +232,7 @@ def main():
         return f
 
     portable = folder("portatil", SCRIPTS)
-    papers(portable, a.versao, None, "Instale o AutoHotkey v2 de 64 bits (autohotkey.com) e abra o principal.ahk.")
+    papers(portable, a.versao, None, "portatil")
     made.append(f"{EXE}-{a.versao}-portatil.zip")
     zip_folder(portable, out / made[-1])
 
@@ -230,7 +247,7 @@ def main():
         # AutoHotkey opens the script that has its own name, in its own folder.
         shutil.copy(a.ahk2, full / "AutoHotkey64.exe")
         (full / "AutoHotkey64.ahk").write_text('#Requires AutoHotkey v2.0 64-bit\nRun(\'"\' A_AhkPath \'" "\' A_ScriptDir \'\\principal.ahk"\')\n', "utf-8-sig")
-        papers(full, a.versao, ahk_version, f"Abra o AutoHotkey64.exe desta pasta. É o AutoHotkey oficial, sem modificação; ele abre o {NAME}.")
+        papers(full, a.versao, ahk_version, "completo")
         made.append(f"{EXE}-{a.versao}-completo.zip")
         zip_folder(full, out / made[-1])
 
@@ -246,7 +263,7 @@ def main():
                 sys.exit(f"O Ahk2Exe falhou em {script} (código {r.returncode})")
             if file_version(app / exe) != a.versao:
                 sys.exit(f"Versão gravada em {exe}: {file_version(app / exe)}")
-        papers(app, a.versao, ahk_version, f"Abra o {NAME} pelo Menu Iniciar.")
+        papers(app, a.versao, ahk_version, "app")
         if a.iscc:
             r = run([a.iscc, "/Qp", f"/DAppVersion={a.versao}", f"/DAppFiles={native(app)}", f"/DNome={NAME}", f"/DExe={EXE}", f"/DPasta={FOLDER}",
                      f"/O{native(out)}", native(HERE / "instalador.iss")])
