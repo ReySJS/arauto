@@ -50,31 +50,38 @@ const CENTRAL_STATES = [[0, 'loading'], [11, 'idle'], [28.5, 'listening'], [29.3
   [34.6, 'speaking'], [35.6, 'idle'], [36.1, 'listening'], [37.3, 'speaking'], [38.4, 'listening'], [38.8, 'thinking'], [40, 'idle'], [43.5, 'speaking'],
   [45.3, 'idle'], [45.9, 'listening'], [46.8, 'speaking'], [48.1, 'listening'], [48.7, 'thinking'], [49.6, 'speaking'], [50.4, 'listening'],
   [50.9, 'thinking'], [51.5, 'idle'], [54.8, 'speaking'], [56.2, 'listening'], [57.1, 'idle']];
-const HOLOGRAM_STATES = [[0, 'idle'], [61, 'listening'], [62, 'thinking'], [62.9, 'speaking']];
+const HOLOGRAM_STATES = [[0, 'idle'], [60.9, 'listening'], [61.8, 'thinking'], [62.5, 'speaking']];
 
 // Shortcut: when each key goes down, and when all of them come back
 const KEYS = [15, 15.3, 15.6], KEYS_UP = 18;
 
-// First time. The pill's phrases are the program's own (app/passos.ahk), in the same order; some are left out to fit
+// First time. The phrases of the hologram are the program's own (app/passos.ahk), in the same order; some are left out to fit
 const PHRASES = [[0, ''], [21.4, 'Procurando a Central…'], [21.9, 'Esperando você'], [23.3, 'Abrindo uma sessão nova…'], [23.85, 'Escolhendo o ambiente…'],
   [24.4, 'Colando as instruções…'], [24.95, 'Enviando as instruções…'], [25.5, 'Dando o nome Central…'], [26.05, 'Quase pronto…'], [26.5, '']];
 const WAITING = 'Esperando você';
 // Windows: id, in, out, x, y, scale
-const WINDOWS = [['configurar', 18.9, 21.3, 190, 120, 1.38], ['criar', 21.8, 23.3, 250, 300, 1.75], ['pronta', 26.6, 29, 250, 300, 1.75]];
+const WINDOWS = [['configurar', 18.9, 21.3, 190, 112, 1.42], ['criar', 21.8, 23.3, 250, 300, 1.75], ['pronta', 26.6, 29, 250, 300, 1.75]];
 const TYPE_NAME = 19.5;    // the name is typed, one letter every 0.18 s
 const CLICKS = [['configurar-salvar', 20.9], ['criar-sim', 23]];
 
-// Your way: place and scale of Configurar with the colours open
-const SETTINGS = [60, 130, 1.3];
+// Your way: place and scale of Configurar, and the walk of the mouse. Each stop: when it gets there, over what, and what a
+// click does: "marca" chooses an option, "aba" changes the tab, "campo" puts the cursor in a field
+const SETTINGS = [70, 112, 1.42];
+const MOUSE_FROM = [900, 1000];
+const MOUSE = [[65, 'hologram-azul'], [65.6, 'ground-branco'], [66.3, 'lado-esquerdo', 'marca'], [66.95, 'aba-central', 'aba'],
+  [67.5, 'tratamento', 'campo'], [68.6, 'persona', 'campo']];
+
 // Project page: when it scrolls and how many pixels
 const SCROLL_PAGE = [71, 120];
 
-// Holograms: scene, shape, scale, x, y. The order matters to keep the same movement of the particles
+// Holograms: scene, x, y, how many times larger than on the screen, and how it is shown, with the words of the program's page.
+// On the taskbar it has the 40 px of height, and beside the clock the 8 px of distance, that the program gives it
+const SPHERE = {width: 56, height: 56, words: false, voice: false}, ON_BAR = {bar: true, width: 190, height: 40, light: true};
 const HOLOGRAMS = {
-  central: ['sessoes', 'porthole', 2.2, 817.2, 207.2],
-  first: ['primeira-vez', 'pill', 4.6, 1100, 730],
-  corner: ['holograma', 'pill', 4.6, 1100, 730],
-  end: ['fim', 'pill', 4, 632, 190],
-  porthole: ['do-seu-jeito', 'porthole', 3, 1350, 120],
-  pill: ['do-seu-jeito', 'pill', 3.2, 1283, 580],
+  central: ['sessoes', 817, 207, 5.1, SPHERE],
+  first: ['primeira-vez', 1245, 970, 2.5, ON_BAR],
+  state: ['holograma', 840, 904, 4, ON_BAR],
+  mine: ['do-seu-jeito', 1245, 970, 2.5, ON_BAR],
+  end: ['fim', 580, 220, 4, ON_BAR],
 };
+const LEFT_SIDE = 20;      // where "mine" goes when the left side is chosen

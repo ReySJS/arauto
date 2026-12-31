@@ -18,14 +18,15 @@ function speech(t) {
 }
 const level = (state, v) => state === 'listening' ? v * .75 : state === 'thinking' || state === 'idle' ? 0 : v;
 
-// createCapsule and SHAPES come from the program's own hologram page
-const holo = Object.fromEntries(Object.entries(HOLOGRAMS).map(([name, [scene, shape, k, x, y]]) => {
-  const canvas = document.createElement('canvas'), size = SHAPES[shape];
+// createCapsule comes from the program's own hologram page
+const PAD = 12;   // room for the soft halo of the letters
+const holo = Object.fromEntries(Object.entries(HOLOGRAMS).map(([name, [scene, x, y, unit, shown]]) => {
+  const canvas = document.createElement('canvas');
   $(scene).append(canvas);
-  const capsule = createCapsule(canvas, {shape, color: VIDEO.corDoHolograma});
-  capsule.fit(shape, Math.round(size.w * k), Math.round(size.h * k), 2, true);
-  place(canvas, x, y);
-  return [name, capsule];
+  const capsule = createCapsule(canvas, {color: VIDEO.corDoHolograma});
+  capsule.fit({...shown, unit, width: Math.round(shown.width * unit), height: Math.round(shown.height * unit), pad: PAD});
+  place(canvas, x - PAD, y - PAD);
+  return [name, Object.assign(capsule, {canvas})];
 }));
 
 // --- sessions around the Central ---
@@ -63,7 +64,7 @@ function drawSessions(t, v) {
     line.style.strokeDashoffset = length * (1 - drawn); line.style.opacity = drawn > 0 ? 1 : 0;
     line.style.stroke = calls && t > LIVE ? COLOR.atencao : COLOR.linha;
   });
-  const canvas = $('sessoes').querySelector('canvas');
+  const {canvas} = holo.central;
   canvas.style.opacity = shown; canvas.style.transform = `scale(${.7 + .3 * shown})`;
   $('nome-central').style.opacity = ease((t - CENTRAL_NAME) / .5);
   bubbles.forEach(({e, a, b}) => { e.style.opacity = fade(t, a, b); e.style.transform = `translateY(${(1 - ease((t - a) / .3)) * 18}px)`; });
@@ -86,8 +87,31 @@ function drawFirstTime(t, v) {
   holo.first.set(state, level(state, v), phrase);
 }
 
-place($('configurar-cores'), ...SETTINGS);
+for (const id of ['configurar-visual', 'configurar-central']) place($(id), ...SETTINGS);
 const keys = document.querySelectorAll('.tecla');
+
+// Where the mouse stops, measured on the window itself: a little inside the thing it points to
+const stops = MOUSE.map(([, id]) => {
+  let x = 0, y = 0, e = $('meu-' + id);
+  const inside = [Math.min(e.offsetWidth * .5, 90), e.offsetHeight * .55];
+  for (; e.offsetParent && !e.classList.contains('janela'); e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; }
+  return [SETTINGS[0] + (x + inside[0]) * SETTINGS[2], SETTINGS[1] + (y + inside[1]) * SETTINGS[2]];
+});
+
+function drawMyWay(t, v) {
+  let [x, y] = MOUSE_FROM;
+  MOUSE.forEach(([at], i) => { const way = ease((t - at + .45) / .45); x += (stops[i][0] - x) * way; y += (stops[i][1] - y) * way; });
+  $('mouse').style.transform = `translate(${x}px,${y}px)`;
+  // What the clicks did so far
+  const done = MOUSE.filter(([at, , click]) => click && t > at + .08), tab = done.some(([, , click]) => click === 'aba');
+  const last = done.at(-1), left = done.some(([, id]) => id === 'lado-esquerdo');
+  $('configurar-visual').style.visibility = tab ? 'hidden' : ''; $('configurar-central').style.visibility = tab ? '' : 'hidden';
+  for (const e of document.querySelectorAll('#do-seu-jeito .em-uso')) e.classList.remove('em-uso');
+  $(last ? 'meu-' + last[1] : 'meu-aba-visual').classList.add('em-uso');
+  chooseOption($('meu-lado-direito'), !left); chooseOption($('meu-lado-esquerdo'), left);
+  holo.mine.canvas.style.left = (left ? LEFT_SIDE : HOLOGRAMS.mine[1]) - PAD + 'px';
+  holo.mine.set('speaking', v);
+}
 
 function draw(t) {
   const v = speech(t), visible = {};
@@ -98,8 +122,8 @@ function draw(t) {
   keys.forEach((key, i) => key.classList.toggle('apertada', t > KEYS[i] && t < KEYS_UP));
   drawFirstTime(t, v);
   const state = current(HOLOGRAM_STATES, t)[1];
-  holo.corner.set(state, level(state, v));
-  holo.porthole.set('speaking', v); holo.pill.set('speaking', v);
+  holo.state.set(state, level(state, v));
+  drawMyWay(t, v);
   $('pagina').firstElementChild.style.transform = `translateY(${-SCROLL_PAGE[1] * ease((t - SCROLL_PAGE[0]) / 1.4)}px)`;
 }
 window.step = t => { __tick(t * 1000); draw(t); };
